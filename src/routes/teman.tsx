@@ -27,11 +27,6 @@ export const TEMAN_LINKS = [
     note: "Direktori situs bokep Indonesia yang sudah dicek.",
   },
   {
-    name: "MrPornGeek",
-    href: "https://mrporngeek.com/",
-    note: "Ulasan dan daftar situs dewasa terbaik.",
-  },
-  {
     name: "The Porn List: Indonesian",
     href: "https://thepornlist.net/indonesian/",
     note: "Kumpulan situs video Indonesia.",
