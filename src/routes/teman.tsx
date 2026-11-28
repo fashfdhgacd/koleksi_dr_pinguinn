@@ -31,6 +31,31 @@ export const TEMAN_LINKS = [
     href: "https://thepornlist.net/indonesian/",
     note: "Kumpulan situs video Indonesia.",
   },
+  {
+    name: "Niche Porn Sites",
+    href: "https://nichepornsites.com/category/amateur/",
+    note: "Direktori situs dewasa berdasarkan niche, termasuk kategori amatir.",
+  },
+  {
+    name: "Listed on TheNinjaRank 18+",
+    href: "https://theninjarank.com/adult/",
+    note: "Direktori yang meninjau dan meranking situs dewasa 18+.",
+  },
+  {
+    name: "AdultList",
+    href: "https://adultlist.net/",
+    note: "Direktori situs dewasa, termasuk kategori amatir dan Asia.",
+  },
+  {
+    name: "Porn Free Sites",
+    href: "https://pornfreesites.com/",
+    note: "Direktori kumpulan situs bokep gratis.",
+  },
+  {
+    name: "Big List of Porn",
+    href: "https://biglistofporn.com/",
+    note: "Daftar besar situs dewasa.",
+  },
 ] as const;
 
 export const Route = createFileRoute("/teman")({
