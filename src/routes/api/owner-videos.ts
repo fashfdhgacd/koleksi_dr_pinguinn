@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isOwnerKey, ownerKeyFrom, ownerSecret } from "@/lib/owner-auth";
-import { readyD1, wibDayStartMs, type D1DatabaseLike } from "@/lib/analytics-d1";
+import { readyD1, type D1DatabaseLike } from "@/lib/analytics-d1";
 import { POP_ALL_IN, POP_SUMS, readPopDays } from "@/lib/stats14-d1";
-import { PERIOD_KEYS, periodDays, type PeriodKey } from "@/lib/stats14";
-import { wibDayKey } from "@/lib/traffic-valve";
+import { PERIOD_KEYS, tsPeriodRange, type PeriodKey } from "@/lib/stats14";
 import { mergeWatched, pageWatched, type WatchedList, type WatchedVideo } from "@/lib/owner-videos";
 
 /**
@@ -11,17 +10,18 @@ import { mergeWatched, pageWatched, type WatchedList, type WatchedVideo } from "
  * opens, distinct visitors and popunder tabs per video, plus period totals.
  *
  * Read-only on existing data, nothing is written per visit:
- *  - opens / visitors: analytics_events pageviews on /watch/<id> (one grouped read per period);
+ *  - opens / visitors: analytics_events pageviews on /watch/<id> (one grouped read per period,
+ *    TrafficStars / UTC day: 07.00–07.00 WIB);
  *  - popunders: player-log daily counters player_errors (events pop_n1..n6 = tabs opened, pop_x1..x6 = of
- *    those opened by the ExoClick fallback, pop_f1/f2 = neither brand opened, tap_e / tap_r = first play taps; keyed by video id);
+ *    those opened by the ExoClick fallback, pop_f1/f2 = neither brand opened, tap_e / tap_r = first play taps; keyed by video id;
+ *    same TrafficStars / UTC day);
  *  - title / thumbnail / category / server / upload date: the in-memory catalog (no DB read).
  * The full list per period is computed at most once per CACHE_SEC per data centre and kept in the Cache
  * API under /api/owner… (never served publicly); search, sort and the 10-row pages are cut from that
  * cached copy. Loaded only when the owner opens the Statistik tab; no polling.
  */
 const CACHE_SEC = 600;
-const CACHE_PATH = "/api/owner-videos-cache-v2";
-const DAY_MS = 86_400_000;
+const CACHE_PATH = "/api/owner-videos-cache-v3";
 const W = "coalesce(w, 1)";
 const TITLE_LOOKUP_TIMEOUT_MS = 2500;
 
@@ -75,12 +75,9 @@ async function withCatalog(rows: WatchedVideo[]): Promise<WatchedVideo[]> {
   }
 }
 
-async function compute(db: D1DatabaseLike, period: PeriodKey): Promise<WatchedList> {
-  const today = wibDayKey();
-  const { cur, prev } = periodDays(today, period);
-  const c0 = wibDayStartMs(cur[0]);
-  const c1 = wibDayStartMs(cur[cur.length - 1]) + DAY_MS;
-  const p0 = prev.length ? wibDayStartMs(prev[0]) : c0;
+async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()): Promise<WatchedList> {
+  // Tontonan / popunder / tap play follow the TrafficStars day (UTC, reset 07.00 WIB).
+  const { cur, prev, c0, c1, p0 } = tsPeriodRange(now, period);
   const [viewRows, prevRow, popRows, popDays] = await Promise.all([
     all<{ path: string; views: number; uniq: number }>(
       db,

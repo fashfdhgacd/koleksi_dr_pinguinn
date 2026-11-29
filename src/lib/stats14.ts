@@ -216,13 +216,15 @@ export type RefPeriod = {
 /** Distinct visitors over a multi-day period (and the one before), from one aggregate read. */
 export type PeriodDistinct = Partial<Record<RefPeriod["key"], { cur: number; prev: number }>>;
 /**
- * One player_errors aggregate for a WIB day and host: `n` = popunder tabs opened (any brand), `exo` = of
+ * One player_errors aggregate for a day and host: `n` = popunder tabs opened (any brand), `exo` = of
  * those, opened by the ExoClick fallback, `fail` = taps where neither brand opened, `tap` = first
  * entitled play taps (tap_e), `revisit` = first play taps on a video already at its cap (tap_r).
+ * `day` follows the TrafficStars / UTC calendar (reset 07.00 WIB) for pop/tap events written after
+ * that change; older rows used the WIB calendar day.
  */
 export type PopDayRow = { day: string; host: string; n: number; exo?: number; fail?: number; tap?: number; revisit?: number };
 /** Extra (optional) inputs for the per-period cards. */
-export type RefExtras = { dayTotals?: DayTotal[]; distinct?: PeriodDistinct; pops?: PopDayRow[] | null };
+export type RefExtras = { dayTotals?: DayTotal[]; distinct?: PeriodDistinct; pops?: PopDayRow[] | null; /** UTC / TrafficStars day key used only for `pops`. */ popToday?: string };
 
 /** Group a referrer host into Pencarian / Sosial / Tempel / Langsung / Lainnya. */
 export function refGroup(host: string): RefGroupKey {
@@ -289,6 +291,70 @@ export function periodDays(today: string, key: PeriodKey): { cur: string[]; prev
   return { cur: all.slice(end - len, end), prev: all.slice(Math.max(0, end - 2 * len), end - len) };
 }
 
+/** Start of a UTC calendar day ('YYYY-MM-DD') as epoch ms. Same boundary as TrafficStars (07.00 WIB). */
+export function utcDayStartMs(day: string): number {
+  return Date.parse(`${day}T00:00:00Z`);
+}
+
+/** UTC calendar day 'YYYY-MM-DD'. Same boundary as utcDate() in ts-popunder.ts (TrafficStars, reset 07.00 WIB). */
+export function utcDayKey(ts = Date.now()): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/** Period day lists using the TrafficStars / UTC day boundary. */
+export function tsPeriodDays(now: number, key: PeriodKey): { cur: string[]; prev: string[] } {
+  return periodDays(utcDayKey(now), key);
+}
+
+/** Inclusive start / exclusive end (epoch ms) of a TrafficStars period and the one before it. */
+export function tsPeriodRange(now: number, key: PeriodKey): {
+  today: string;
+  cur: string[];
+  prev: string[];
+  c0: number;
+  c1: number;
+  p0: number;
+} {
+  const today = utcDayKey(now);
+  const { cur, prev } = periodDays(today, key);
+  const c0 = utcDayStartMs(cur[0]);
+  const c1 = utcDayStartMs(cur[cur.length - 1]) + 86_400_000;
+  const p0 = prev.length ? utcDayStartMs(prev[0]) : c0;
+  return { today, cur, prev, c0, c1, p0 };
+}
+
+export const POP_PERIOD_NOTE = "ikut jam TrafficStars, reset 07.00 WIB";
+
+export function popPeriodLabel(key: PeriodKey): string {
+  return `${PERIOD_LABELS[key].label} (${POP_PERIOD_NOTE})`;
+}
+
+/** Pop/tap events in player_errors are stored on the TrafficStars / UTC day; other events stay on the WIB calendar day. */
+export const POP_UTC_DAY_EVENTS = [
+  "pop_n1",
+  "pop_n2",
+  "pop_n3",
+  "pop_n4",
+  "pop_n5",
+  "pop_n6",
+  "pop_x1",
+  "pop_x2",
+  "pop_x3",
+  "pop_x4",
+  "pop_x5",
+  "pop_x6",
+  "pop_f1",
+  "pop_f2",
+  "tap_e",
+  "tap_r",
+] as const;
+
+/** Day key written to player_errors for one event. */
+export function playerLogDay(event: string, ts = Date.now()): string {
+  if ((POP_UTC_DAY_EVENTS as readonly string[]).includes(event)) return utcDayKey(ts);
+  return new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
+}
+
 /** Build the per-period "Sumber" data from the 28 days of breakdown rows. */
 export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: RefExtras = {}): RefPeriod[] {
   const totalsByDay = new Map((extras.dayTotals || []).map((d) => [d.day, d]));
@@ -323,6 +389,8 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
     return m;
   };
   const n = all.length;
+  // Popunder / tap totals follow the TrafficStars day (UTC, reset 07.00 WIB) when popToday is set.
+  const popAll = extras.popToday && extras.popToday !== today ? wibDayList(extras.popToday, STATS14_DAYS * 2) : all;
   const defs: { key: RefPeriod["key"]; label: string; prevLabel: string; len: number }[] = [
     { key: "today", label: "Hari ini", prevLabel: "kemarin", len: 1 },
     { key: "yesterday", label: "Kemarin", prevLabel: "2 hari lalu", len: 1 },
@@ -371,8 +439,9 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
       .sort((a, b) => b.uniq - a.uniq || b.views - a.views);
     let pops: RefPeriod["pops"] = null;
     if (extras.pops) {
-      const cs = new Set(cur);
-      const ps = new Set(prev);
+      const popEnd = def.key === "yesterday" ? popAll.length - 1 : popAll.length;
+      const cs = new Set(popAll.slice(popEnd - def.len, popEnd));
+      const ps = new Set(popAll.slice(Math.max(0, popEnd - 2 * def.len), popEnd - def.len));
       pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
       for (const r of extras.pops) {
         const n = Math.max(0, Number(r.n) || 0);

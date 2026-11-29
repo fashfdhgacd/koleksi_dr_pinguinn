@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
+import { playerLogDay } from "@/lib/stats14";
 import { getDetail } from "@/lib/catalog/local";
 import { applyUnhidden, loadItemsRaw, multiServerOf, publicIdBeforeBuild } from "@/lib/catalog/local-cache";
 import type { CatalogCache } from "@/lib/catalog/local-shared";
@@ -31,8 +32,8 @@ import deadSources from "@/lib/catalog/dead-sources.json";
  *  bundles but no longer shown: load_timeout fired on players that were working.
  *
  * GET (owner, header x-online-key): 7-day v2 numbers per host, the same numbers for today and
- *  yesterday (WIB calendar days, split from the same daily rows in the same grouped read - no extra
- *  query, no extra write), top 20 failing videos, videos the
+ *  yesterday (WIB calendar days for player events; pop/tap counters use the TrafficStars / UTC day,
+ *  reset 07.00 WIB), top 20 failing videos, videos the
  *  dead-video check marked "Dihapus oleh sumber" (src/lib/catalog/dead-sources.json), and the
  *  owner-hidden list. The player only names IndoAV/UserBokep/Streamtape/Putarin/Videy/Arsip and
  *  sends everything else as "Lainnya"; this owner read splits those rows by the video's catalog
@@ -246,7 +247,7 @@ async function handleBeacon(request: Request): Promise<Response> {
         `insert into player_errors (day, host, id, event, n) values (?, ?, ?, ?, ?)
          on conflict (day, id, event) do update set n = player_errors.n + excluded.n, host = excluded.host`,
       )
-      .bind(wibDay(), host, id, event, EVENTS[event])
+      .bind(playerLogDay(event), host, id, event, EVENTS[event])
       .run();
     await prune(db);
   } catch (err) {
