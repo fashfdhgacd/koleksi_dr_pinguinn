@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/components/owner-dashboard-shared";
 import { Bar, Card, COUNTRY, SourcesCard, wibClock } from "@/components/owner-stats14";
-import { PERIOD_KEYS, PERIOD_LABELS, type PeriodKey, type RefPeriod, type Stats14 } from "@/lib/stats14";
+import { PERIOD_KEYS, PERIOD_LABELS, popPeriodLabel, type PeriodKey, type RefPeriod, type Stats14 } from "@/lib/stats14";
+import { tsDayWindowWib, utcDate } from "@/lib/ts-popunder";
 import { pageButtons, popOutcomes, type WatchedPage } from "@/lib/owner-videos";
 
 /**
@@ -146,6 +147,12 @@ function CountryCard(props: { p: RefPeriod }) {
   );
 }
 
+function tsWindow(key: PeriodKey): string {
+  if (key === "today") return tsDayWindowWib(utcDate(Date.now(), 0));
+  if (key === "yesterday") return tsDayWindowWib(utcDate(Date.now(), 1));
+  return "";
+}
+
 /** TrafficStars / ExoClick (cadangan) / Gagal dua-duanya, small text under a popunder number. */
 function PopBrands(props: { total: number; exo?: number; fail?: number; className?: string }) {
   const o = popOutcomes(props.total, props.exo || 0, props.fail || 0);
@@ -170,8 +177,9 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
   const prevTap = pops.prevTap || 0;
   const revisit = pops.revisit || 0;
   const prevRevisit = pops.prevRevisit || 0;
+  const window = tsWindow(p.key);
   return (
-    <Card title={`Popunder · ${p.label}`}>
+    <Card title={`Popunder · ${popPeriodLabel(p.key)}`}>
       <p className="text-sm text-zinc-200">
         {views != null ? (
           <>
@@ -226,6 +234,7 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
           </span>
         </li>
       </ul>
+      {window ? <p className="mt-2 text-[12px] text-zinc-500">Jendela: {window}</p> : null}
       <p className="mt-3 text-[12px] text-zinc-500">
         Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. TrafficStars keluar dulu; kalau diblokir
         browser, ExoClick (cadangan) keluar di tap yang sama, tidak pernah dua-duanya. Gagal dua-duanya = tap yang
@@ -234,7 +243,10 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
         play pertama yang boleh dapat popunder (satu kali per video per kunjungan; tap Videy ke-2 dan ke-3 tidak
         dihitung lagi). Tap play di video yang sudah pernah pop = tap play di video yang sudah kena pop sebelumnya,
         jadi tidak dapat pop lagi. Data popunder mulai 2 Nov 2026. Data tap play mulai dari rilis penghitungan ini
-        (belum ada angka sebelum itu).
+        (belum ada angka sebelum itu). Hari di kartu ini ikut jam TrafficStars: reset setiap 07.00 WIB
+        (00.00 UTC), supaya jumlah popunder bisa dibanding langsung dengan impres TrafficStars. Pengunjung,
+        negara, dan sumber tetap pakai hari kalender WIB (reset 00.00 WIB). Data pop/tap jam 00.00–07.00
+        dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.
       </p>
     </Card>
   );
@@ -260,7 +272,7 @@ function VideoTable(props: {
   setPage: (n: number) => void;
 }) {
   const { data } = props;
-  const label = PERIOD_LABELS[props.period].label;
+  const label = popPeriodLabel(props.period);
   return (
     <Card title={`Video ditonton · ${label} (${fmt(data?.totalAll ?? 0)} video)`}>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -396,8 +408,10 @@ function VideoTable(props: {
             </nav>
           ) : null}
           <p className="mt-3 text-[12px] text-zinc-500">
-            Ditonton = halaman video dibuka dalam periode ini. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick (cadangan), dan tap yang gagal dua-duanya. 10 video per
-            halaman. Diperbarui paling lama tiap 10 menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
+            Ditonton dan popunder di tabel ini ikut jam TrafficStars (reset 07.00 WIB), sama dengan kartu
+            Popunder di atas. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
+            (cadangan), dan tap yang gagal dua-duanya. 10 video per halaman. Diperbarui paling lama tiap 10
+            menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>
         </>
       ) : null}

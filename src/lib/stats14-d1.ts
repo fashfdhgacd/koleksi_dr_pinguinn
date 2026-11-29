@@ -24,6 +24,7 @@ import {
   buildStats14,
   foldDayRows,
   foldUtmRows,
+  utcDayKey,
   wibDayList,
 } from "@/lib/stats14";
 
@@ -211,15 +212,21 @@ export async function readStats14(db: D1DatabaseLike, today: string, now = Date.
   const totals = list
     .map((d) => fromSummary.get(d) || fromDevices.get(d))
     .filter((t): t is DayTotal => Boolean(t));
+  // Popunder / tap rows follow the TrafficStars day (UTC). Read a range that covers both
+  // the WIB window (other cards) and the UTC window (pop card), which differ at 00.00–07.00 WIB.
+  const utcToday = utcDayKey(now);
+  const utcFirst = wibDayList(utcToday, STATS14_DAYS * 2)[0];
+  const firstPop = utcFirst < first ? utcFirst : first;
+  const lastPop = utcToday > today ? utcToday : today;
   // Optional extras for the "Statistik" tab; a failure only hides that part (never the panel).
   const [distinct, pops] = await Promise.all([
     readPeriodDistinct(db, today).catch((err) => {
       console.error("[stats14] distinct failed", err);
       return undefined;
     }),
-    readPopDays(db, first, today).catch(() => null),
+    readPopDays(db, firstPop, lastPop).catch(() => null),
   ]);
-  return buildStats14(today, breakdown, totals, now, { distinct, pops });
+  return buildStats14(today, breakdown, totals, now, { distinct, pops, popToday: utcToday });
 }
 
 export const POP_EVENTS = ["pop_n1", "pop_n2", "pop_n3", "pop_n4", "pop_n5", "pop_n6"] as const;
@@ -243,7 +250,7 @@ export const POP_SUMS = `sum(case when event in (${POP_IN}) then n else 0 end) a
 export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_FAIL_IN},${POP_TAP_IN},${POP_REVISIT_IN}`;
 
 /**
- * Popunder tabs opened per WIB day and host. Read from the existing player-log daily counters
+ * Popunder tabs opened per day and host. Read from the existing player-log daily counters
  * (player_errors, events pop_n1..pop_n6 = 1st..6th tab opened on a video, since 2 Nov 2026; pop_x1..x6 = the
  * ones opened by the ExoClick fallback, pop_f1/f2 = taps where neither brand opened, tap_e = first
  * entitled play tap, tap_r = first play tap on a video already at its cap). Nothing new is written

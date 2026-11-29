@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type BreakdownRow, buildRefPeriods, buildStats14, changeWords, classifySource, foldDayRows, foldUtmRows, refGroup, wibDayList } from "./stats14.ts";
+import { type BreakdownRow, buildRefPeriods, buildStats14, changeWords, classifySource, foldDayRows, foldUtmRows, playerLogDay, popPeriodLabel, refGroup, tsPeriodRange, utcDayKey, utcDayStartMs, wibDayList } from "./stats14.ts";
 
 test("classifySource maps real referrers from the site", () => {
   const cases: [string, string][] = [
@@ -176,4 +176,85 @@ test("buildRefPeriods: people, countries and popunders per period", () => {
   assert.equal(f.people.exact, false);
   assert.equal(f.people.uniq, 16);
   assert.equal(f.pops, null);
+});
+
+test("utcDayKey and tsPeriodRange follow TrafficStars (reset 07.00 WIB / 00.00 UTC)", () => {
+  const afterReset = Date.parse("2026-11-29T21:17:00+07:00"); // 14:17 UTC
+  const beforeReset = Date.parse("2026-11-30T02:00:00+07:00"); // still 29 Nov UTC
+  const atReset = Date.parse("2026-11-30T07:00:00+07:00"); // 00:00 UTC 30 Nov
+  assert.equal(utcDayKey(afterReset), "2026-11-29");
+  assert.equal(utcDayKey(beforeReset), "2026-11-29");
+  assert.equal(utcDayKey(atReset), "2026-11-30");
+  assert.equal(utcDayStartMs("2026-11-29"), Date.parse("2026-11-29T00:00:00Z"));
+  assert.equal(utcDayStartMs("2026-11-29"), Date.parse("2026-11-29T07:00:00+07:00"));
+
+  const todayEvening = tsPeriodRange(afterReset, "today");
+  assert.deepEqual(todayEvening.cur, ["2026-11-29"]);
+  assert.deepEqual(todayEvening.prev, ["2026-11-28"]);
+  assert.equal(todayEvening.c0, Date.parse("2026-11-29T07:00:00+07:00"));
+  assert.equal(todayEvening.c1, Date.parse("2026-11-30T07:00:00+07:00"));
+  assert.equal(todayEvening.p0, Date.parse("2026-11-28T07:00:00+07:00"));
+
+  const todayEarlyMorning = tsPeriodRange(beforeReset, "today");
+  assert.deepEqual(todayEarlyMorning.cur, ["2026-11-29"]);
+  assert.equal(todayEarlyMorning.c0, Date.parse("2026-11-29T07:00:00+07:00"));
+  assert.equal(todayEarlyMorning.c1, Date.parse("2026-11-30T07:00:00+07:00"));
+
+  const nextDay = tsPeriodRange(atReset, "today");
+  assert.deepEqual(nextDay.cur, ["2026-11-30"]);
+  assert.equal(nextDay.c0, Date.parse("2026-11-30T07:00:00+07:00"));
+
+  const week = tsPeriodRange(beforeReset, "7d");
+  assert.equal(week.cur[0], "2026-11-23");
+  assert.equal(week.cur[6], "2026-11-29");
+  assert.equal(week.prev[0], "2026-11-16");
+  assert.equal(week.prev[6], "2026-11-22");
+});
+
+test("playerLogDay stores pop/tap on the UTC day and other events on the WIB day", () => {
+  const morning = Date.parse("2026-11-30T02:00:00+07:00"); // 29 Nov UTC, 30 Nov WIB
+  const evening = Date.parse("2026-11-30T21:00:00+07:00"); // 30 Nov both
+  for (const ev of ["pop_n1", "pop_x1", "pop_f1", "tap_e", "tap_r"]) {
+    assert.equal(playerLogDay(ev, morning), "2026-11-29", ev);
+    assert.equal(playerLogDay(ev, evening), "2026-11-30", ev);
+  }
+  assert.equal(playerLogDay("start2", morning), "2026-11-30");
+  assert.equal(playerLogDay("fail2", morning), "2026-11-30");
+  assert.equal(playerLogDay("start2", evening), "2026-11-30");
+});
+
+test("popPeriodLabel names the TrafficStars day in Indonesian", () => {
+  assert.equal(popPeriodLabel("today"), "Hari ini (ikut jam TrafficStars, reset 07.00 WIB)");
+  assert.equal(popPeriodLabel("yesterday"), "Kemarin (ikut jam TrafficStars, reset 07.00 WIB)");
+});
+
+test("buildRefPeriods: popunders use popToday (UTC) when it differs from the WIB today", () => {
+  const wibToday = "2026-11-30"; // 02.00 WIB
+  const utcToday = "2026-11-29";
+  const rows: BreakdownRow[] = [{ day: wibToday, kind: "country", key: "ID", views: 1, uniq: 1 }];
+  const pops = [
+    { day: "2026-11-29", host: "Videy", n: 10, exo: 1, fail: 0, tap: 12, revisit: 2 },
+    { day: "2026-11-28", host: "IndoAV", n: 7, exo: 0, fail: 1, tap: 8, revisit: 1 },
+    { day: "2026-11-30", host: "Videy", n: 99, tap: 99 }, // WIB morning leftovers, not in the UTC day
+  ];
+  const [t, y] = buildRefPeriods(wibToday, rows, { pops, popToday: utcToday });
+  assert.deepEqual(t.pops, {
+    videy: 10,
+    other: 0,
+    prevVidey: 0,
+    prevOther: 7,
+    exo: 1,
+    prevExo: 0,
+    fail: 0,
+    prevFail: 1,
+    tap: 12,
+    prevTap: 8,
+    revisit: 2,
+    prevRevisit: 1,
+  });
+  assert.equal(y.pops?.other, 7);
+  assert.equal(y.pops?.videy, 0);
+  // Without popToday, "today" would be the WIB date and pick up the 99.
+  const [tWib] = buildRefPeriods(wibToday, rows, { pops });
+  assert.equal(tWib.pops?.videy, 99);
 });
