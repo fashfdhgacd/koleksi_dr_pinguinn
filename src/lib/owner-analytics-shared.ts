@@ -14,7 +14,7 @@ export type PageHit = {
   ts: number;
 };
 
-/** One row of "Video terpopuler hari ini" (/watch/<id> pageviews, today WIB). */
+/** One row of "Video terpopuler hari ini" (/watch/<id> pageviews, today TrafficStars / UTC). */
 export type TopVideo = {
   id: string;
   path: string;
@@ -36,7 +36,7 @@ export type OwnerStats = {
   uniqueToday: number;
   views7d: number;
   views30d: number;
-  /** Last 14 WIB days, newest first. days[0] is today — same numbers as the top cards. */
+  /** Last 14 TrafficStars / UTC days, newest first. days[0] is today — same numbers as the top cards. */
   days: DayRow[];
   yesterdayViews: number;
   yesterdayUnique: number;
@@ -44,7 +44,7 @@ export type OwnerStats = {
   historySource: "d1" | "postgres" | "kv" | "none";
   hourly: { hour: string; views: number }[];
   topPaths: { path: string; views: number }[];
-  /** Today's (WIB) most viewed video pages, views desc. Separate from topPaths. */
+  /** Today's (TrafficStars / UTC) most viewed video pages, views desc. Separate from topPaths. */
   topVideos: TopVideo[];
   topRefs: { ref: string; views: number }[];
   devices: { device: DeviceKind; views: number }[];
@@ -66,9 +66,9 @@ export const ONLINE_KV_PREFIX = "online:";
 export const ONLINE_KV_TTL_SEC = 180; // 3 min TTL (≥ 2 min window + margin)
 export const DAYSTATS_KV_PREFIX = "daystats:";
 export const UV_KV_PREFIX = "uv:";
-/** Keep ≥14 WIB days so the KV fallback can render the full history table. */
+/** Keep ≥14 TrafficStars / UTC days so the KV fallback can render the full history table. */
 export const DAYSTATS_TTL_SEC = 16 * 86400;
-/** Unique-visitor marker only needs to outlive its WIB day. */
+/** Unique-visitor marker only needs to outlive its TrafficStars day. */
 export const UV_TTL_SEC = 36 * 3600;
 export const HISTORY_DAYS = 14;
 
@@ -98,8 +98,9 @@ export function mem(): MemState {
   return globalThis.__drPinguinAnalyticsMem;
 }
 
+/** TrafficStars / UTC calendar day (reset 07.00 WIB). Same as utcDayKey() in stats14.ts. */
 export function dayKey(ts = Date.now()): string {
-  return new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
+  return new Date(ts).toISOString().slice(0, 10);
 }
 
 export function hourUtcBucket(ts = Date.now()): Date {
@@ -315,7 +316,7 @@ export async function bumpPeakKv(online: number): Promise<void> {
   await flushKvHitBuffer(dk);
 }
 
-/** WIB day keys, newest first: [today, yesterday, ...]. */
+/** TrafficStars / UTC day keys, newest first: [today, yesterday, ...]. */
 export function lastDayKeys(count = HISTORY_DAYS, now = Date.now()): string[] {
   return Array.from({ length: count }, (_, i) => dayKey(now - i * 86400_000));
 }

@@ -548,7 +548,7 @@ async function handleCatalogOverview(
   const { raw, cache, hidden } = await catalogBase();
   const posters = cache.posters;
   const now = Date.now();
-  const dayStart = Math.floor((now + WIB_MS) / 86400000) * 86400000 - WIB_MS;
+  const dayStart = Math.floor(now / 86400000) * 86400000; // 00.00 UTC = 07.00 WIB, same as TrafficStars
   const weekStart = dayStart - 6 * 86400000;
   let today = 0;
   let week = 0;

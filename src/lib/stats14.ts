@@ -2,7 +2,7 @@
  * "Statistik 14 hari" for /pemilik: pure helpers (no server imports), shared by the D1 reader
  * (stats14-d1.ts), the owner API and the panel. Tested in stats14.test.ts.
  *
- * Data model: one row per (WIB day, kind, key) in analytics_daily_breakdown, filled from the existing
+ * Data model: one row per (TrafficStars / UTC day, kind, key) in analytics_daily_breakdown, filled from the existing
  * analytics_events rows (no new per-visit writes). `views` = pageviews (sum of sample weights),
  * `uniq` = distinct visitors that day (weighted). Kinds:
  *   device  — mobile / desktop / tablet / bot / other
@@ -141,7 +141,7 @@ export function foldUtmRows(day: string, rows: UtmVisitorRow[]): BreakdownRow[] 
   return out.slice(0, UTM_PER_DAY);
 }
 
-/** WIB day keys ending at `today`, `days` long, oldest first. */
+/** Day keys ending at `today` (YYYY-MM-DD), `days` long, oldest first. Used for TrafficStars / UTC days too. */
 export function wibDayList(today: string, days: number): string[] {
   const t = Date.parse(`${today}T00:00:00Z`);
   return Array.from({ length: days }, (_, i) =>
@@ -196,7 +196,7 @@ export type RefPeriod = {
   campaigns: (TopItem & { prev: number })[];
   /**
    * "Jumlah orang": distinct visitors and pageviews in the period and the period before. Hari ini /
-   * kemarin = distinct visitors that WIB day; 7/14 hari = distinct visitors over the whole period when
+   * kemarin = distinct visitors that TrafficStars day (reset 07.00 WIB); 7/14 hari = distinct visitors over the whole period when
    * `exact` (one owner-only query), else the per-day numbers added up (a returning visitor counts once
    * per day).
    */
@@ -301,6 +301,27 @@ export function utcDayKey(ts = Date.now()): string {
   return new Date(ts).toISOString().slice(0, 10);
 }
 
+/**
+ * Daily folds (breakdown / summary) computed before this instant used the WIB midnight window.
+ * Treat them as stale so the first owner read refolds up to 28–30 days on the TrafficStars day.
+ * 2026-11-30T00:00:00Z = 07.00 WIB on 30 Nov, after #290 and this change.
+ */
+export const TS_DAY_FOLDED_SINCE = Date.parse("2026-11-30T00:00:00Z");
+
+/** Whether a stored daily fold must be recomputed for the TrafficStars day. */
+export function isPastWibMidnightFold(
+  updatedAt: number | undefined,
+  day: string,
+  today: string,
+  now: number,
+  opts: { todayMs: number; settleMs: number },
+): boolean {
+  if (updatedAt === undefined) return true;
+  if (updatedAt < TS_DAY_FOLDED_SINCE) return true;
+  if (day >= today) return now - updatedAt >= opts.todayMs;
+  return updatedAt < utcDayStartMs(day) + 86_400_000 + opts.settleMs;
+}
+
 /** Period day lists using the TrafficStars / UTC day boundary. */
 export function tsPeriodDays(now: number, key: PeriodKey): { cur: string[]; prev: string[] } {
   return periodDays(utcDayKey(now), key);
@@ -323,13 +344,13 @@ export function tsPeriodRange(now: number, key: PeriodKey): {
   return { today, cur, prev, c0, c1, p0 };
 }
 
-export const POP_PERIOD_NOTE = "ikut jam TrafficStars, reset 07.00 WIB";
+export const POP_PERIOD_NOTE = "reset 07.00 WIB, ikut TrafficStars";
 
 export function popPeriodLabel(key: PeriodKey): string {
   return `${PERIOD_LABELS[key].label} (${POP_PERIOD_NOTE})`;
 }
 
-/** Pop/tap events in player_errors are stored on the TrafficStars / UTC day; other events stay on the WIB calendar day. */
+/** All player_errors events are stored on the TrafficStars / UTC day (reset 07.00 WIB). Kept as a list of pop/tap names for callers that still import it. */
 export const POP_UTC_DAY_EVENTS = [
   "pop_n1",
   "pop_n2",
@@ -349,10 +370,9 @@ export const POP_UTC_DAY_EVENTS = [
   "tap_r",
 ] as const;
 
-/** Day key written to player_errors for one event. */
-export function playerLogDay(event: string, ts = Date.now()): string {
-  if ((POP_UTC_DAY_EVENTS as readonly string[]).includes(event)) return utcDayKey(ts);
-  return new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
+/** Day key written to player_errors. Every event uses the TrafficStars / UTC day (reset 07.00 WIB). */
+export function playerLogDay(_event?: string, ts = Date.now()): string {
+  return utcDayKey(ts);
 }
 
 /** Build the per-period "Sumber" data from the 28 days of breakdown rows. */

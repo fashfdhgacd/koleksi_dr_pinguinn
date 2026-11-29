@@ -51,8 +51,9 @@ let lastFlush = 0;
 let countCache: { at: number; n: number } | null = null;
 let historyCache: { at: number; rows: KvDayRow[] } | null = null;
 
+/** TrafficStars / UTC day (reset 07.00 WIB), same as owner-analytics-shared dayKey. */
 function dayKey(ts = Date.now()): string {
-  return new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
+  return new Date(ts).toISOString().slice(0, 10);
 }
 
 function emptyRoll(): KvRoll {
@@ -202,7 +203,7 @@ export async function kvTouchLive(input: {
     const flushEvery = FLUSH_MS;
 
     if (!rollMem || rollDay !== day) {
-      // New WIB day: save what is still buffered for the previous day first (one write).
+      // New TrafficStars / UTC day: save what is still buffered for the previous day first (one write).
       if (rollMem && rollDay && rollDirty) await flushRoll(true).catch(() => undefined);
       rollDay = day;
       rollMem = parseRoll(await store.get(`${ROLL_PREFIX}${day}`));

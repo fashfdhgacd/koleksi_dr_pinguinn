@@ -23,15 +23,15 @@ import { toTopVideos, withVideoTitles } from "@/lib/owner-top-videos";
 /** Days of D1 daily summary read for the history table + 30-day total. */
 const D1_SUMMARY_DAYS = 30;
 
-/** WIB calendar day of a timestamptz column (no tz-name dependency). */
-const WIB_DAY = `((created_at at time zone 'UTC') + interval '7 hours')::date`;
-/** Start of WIB day $1 as timestamptz. */
-const WIB_START = `((($1::date)::timestamp - interval '7 hours') at time zone 'UTC')`;
-/** Today's WIB window ($1 = today's WIB date). */
-const TODAY_WINDOW = `created_at >= ${WIB_START} and created_at < ${WIB_START} + interval '1 day'`;
+/** TrafficStars / UTC calendar day of a timestamptz column (reset 07.00 WIB). */
+const TS_DAY = `(created_at at time zone 'UTC')::date`;
+/** Start of TrafficStars / UTC day $1 as timestamptz. */
+const TS_START = `(($1::date)::timestamp at time zone 'UTC')`;
+/** Today's TrafficStars window ($1 = today's UTC date). */
+const TODAY_WINDOW = `created_at >= ${TS_START} and created_at < ${TS_START} + interval '1 day'`;
 
 /**
- * Single source of truth for the dashboard: one row per WIB day from Postgres
+ * Single source of truth for the dashboard: one row per TrafficStars / UTC day from Postgres
  * pageview events. Top cards (today / yesterday / 7 days) are derived from these
  * same rows so the table and the cards can never disagree.
  *
@@ -52,7 +52,7 @@ async function readHistoryPg(
     est: number;
   }>(
     `with ev as (
-       select ${WIB_DAY} as day_wib,
+       select ${TS_DAY} as day_wib,
               count(*)::int as views,
               count(distinct visitor_id)::int as uniq
          from analytics_events
@@ -61,7 +61,7 @@ async function readHistoryPg(
         group by 1
      ), win as (
        select day_wib, max(c)::int as est from (
-         select ${WIB_DAY} as day_wib,
+         select ${TS_DAY} as day_wib,
                 floor(extract(epoch from created_at) / 120) as b,
                 count(distinct visitor_id) as c
            from analytics_events
@@ -199,7 +199,7 @@ export async function getOwnerStats(): Promise<OwnerStats> {
     let countryRows: { country: string; views: number }[] = [];
     if (d1) {
       await maybePruneD1(d1, now);
-      // History comes from analytics_daily_summary (one row per WIB day). 30 days are read so the
+      // History comes from analytics_daily_summary (one row per TrafficStars / UTC day). 30 days are read so the
       // "30 hari" card is a sum of summary rows; the table still shows HISTORY_DAYS.
       const [parts, histRows] = await Promise.all([
         d1StatsParts(d1, dk, now),

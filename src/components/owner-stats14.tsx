@@ -114,7 +114,7 @@ export function SourcesCard(props: { periods: RefPeriod[]; clock: string; period
   const shown = all ? p.sources : p.sources.slice(0, 20);
   const vs = (n: number) => `${p.prevLabel} ${fmt(n)}`;
   return (
-    <Card title={`Sumber pengunjung · ${p.label} (WIB)`}>
+    <Card title={`Sumber pengunjung · ${p.label} (reset 07.00 WIB, ikut TrafficStars)`}>
       <div className={props.period ? "hidden" : "flex flex-wrap gap-1.5"}>
         {props.periods.map((x) => (
           <button
@@ -298,7 +298,7 @@ export function OwnerStats14(props: { secret: string }) {
   return (
     <>
       {data.refPeriods?.length ? <SourcesCard periods={data.refPeriods} clock={clock} /> : null}
-      <Card title="Pengunjung per hari (14 hari, WIB)">
+      <Card title="Pengunjung per hari (14 hari, reset 07.00 WIB, ikut TrafficStars)">
         <p className="text-sm text-zinc-200">
           14 hari: <b className="tabular-nums">{fmt(data.totals.uniq)}</b> orang ·{" "}
           <span className="tabular-nums">{fmt(data.totals.views)}</span> kunjungan halaman
@@ -318,7 +318,7 @@ export function OwnerStats14(props: { secret: string }) {
           ))}
         </ul>
         <p className="mt-2 text-[12px] text-zinc-500">
-          Orang = pengunjung berbeda dalam satu hari (00.00–24.00 WIB). Total 14 hari = jumlah per hari, jadi orang yang
+          Orang = pengunjung berbeda dalam satu hari TrafficStars (reset 07.00 WIB). Total 14 hari = jumlah per hari, jadi orang yang
           datang 2 hari dihitung 2 kali. Hari ini masih berjalan{clock ? `, data sampai jam ${clock} WIB` : ""}.
         </p>
       </Card>
