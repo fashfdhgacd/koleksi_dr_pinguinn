@@ -49,6 +49,12 @@ test("foldDayRows counts views and distinct visitors per key", () => {
   assert.equal(get("ref", "koleksidrpinguin.com"), undefined);
   assert.equal(get("ref", "(direct)"), undefined);
   assert.equal(get("country", "ID")?.uniq, 3);
+  // rgrp is deduped per group: visitor a (duckduckgo) + c (brave, weight 2) = 3 in search, not 1+2 over two hosts only
+  assert.equal(get("rgrp", "search")?.uniq, 3);
+  assert.equal(get("rgrp", "search")?.views, 3); // a: 1, c: 1×weight 2
+  assert.equal(get("rgrp", "direct")?.uniq, 1);
+  assert.equal(get("rgrp", "ext")?.uniq, 4); // a + b + c (weight 2)
+  assert.equal(get("rgrp", "internal"), undefined);
 });
 
 test("buildStats14 splits 14 shown days from the 14 before", () => {
@@ -124,6 +130,10 @@ test("buildRefPeriods: hari ini vs kemarin, old days topped up from src, interna
     { day: today, kind: "src", key: "direct", views: 7, uniq: 5 },
     { day: today, kind: "src", key: "other", views: 4, uniq: 3 },
     { day: today, kind: "ref", key: "t.co", views: 4, uniq: 3 },
+    { day: today, kind: "rgrp", key: "search", views: 30, uniq: 20 },
+    { day: today, kind: "rgrp", key: "social", views: 4, uniq: 3 },
+    { day: today, kind: "rgrp", key: "direct", views: 7, uniq: 5 },
+    { day: today, kind: "rgrp", key: "ext", views: 41, uniq: 27 },
     { day: today, kind: "utm", key: "bluesky|social|organic|", views: 2, uniq: 2 },
     // yesterday (old fold: only "other" hosts stored)
     { day: "2026-11-03", kind: "src", key: "google", views: 12, uniq: 9 },
@@ -133,16 +143,49 @@ test("buildRefPeriods: hari ini vs kemarin, old days topped up from src, interna
   const [t, y, w] = buildRefPeriods(today, rows);
   assert.equal(t.key, "today");
   const g = t.sources.find((s) => s.key === "google.com");
-  assert.deepEqual([g?.views, g?.prev], [30, 12]);
+  assert.deepEqual([g?.views, g?.prev, g?.uniq, g?.prevUniq], [30, 12, 20, 9]);
   assert.equal(t.sources.find((s) => s.key === "justpaste.it")?.prev, 40);
+  assert.equal(t.sources.find((s) => s.key === "justpaste.it")?.prevUniq, 30);
   assert.equal(t.sources.some((s) => s.key.includes("koleksidrpinguin")), false);
-  assert.deepEqual(t.internal, { views: 500, prev: 300 });
+  assert.deepEqual(t.internal, { views: 500, prev: 300, uniq: 90, prevUniq: 70 });
   assert.equal(t.groups.find((x) => x.key === "search")?.views, 30);
+  assert.equal(t.groups.find((x) => x.key === "search")?.uniq, 20);
+  assert.equal(t.groups.find((x) => x.key === "search")?.prevUniq, 9); // yesterday has no rgrp: fallback to host uniq
   assert.equal(t.groups.find((x) => x.key === "social")?.views, 4);
+  assert.equal(t.groups.find((x) => x.key === "social")?.uniq, 3);
   assert.equal(t.groups.find((x) => x.key === "direct")?.views, 7);
+  assert.equal(t.groups.find((x) => x.key === "direct")?.uniq, 5);
+  assert.deepEqual(t.external, { views: 41, prev: 52, uniq: 27, prevUniq: 39 });
   assert.equal(t.campaigns[0]?.uniq, 2);
   assert.equal(y.sources.find((s) => s.key === "justpaste.it")?.views, 40);
+  assert.equal(y.sources.find((s) => s.key === "justpaste.it")?.uniq, 30);
   assert.equal(w.sources.find((s) => s.key === "google.com")?.views, 42);
+  assert.equal(w.sources.find((s) => s.key === "google.com")?.uniq, 29);
+});
+
+test("buildRefPeriods: rgrp uniq is deduped per group, not a sum of host uniqs", () => {
+  const today = "2026-11-04";
+  const rows: BreakdownRow[] = [
+    { day: today, kind: "src", key: "google", views: 30, uniq: 20 },
+    { day: today, kind: "ref", key: "google.com", views: 20, uniq: 16 },
+    { day: today, kind: "ref", key: "google.co.id", views: 10, uniq: 8 },
+    { day: today, kind: "src", key: "other", views: 6, uniq: 5 },
+    { day: today, kind: "ref", key: "search.brave.com", views: 6, uniq: 5 },
+    // 16+8+5 = 29 host uniqs, but 4 people used two search hosts: group uniq is 25
+    { day: today, kind: "rgrp", key: "search", views: 36, uniq: 25 },
+    { day: today, kind: "rgrp", key: "ext", views: 36, uniq: 25 },
+    { day: "2026-11-03", kind: "src", key: "google", views: 12, uniq: 9 },
+    { day: "2026-11-03", kind: "ref", key: "google.com", views: 12, uniq: 9 },
+    { day: "2026-11-03", kind: "rgrp", key: "search", views: 12, uniq: 9 },
+    { day: "2026-11-03", kind: "rgrp", key: "ext", views: 12, uniq: 9 },
+  ];
+  const [t] = buildRefPeriods(today, rows);
+  assert.equal(t.sources.find((s) => s.key === "google.com")?.uniq, 16);
+  assert.equal(t.sources.find((s) => s.key === "google.co.id")?.uniq, 8);
+  assert.equal(t.sources.find((s) => s.key === "search.brave.com")?.uniq, 5);
+  assert.equal(t.groups.find((x) => x.key === "search")?.uniq, 25);
+  assert.equal(t.groups.find((x) => x.key === "search")?.prevUniq, 9);
+  assert.deepEqual(t.external, { views: 36, prev: 12, uniq: 25, prevUniq: 9 });
 });
 
 test("buildRefPeriods: people, countries and popunders per period", () => {

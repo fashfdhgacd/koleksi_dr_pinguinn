@@ -9,6 +9,9 @@
  *   src     — classified referrer (SOURCE_KEYS); "internal" = moving between pages of the site
  *   ref     — raw external referrer host (top REF_PER_DAY per day; days folded before Nov 2026 only
  *             kept hosts of the "other" source — refPeriods fills named sources from "src")
+ *   rgrp    — visitor-source group (search/social/paste/direct/other) plus "ext" (any non-internal
+ *             entry); uniq is distinct visitors per group per day, so one person in two hosts of the
+ *             same group counts once
  *   country — two-letter code ("" = unknown)
  *   browser — chrome / safari / ...
  *   path    — top PATHS_PER_DAY pages per day
@@ -21,7 +24,7 @@ export const STATS14_DAYS = 14;
 export const PATHS_PER_DAY = 150;
 export const REF_PER_DAY = 40;
 export const UTM_PER_DAY = 50;
-export const BREAKDOWN_KINDS = ["device", "src", "ref", "country", "browser", "path", "utm"] as const;
+export const BREAKDOWN_KINDS = ["device", "src", "ref", "country", "browser", "path", "utm", "rgrp"] as const;
 export type BreakdownKind = (typeof BREAKDOWN_KINDS)[number];
 
 export const SOURCE_KEYS = [
@@ -99,6 +102,10 @@ export function foldDayRows(day: string, rows: DimVisitorRow[]): BreakdownRow[] 
     add("device", r.device || "other", r);
     const src = classifySource(r.ref);
     add("src", src, r);
+    if (src !== "internal") {
+      add("rgrp", refGroup(r.ref), r);
+      add("rgrp", "ext", r);
+    }
     if (src !== "direct" && src !== "internal") add("ref", String(r.ref || "").toLowerCase().replace(/\.$/, "").slice(0, 80), r);
     add("country", (r.country || "").toUpperCase().slice(0, 2), r);
     add("browser", r.browser || "other", r);
@@ -183,16 +190,18 @@ export const REF_GROUP_LABELS: Record<RefGroupKey, string> = {
   direct: "Langsung",
   other: "Lainnya",
 };
-export type RefSource = { key: string; group: RefGroupKey; views: number; prev: number };
+export type RefSource = { key: string; group: RefGroupKey; views: number; prev: number; uniq: number; prevUniq: number };
 export type RefPeriod = {
   key: "today" | "yesterday" | "7d" | "14d";
   label: string;
   prevLabel: string;
   /** External sources (incl. "(direct)"), most views first. */
   sources: RefSource[];
-  groups: { key: RefGroupKey; label: string; views: number; prev: number }[];
-  /** Pageviews from moving between pages of the site (referrer = own domain). */
-  internal: { views: number; prev: number };
+  groups: { key: RefGroupKey; label: string; views: number; prev: number; uniq: number; prevUniq: number }[];
+  /** Pageviews and distinct visitors from moving between pages of the site (referrer = own domain). */
+  internal: { views: number; prev: number; uniq: number; prevUniq: number };
+  /** External + direct entries (not in-site navigation): views and distinct visitors. */
+  external: { views: number; prev: number; uniq: number; prevUniq: number };
   campaigns: (TopItem & { prev: number })[];
   /**
    * "Jumlah orang": distinct visitors and pageviews in the period and the period before. Hari ini /
@@ -254,22 +263,31 @@ const SRC_HOST: Partial<Record<SourceKey, string>> = {
   direct: "(direct)",
 };
 
-/** Pageviews per external source host for one day: "ref" rows, topped up from "src" totals. */
-function dayHosts(rows: BreakdownRow[]): Map<string, number> {
-  const hosts = new Map<string, number>();
-  const covered = new Map<string, number>();
+type HostTot = { views: number; uniq: number };
+
+/** Pageviews and distinct visitors per external source host for one day: "ref" rows, topped up from "src" totals. */
+function dayHosts(rows: BreakdownRow[]): Map<string, HostTot> {
+  const hosts = new Map<string, HostTot>();
+  const covered = new Map<string, HostTot>();
+  const add = (m: Map<string, HostTot>, k: string, views: number, uniq: number) => {
+    const e = m.get(k) || { views: 0, uniq: 0 };
+    e.views += views;
+    e.uniq += uniq;
+    m.set(k, e);
+  };
   for (const r of rows) {
     if (r.kind !== "ref") continue;
-    hosts.set(r.key, (hosts.get(r.key) || 0) + (Number(r.views) || 0));
-    const src = classifySource(r.key);
-    covered.set(src, (covered.get(src) || 0) + (Number(r.views) || 0));
+    add(hosts, r.key, Number(r.views) || 0, Number(r.uniq) || 0);
+    add(covered, classifySource(r.key), Number(r.views) || 0, Number(r.uniq) || 0);
   }
   for (const r of rows) {
     if (r.kind !== "src") continue;
     const host = SRC_HOST[r.key as SourceKey];
     if (!host) continue;
-    const rest = (Number(r.views) || 0) - (covered.get(r.key) || 0);
-    if (rest > 0) hosts.set(host, (hosts.get(host) || 0) + rest);
+    const cov = covered.get(r.key) || { views: 0, uniq: 0 };
+    const views = Math.max(0, (Number(r.views) || 0) - cov.views);
+    const uniq = Math.max(0, (Number(r.uniq) || 0) - cov.uniq);
+    if (views > 0 || uniq > 0) add(hosts, host, views, uniq);
   }
   return hosts;
 }
@@ -304,9 +322,10 @@ export function utcDayKey(ts = Date.now()): string {
 /**
  * Daily folds (breakdown / summary) computed before this instant used the WIB midnight window.
  * Treat them as stale so the first owner read refolds up to 28–30 days on the TrafficStars day.
- * 2026-11-30T00:00:00Z = 07.00 WIB on 30 Nov, after #290 and this change.
+ * Bumped when the fold shape changes (TrafficStars day, then rgrp unique visitors) so the first
+ * owner read refolds the window once.
  */
-export const TS_DAY_FOLDED_SINCE = Date.parse("2026-11-30T00:00:00Z");
+export const TS_DAY_FOLDED_SINCE = Date.parse("2026-11-29T20:15:00Z");
 
 /** Whether a stored daily fold must be recomputed for the TrafficStars day. */
 export function isPastWibMidnightFold(
@@ -385,15 +404,22 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
     if (l) l.push(r);
     else byDay.set(r.day, [r]);
   }
-  const hostCache = new Map<string, Map<string, number>>();
+  const hostCache = new Map<string, Map<string, HostTot>>();
   const hostsOf = (d: string) => {
     let m = hostCache.get(d);
     if (!m) hostCache.set(d, (m = dayHosts(byDay.get(d) || [])));
     return m;
   };
   const sumHosts = (days: string[]) => {
-    const m = new Map<string, number>();
-    for (const d of days) for (const [k, v] of hostsOf(d)) m.set(k, (m.get(k) || 0) + v);
+    const m = new Map<string, HostTot>();
+    for (const d of days) {
+      for (const [k, v] of hostsOf(d)) {
+        const e = m.get(k) || { views: 0, uniq: 0 };
+        e.views += v.views;
+        e.uniq += v.uniq;
+        m.set(k, e);
+      }
+    }
     return m;
   };
   const sumKind = (days: string[], kind: BreakdownKind, key?: string) => {
@@ -425,17 +451,49 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
     const p = sumHosts(prev);
     const keys = new Set([...c.keys(), ...p.keys()]);
     const sources: RefSource[] = [...keys]
-      .map((k) => ({ key: k, group: refGroup(k), views: Math.round(c.get(k) || 0), prev: Math.round(p.get(k) || 0) }))
-      .filter((s) => s.views > 0 || s.prev > 0)
-      .sort((a, b) => b.views - a.views || b.prev - a.prev);
-    const groups = (Object.keys(REF_GROUP_LABELS) as RefGroupKey[]).map((g) => ({
-      key: g,
-      label: REF_GROUP_LABELS[g],
-      views: sources.filter((s) => s.group === g).reduce((a, s) => a + s.views, 0),
-      prev: sources.filter((s) => s.group === g).reduce((a, s) => a + s.prev, 0),
-    }));
-    const ic = sumKind(cur, "src", "internal").get("internal")?.views || 0;
-    const ip = sumKind(prev, "src", "internal").get("internal")?.views || 0;
+      .map((k) => {
+        const curH = c.get(k) || { views: 0, uniq: 0 };
+        const prevH = p.get(k) || { views: 0, uniq: 0 };
+        return {
+          key: k,
+          group: refGroup(k),
+          views: Math.round(curH.views),
+          prev: Math.round(prevH.views),
+          uniq: Math.round(curH.uniq),
+          prevUniq: Math.round(prevH.uniq),
+        };
+      })
+      .filter((s) => s.views > 0 || s.prev > 0 || s.uniq > 0 || s.prevUniq > 0)
+      .sort((a, b) => b.views - a.views || b.uniq - a.uniq || b.prev - a.prev);
+    const rg = sumKind(cur, "rgrp");
+    const rpg = sumKind(prev, "rgrp");
+    const groups = (Object.keys(REF_GROUP_LABELS) as RefGroupKey[]).map((g) => {
+      const fromHosts = {
+        views: sources.filter((s) => s.group === g).reduce((a, s) => a + s.views, 0),
+        prev: sources.filter((s) => s.group === g).reduce((a, s) => a + s.prev, 0),
+        uniq: sources.filter((s) => s.group === g).reduce((a, s) => a + s.uniq, 0),
+        prevUniq: sources.filter((s) => s.group === g).reduce((a, s) => a + s.prevUniq, 0),
+      };
+      // rgrp uniq is deduped per group per day; fall back to summing hosts when that day was folded before rgrp existed.
+      return {
+        key: g,
+        label: REF_GROUP_LABELS[g],
+        views: fromHosts.views,
+        prev: fromHosts.prev,
+        uniq: Math.round(rg.has(g) ? rg.get(g)?.uniq || 0 : fromHosts.uniq),
+        prevUniq: Math.round(rpg.has(g) ? rpg.get(g)?.uniq || 0 : fromHosts.prevUniq),
+      };
+    });
+    const ic = sumKind(cur, "src", "internal").get("internal") || { views: 0, uniq: 0 };
+    const ip = sumKind(prev, "src", "internal").get("internal") || { views: 0, uniq: 0 };
+    const extViews = sources.reduce((a, s) => a + s.views, 0);
+    const extPrev = sources.reduce((a, s) => a + s.prev, 0);
+    const external = {
+      views: extViews,
+      prev: extPrev,
+      uniq: Math.round(rg.has("ext") ? rg.get("ext")?.uniq || 0 : groups.reduce((a, g) => a + g.uniq, 0)),
+      prevUniq: Math.round(rpg.has("ext") ? rpg.get("ext")?.uniq || 0 : groups.reduce((a, g) => a + g.prevUniq, 0)),
+    };
     const cc = sumKind(cur, "utm");
     const cp = sumKind(prev, "utm");
     const campaigns = [...cc.entries()]
@@ -493,7 +551,8 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
       prevLabel: def.prevLabel,
       sources: sources.slice(0, 100),
       groups,
-      internal: { views: Math.round(ic), prev: Math.round(ip) },
+      internal: { views: Math.round(ic.views), prev: Math.round(ip.views), uniq: Math.round(ic.uniq), prevUniq: Math.round(ip.uniq) },
+      external,
       campaigns,
       people,
       countries,
