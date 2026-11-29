@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
-import { playerLogDay } from "@/lib/stats14";
+import { playerLogDay, utcDayKey } from "@/lib/stats14";
 import { getDetail } from "@/lib/catalog/local";
 import { applyUnhidden, loadItemsRaw, multiServerOf, publicIdBeforeBuild } from "@/lib/catalog/local-cache";
 import type { CatalogCache } from "@/lib/catalog/local-shared";
@@ -32,8 +32,8 @@ import deadSources from "@/lib/catalog/dead-sources.json";
  *  bundles but no longer shown: load_timeout fired on players that were working.
  *
  * GET (owner, header x-online-key): 7-day v2 numbers per host, the same numbers for today and
- *  yesterday (WIB calendar days for player events; pop/tap counters use the TrafficStars / UTC day,
- *  reset 07.00 WIB), top 20 failing videos, videos the
+ *  yesterday (TrafficStars / UTC days, reset 07.00 WIB, for every player event including pop/tap),
+ *  top 20 failing videos, videos the
  *  dead-video check marked "Dihapus oleh sumber" (src/lib/catalog/dead-sources.json), and the
  *  owner-hidden list. The player only names IndoAV/UserBokep/Streamtape/Putarin/Videy/Arsip and
  *  sends everything else as "Lainnya"; this owner read splits those rows by the video's catalog
@@ -134,10 +134,6 @@ async function logDb(): Promise<D1DatabaseLike | null> {
   return db;
 }
 
-function wibDay(ts = Date.now()): string {
-  return new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
-}
-
 function noStore(status: number, data?: unknown): Response {
   if (data === undefined) return new Response(null, { status, headers: { "cache-control": "no-store" } });
   return Response.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -213,7 +209,7 @@ async function prune(db: D1DatabaseLike): Promise<void> {
   if (now - lastPrune < 6 * 3600_000) return;
   lastPrune = now;
   try {
-    await db.prepare("delete from player_errors where day < ?").bind(wibDay(now - KEEP_DAYS * 86_400_000)).run();
+    await db.prepare("delete from player_errors where day < ?").bind(utcDayKey(now - KEEP_DAYS * 86_400_000)).run();
   } catch {
     /* best effort */
   }
@@ -301,9 +297,9 @@ function row(id: string, items: Map<string, RawItem>, hidden: Set<string>, host 
 
 async function handleOwnerView(): Promise<Response> {
   const db = await logDb().catch(() => null);
-  const since = wibDay(Date.now() - 6 * 86_400_000);
-  const today = wibDay();
-  const yesterday = wibDay(Date.now() - 86_400_000);
+  const since = utcDayKey(Date.now() - 6 * 86_400_000);
+  const today = utcDayKey();
+  const yesterday = utcDayKey(Date.now() - 86_400_000);
   let hostRows: { day: string; host: string; event: string; n: number }[] = [];
   let topRows: { id: string; host: string; fails: number; starts: number; reports: number }[] = [];
   if (db) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type BreakdownRow, buildRefPeriods, buildStats14, changeWords, classifySource, foldDayRows, foldUtmRows, playerLogDay, popPeriodLabel, refGroup, tsPeriodRange, utcDayKey, utcDayStartMs, wibDayList } from "./stats14.ts";
+import { type BreakdownRow, buildRefPeriods, buildStats14, changeWords, classifySource, foldDayRows, foldUtmRows, isPastWibMidnightFold, playerLogDay, popPeriodLabel, refGroup, TS_DAY_FOLDED_SINCE, tsPeriodRange, utcDayKey, utcDayStartMs, wibDayList } from "./stats14.ts";
 
 test("classifySource maps real referrers from the site", () => {
   const cases: [string, string][] = [
@@ -211,21 +211,18 @@ test("utcDayKey and tsPeriodRange follow TrafficStars (reset 07.00 WIB / 00.00 U
   assert.equal(week.prev[6], "2026-11-22");
 });
 
-test("playerLogDay stores pop/tap on the UTC day and other events on the WIB day", () => {
+test("playerLogDay stores every player event on the TrafficStars / UTC day", () => {
   const morning = Date.parse("2026-11-30T02:00:00+07:00"); // 29 Nov UTC, 30 Nov WIB
   const evening = Date.parse("2026-11-30T21:00:00+07:00"); // 30 Nov both
-  for (const ev of ["pop_n1", "pop_x1", "pop_f1", "tap_e", "tap_r"]) {
+  for (const ev of ["pop_n1", "pop_x1", "pop_f1", "tap_e", "tap_r", "start2", "fail2"]) {
     assert.equal(playerLogDay(ev, morning), "2026-11-29", ev);
     assert.equal(playerLogDay(ev, evening), "2026-11-30", ev);
   }
-  assert.equal(playerLogDay("start2", morning), "2026-11-30");
-  assert.equal(playerLogDay("fail2", morning), "2026-11-30");
-  assert.equal(playerLogDay("start2", evening), "2026-11-30");
 });
 
 test("popPeriodLabel names the TrafficStars day in Indonesian", () => {
-  assert.equal(popPeriodLabel("today"), "Hari ini (ikut jam TrafficStars, reset 07.00 WIB)");
-  assert.equal(popPeriodLabel("yesterday"), "Kemarin (ikut jam TrafficStars, reset 07.00 WIB)");
+  assert.equal(popPeriodLabel("today"), "Hari ini (reset 07.00 WIB, ikut TrafficStars)");
+  assert.equal(popPeriodLabel("yesterday"), "Kemarin (reset 07.00 WIB, ikut TrafficStars)");
 });
 
 test("buildRefPeriods: popunders use popToday (UTC) when it differs from the WIB today", () => {
@@ -257,4 +254,21 @@ test("buildRefPeriods: popunders use popToday (UTC) when it differs from the WIB
   // Without popToday, "today" would be the WIB date and pick up the 99.
   const [tWib] = buildRefPeriods(wibToday, rows, { pops });
   assert.equal(tWib.pops?.videy, 99);
+});
+
+test("isPastWibMidnightFold refolds pre-cutover rows and respects the UTC settle window", () => {
+  const today = "2026-11-30";
+  const now = Date.parse("2026-11-30T08:00:00+07:00");
+  const opts = { todayMs: 10 * 60_000, settleMs: 15 * 60_000 };
+  assert.equal(isPastWibMidnightFold(undefined, today, today, now, opts), true);
+  // Folded under the old WIB midnight window, before the cutover.
+  assert.equal(isPastWibMidnightFold(TS_DAY_FOLDED_SINCE - 1, "2026-11-28", today, now, opts), true);
+  // Today, recently recomputed after the cutover: keep.
+  assert.equal(isPastWibMidnightFold(now - 60_000, today, today, now, opts), false);
+  // Today, older than todayMs: recompute.
+  assert.equal(isPastWibMidnightFold(now - 20 * 60_000, today, today, now, opts), true);
+  // Past day, computed after UTC end + settle and after the cutover: final.
+  const afterSettle = Date.parse("2026-11-30T01:00:00Z"); // 08.00 WIB 30 Nov, after 28 Nov 07.15 WIB next morning
+  assert.ok(afterSettle >= TS_DAY_FOLDED_SINCE);
+  assert.equal(isPastWibMidnightFold(afterSettle, "2026-11-28", today, now, opts), false);
 });

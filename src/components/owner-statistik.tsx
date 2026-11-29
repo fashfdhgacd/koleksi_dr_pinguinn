@@ -78,7 +78,7 @@ function PeopleCard(props: { p: RefPeriod }) {
   const { p } = props;
   const pp = p.people;
   return (
-    <Card title={`Pengunjung · ${p.label} (WIB)`}>
+    <Card title={`Pengunjung · ${popPeriodLabel(p.key)}`}>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <p className="text-[12px] text-zinc-500">Jumlah orang</p>
@@ -112,7 +112,7 @@ function CountryCard(props: { p: RefPeriod }) {
   const shown = all ? list : list.slice(0, 20);
   const max = Math.max(1, ...list.map((c) => c.uniq));
   return (
-    <Card title={`Asal pengunjung · ${p.label}`}>
+    <Card title={`Asal pengunjung · ${popPeriodLabel(p.key)}`}>
       {list.length ? (
         <ul className="space-y-2 text-sm">
           {shown.map((c, i) => (
@@ -243,10 +243,9 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
         play pertama yang boleh dapat popunder (satu kali per video per kunjungan; tap Videy ke-2 dan ke-3 tidak
         dihitung lagi). Tap play di video yang sudah pernah pop = tap play di video yang sudah kena pop sebelumnya,
         jadi tidak dapat pop lagi. Data popunder mulai 2 Nov 2026. Data tap play mulai dari rilis penghitungan ini
-        (belum ada angka sebelum itu). Hari di kartu ini ikut jam TrafficStars: reset setiap 07.00 WIB
-        (00.00 UTC), supaya jumlah popunder bisa dibanding langsung dengan impres TrafficStars. Pengunjung,
-        negara, dan sumber tetap pakai hari kalender WIB (reset 00.00 WIB). Data pop/tap jam 00.00–07.00
-        dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.
+        (belum ada angka sebelum itu). Semua angka di Statistik reset setiap 07.00 WIB (00.00 UTC), ikut
+        jam TrafficStars. Data harian lama tanpa jam (termasuk pop/tap dan error player jam 00.00–07.00
+        dari sebelum perubahan ini) masih tercatat di hari kalender WIB-nya.
       </p>
     </Card>
   );
@@ -408,8 +407,7 @@ function VideoTable(props: {
             </nav>
           ) : null}
           <p className="mt-3 text-[12px] text-zinc-500">
-            Ditonton dan popunder di tabel ini ikut jam TrafficStars (reset 07.00 WIB), sama dengan kartu
-            Popunder di atas. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
+            Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
             (cadangan), dan tap yang gagal dua-duanya. 10 video per halaman. Diperbarui paling lama tiap 10
             menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>
@@ -522,6 +520,7 @@ export function OwnerStatistik(props: { secret: string }) {
           Muat ulang
         </button>
       </div>
+      <p className="px-1 text-[12px] text-zinc-500">Hari ini (reset 07.00 WIB, ikut TrafficStars).</p>
       {p && p.people ? (
         <>
           <PeopleCard p={p} />
@@ -549,7 +548,7 @@ export function OwnerStatistik(props: { secret: string }) {
       {p && p.countries ? <CountryCard p={p} /> : null}
       {stats?.refPeriods?.length ? <SourcesCard periods={stats.refPeriods} clock={clock} period={period} /> : null}
       <p className="px-1 text-[12px] text-zinc-500">
-        Semua jam dalam WIB. Diperbarui paling lama tiap 10 menit{clock ? ` · ${clock} WIB` : ""}.
+        Semua angka di tab ini reset 07.00 WIB, ikut TrafficStars. Jam ditampilkan dalam WIB. Diperbarui paling lama tiap 10 menit{clock ? ` · ${clock} WIB` : ""}.
       </p>
     </div>
   );

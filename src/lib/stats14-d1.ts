@@ -1,7 +1,7 @@
 /**
  * D1 side of "Statistik 14 hari" (/pemilik). Reads the existing analytics_events rows; nothing is
- * written per visit. Each WIB day is folded once into analytics_daily_breakdown (a few hundred small
- * rows) and marked in analytics_breakdown_days:
+ * written per visit. Each TrafficStars / UTC day (reset 07.00 WIB) is folded once into
+ * analytics_daily_breakdown (a few hundred small rows) and marked in analytics_breakdown_days:
  *  - a past day is final once computed STATS14_SETTLE_MS after it ended (late pings), then never
  *    scanned again (it also survives the 90-day prune of analytics_events);
  *  - today is recomputed at most every STATS14_TODAY_MS, and only when the owner opens the section
@@ -10,7 +10,6 @@
  * of today's events. The first read back-fills up to 28 days once.
  */
 import type { D1DatabaseLike } from "@/lib/analytics-d1";
-import { wibDayStartMs } from "@/lib/analytics-d1";
 import {
   type BreakdownRow,
   type DayTotal,
@@ -24,7 +23,8 @@ import {
   buildStats14,
   foldDayRows,
   foldUtmRows,
-  utcDayKey,
+  isPastWibMidnightFold,
+  utcDayStartMs,
   wibDayList,
 } from "@/lib/stats14";
 
@@ -68,9 +68,9 @@ async function all<T>(db: D1DatabaseLike, sql: string, ...params: unknown[]): Pr
   return res.results || [];
 }
 
-/** Fold one WIB day of analytics_events into breakdown rows (2 indexed range scans). */
+/** Fold one TrafficStars / UTC day of analytics_events into breakdown rows (2 indexed range scans). */
 export async function computeDay(db: D1DatabaseLike, day: string): Promise<BreakdownRow[]> {
-  const t0 = wibDayStartMs(day);
+  const t0 = utcDayStartMs(day);
   const t1 = t0 + DAY_MS;
   const RANGE = `created_at >= ?1 and created_at < ?2 and event_type = 'pageview'`;
   const [dims, paths, utms] = await Promise.all([
@@ -143,16 +143,11 @@ async function storeDay(db: D1DatabaseLike, day: string, rows: BreakdownRow[], n
 /** Days whose breakdown must be (re)computed, newest first. */
 export function staleDays(list: string[], today: string, done: Map<string, number>, now: number): string[] {
   return list
-    .filter((d) => {
-      const at = done.get(d);
-      if (at === undefined) return true;
-      if (d >= today) return now - at >= STATS14_TODAY_MS;
-      return at < wibDayStartMs(d) + DAY_MS + STATS14_SETTLE_MS;
-    })
+    .filter((d) => isPastWibMidnightFold(done.get(d), d, today, now, { todayMs: STATS14_TODAY_MS, settleMs: STATS14_SETTLE_MS }))
     .reverse();
 }
 
-/** 28 WIB days of breakdown rows (computing missing / stale days) + daily totals → panel payload. */
+/** 28 TrafficStars / UTC days of breakdown rows (computing missing / stale days) + daily totals → panel payload. */
 export async function readStats14(db: D1DatabaseLike, today: string, now = Date.now()): Promise<Stats14> {
   await ensureSchema(db);
   const list = wibDayList(today, STATS14_DAYS * 2);
@@ -212,21 +207,15 @@ export async function readStats14(db: D1DatabaseLike, today: string, now = Date.
   const totals = list
     .map((d) => fromSummary.get(d) || fromDevices.get(d))
     .filter((t): t is DayTotal => Boolean(t));
-  // Popunder / tap rows follow the TrafficStars day (UTC). Read a range that covers both
-  // the WIB window (other cards) and the UTC window (pop card), which differ at 00.00–07.00 WIB.
-  const utcToday = utcDayKey(now);
-  const utcFirst = wibDayList(utcToday, STATS14_DAYS * 2)[0];
-  const firstPop = utcFirst < first ? utcFirst : first;
-  const lastPop = utcToday > today ? utcToday : today;
   // Optional extras for the "Statistik" tab; a failure only hides that part (never the panel).
   const [distinct, pops] = await Promise.all([
     readPeriodDistinct(db, today).catch((err) => {
       console.error("[stats14] distinct failed", err);
       return undefined;
     }),
-    readPopDays(db, firstPop, lastPop).catch(() => null),
+    readPopDays(db, first, today).catch(() => null),
   ]);
-  return buildStats14(today, breakdown, totals, now, { distinct, pops, popToday: utcToday });
+  return buildStats14(today, breakdown, totals, now, { distinct, pops });
 }
 
 export const POP_EVENTS = ["pop_n1", "pop_n2", "pop_n3", "pop_n4", "pop_n5", "pop_n6"] as const;
@@ -284,8 +273,8 @@ export async function readPopDays(db: D1DatabaseLike, first: string, last: strin
 export async function readPeriodDistinct(db: D1DatabaseLike, today: string): Promise<PeriodDistinct> {
   const days = wibDayList(today, STATS14_DAYS * 2);
   const n = days.length;
-  const at = (i: number) => wibDayStartMs(days[i]);
-  const end = wibDayStartMs(today) + DAY_MS;
+  const at = (i: number) => utcDayStartMs(days[i]);
+  const end = utcDayStartMs(today) + DAY_MS;
   const t7 = at(n - 7);
   const t14 = at(n - 14);
   const t28 = at(0);
