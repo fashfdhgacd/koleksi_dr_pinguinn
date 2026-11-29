@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "counts": {
     "Byse": 1006,
     "Vidara": 358,
@@ -13,12 +13,11 @@
     "Putarin": 1706
   },
   "recent3d": {
-    "Byse": 150,
-    "Vidara": 149,
-    "LuluStream": 152,
-    "MXDrop": 71,
-    "IndoAV": 20,
-    "Streamtape": 8
+    "Byse": 142,
+    "Vidara": 141,
+    "LuluStream": 144,
+    "MXDrop": 63,
+    "IndoAV": 20
   },
   "topHosts": {
     "Byse": [
