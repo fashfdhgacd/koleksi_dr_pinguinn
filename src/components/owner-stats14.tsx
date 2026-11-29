@@ -108,8 +108,12 @@ export function SourcesCard(props: { periods: RefPeriod[]; clock: string; period
   useEffect(() => setAll(false), [props.period]);
   const p = props.periods.find((x) => x.key === pk) || props.periods[0];
   if (!p) return null;
-  const ext = p.sources.reduce((a, s) => a + s.views, 0);
-  const extPrev = p.sources.reduce((a, s) => a + s.prev, 0);
+  const ext = p.external || {
+    views: p.sources.reduce((a, x) => a + x.views, 0),
+    prev: p.sources.reduce((a, x) => a + x.prev, 0),
+    uniq: p.sources.reduce((a, x) => a + (x.uniq || 0), 0),
+    prevUniq: p.sources.reduce((a, x) => a + (x.prevUniq || 0), 0),
+  };
   const max = Math.max(1, ...p.sources.map((s) => s.views));
   const shown = all ? p.sources : p.sources.slice(0, 20);
   const vs = (n: number) => `${p.prevLabel} ${fmt(n)}`;
@@ -132,15 +136,19 @@ export function SourcesCard(props: { periods: RefPeriod[]; clock: string; period
         ))}
       </div>
       <p className="mt-3 text-sm text-zinc-200">
-        Dari luar situs: <b className="tabular-nums">{fmt(ext)}</b> kunjungan halaman{" "}
-        <span className="text-[12px] text-zinc-500">({vs(extPrev)})</span>
+        Dari luar situs: <b className="tabular-nums">{fmt(ext.uniq)}</b> orang ·{" "}
+        <b className="tabular-nums">{fmt(ext.views)}</b> kunjungan halaman{" "}
+        <span className="text-[12px] text-zinc-500">
+          ({vs(ext.prevUniq)} orang · {fmt(ext.prev)} kunjungan)
+        </span>
       </p>
-      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+      <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
         {p.groups.map((g) => (
           <li key={g.key} className="flex justify-between gap-2">
             <span className="text-zinc-400">{g.label}</span>
-            <span className="tabular-nums text-zinc-200">
-              {fmt(g.views)} <span className="text-[11px] text-zinc-500">({fmt(g.prev)})</span>
+            <span className="shrink-0 text-right tabular-nums text-zinc-200">
+              {fmt(g.uniq)} orang · {fmt(g.views)} kunjungan{" "}
+              <span className="text-[11px] text-zinc-500">({vs(g.prevUniq)} orang)</span>
             </span>
           </li>
         ))}
@@ -153,8 +161,9 @@ export function SourcesCard(props: { periods: RefPeriod[]; clock: string; period
                 {s.key === "(direct)" ? "Langsung (ketik alamat / bookmark)" : s.key}{" "}
                 <span className="text-[11px] text-zinc-500">· {GROUP_DOT[s.group] || s.group}</span>
               </span>
-              <span className="shrink-0 tabular-nums text-zinc-200">
-                {fmt(s.views)} <span className="text-[11px] text-zinc-500">{vs(s.prev)}</span>
+              <span className="shrink-0 text-right tabular-nums text-zinc-200">
+                {fmt(s.uniq || 0)} orang · {fmt(s.views)} kunjungan{" "}
+                <span className="text-[11px] text-zinc-500">({vs(s.prevUniq || 0)} orang)</span>
               </span>
             </div>
             <Bar value={s.views} max={max} />
@@ -168,8 +177,9 @@ export function SourcesCard(props: { periods: RefPeriod[]; clock: string; period
       ) : null}
       {!p.sources.length ? <p className="text-sm text-zinc-400">Belum ada data.</p> : null}
       <p className="mt-3 text-sm text-zinc-300">
-        Pindah halaman di dalam situs (koleksidrpinguin.com): <b className="tabular-nums">{fmt(p.internal.views)}</b>{" "}
-        <span className="text-[12px] text-zinc-500">({vs(p.internal.prev)})</span>
+        Pindah halaman di dalam situs (koleksidrpinguin.com): <b className="tabular-nums">{fmt(p.internal.uniq || 0)}</b> orang ·{" "}
+        <b className="tabular-nums">{fmt(p.internal.views)}</b> kunjungan{" "}
+        <span className="text-[12px] text-zinc-500">({vs(p.internal.prevUniq || 0)} orang)</span>
       </p>
       {p.campaigns.length ? (
         <div className="mt-3">
@@ -187,7 +197,11 @@ export function SourcesCard(props: { periods: RefPeriod[]; clock: string; period
         </div>
       ) : null}
       <p className="mt-3 text-[12px] text-zinc-500">
-        Angka = kunjungan halaman. Angka abu-abu = periode sebelumnya. Diperbarui paling lama tiap 10 menit
+        Orang = pengunjung berbeda yang masuk dari sumber itu dalam hari itu (reset 07.00 WIB, ikut TrafficStars).
+        Dihitung dari referrer kunjungan masuk (halaman yang datang dari luar situs atau tanpa referrer / langsung),
+        bukan dari pindah halaman di dalam situs. Satu orang yang masuk dari dua sumber dihitung di kedua sumber; di
+        tiap sumber dan tiap kelompok tetap 1 orang. Untuk 7/14 hari, angka orang = jumlah per hari. Kunjungan =
+        halaman yang dibuka. Diperbarui paling lama tiap 10 menit
         {props.clock ? ` (${props.clock} WIB)` : ""}.
       </p>
     </Card>
