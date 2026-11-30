@@ -30,9 +30,15 @@ export function pageSuffix(language: PublicLanguage, page: number): string {
   return language === "en" ? ` – Page ${page}` : ` – Halaman ${page}`;
 }
 
+function brandlessTitle(title: string): string {
+  return title.replace(/\s*\|\s*Koleksi Dr\. Pinguin\s*$/i, "");
+}
+
 function withSuffix(copy: { heading: string; title: string; description: string; intro: string }, language: PublicLanguage, page: number): ListingCopy {
-  const heading = copy.heading + pageSuffix(language, page);
-  return { heading, title: `${heading} | ${SITE_NAME}`, description: copy.description, intro: copy.intro };
+  const suffix = pageSuffix(language, page);
+  const heading = copy.heading + suffix;
+  const titleHead = brandlessTitle(copy.title || copy.heading);
+  return { heading, title: `${titleHead}${suffix} | ${SITE_NAME}`, description: copy.description, intro: copy.intro };
 }
 
 /**

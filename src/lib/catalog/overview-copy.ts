@@ -1,6 +1,6 @@
 import type { PublicLanguage } from "../public-locale.ts";
 
-type Copy = { heading: string; intro: string; description: string };
+type Copy = { heading: string; intro: string; description: string; title?: string };
 const catalog: Record<string, Record<PublicLanguage, Copy>> = {
   "/": {
     id: { heading: "Video Bokep Indo Terbaru", intro: "Mulai dari judul yang baru masuk, atau pilih kategori untuk mempersempit pencarian. Kalau sudah tahu judulnya, langsung gunakan kolom pencarian.", description: "Temukan video bokep Indo terbaru dalam katalog berisi # video. Koleksi Dr. Pinguin diperbarui setiap hari. Telusuri kategori atau cari berdasarkan judul." },
@@ -8,9 +8,12 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     en: { heading: "Latest Indonesian Videos", intro: "Browse recent additions to the Indonesian video catalogue. Open a category to narrow the selection, or enter a title in the search bar.", description: "Explore the latest Indonesian videos in a catalogue of # titles. Koleksi Dr. Pinguin updates daily. Browse recent additions by category or search by title." },
   },
   "/kategori/videy": {
-    id: { heading: "Bokep Videy Indo Terbaru", intro: "Di sini video Videy dikumpulkan dalam satu daftar. Mulai dari judul terbaru, atau buka pilihan Videy Indo paling ditonton untuk melihat yang sedang ramai.", description: "Cari bokep Videy Indo terbaru di antara # video Videy. Katalog diperbarui setiap hari. Lihat judul yang baru masuk atau jelajahi pilihan yang paling ditonton." },
-    ms: { heading: "Video Videy Indo Terkini", intro: "Semak tajuk dalam koleksi Videy, daripada klip Indonesia yang baru disenaraikan hingga pilihan ramai. Pautan paling banyak ditonton turut tersedia di bawah.", description: "Layari # video dalam koleksi Videy dan temui tajuk Indo terkini. Katalog dikemas kini setiap hari. Semak tambahan terbaharu atau lihat pilihan ramai di sini." },
-    en: { heading: "Latest Videy Videos", intro: "Find Videy titles in one place, including clips from Indonesia. Start with the latest additions or follow the most-watched link to explore popular titles.", description: "Browse # Videy videos and discover the latest Indonesian clips. The catalogue is updated daily. Check recent additions or explore popular Videy titles." },
+    // 2026-11-30: GSC 2–29 Nov on /kategori/videy. Visible <title>/<meta> come from here
+    // (LocaleHead + listingDocument), not category-seo.ts. Title adds the high-impression
+    // "videyindo" spelling; H1 stays "Bokep Videy Indo Terbaru". Count is the live total.
+    id: { heading: "Bokep Videy Indo Terbaru", title: "Bokep Videy Indo & Videyindo Terbaru", intro: "Di sini video Videy dikumpulkan dalam satu daftar. Mulai dari judul terbaru, atau buka pilihan Videy Indo paling ditonton untuk melihat yang sedang ramai.", description: "Bokep Videy Indo dan Videyindo terbaru di Koleksi Dr. Pinguin. Ada # video Videy, diurut dari yang baru masuk, bisa ditonton di HP. 18+." },
+    ms: { heading: "Video Videy Indo Terkini", title: "Video Videy Indo & Videyindo Terkini", intro: "Semak tajuk dalam koleksi Videy, daripada klip Indonesia yang baru disenaraikan hingga pilihan ramai. Pautan paling banyak ditonton turut tersedia di bawah.", description: "Video Videy Indo dan Videyindo terkini di Koleksi Dr. Pinguin. Ada # video Videy, disusun dari yang terbaharu, boleh ditonton di telefon. 18+." },
+    en: { heading: "Latest Videy Videos", title: "Latest Videy Indo & Videyindo Videos", intro: "Find Videy titles in one place, including clips from Indonesia. Start with the latest additions or follow the most-watched link to explore popular titles.", description: "Latest Videy Indo and Videyindo videos on Koleksi Dr. Pinguin. # Videy videos, listed newest first, watch on your phone. 18+." },
   },
   "/kategori/malaysia": {
     id: { heading: "Video Melayu Malaysia Terbaru", intro: "Telusuri video Malaysia dengan judul Melayu dan Indonesia dalam satu kategori. Gunakan judul di setiap kartu untuk memilih video yang ingin dibuka.", description: "Jelajahi # video Malaysia dan temukan judul Melayu terbaru di Koleksi Dr. Pinguin. Katalog diperbarui setiap hari. Lihat daftar lengkapnya di kategori ini." },
@@ -32,6 +35,6 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
 export function overviewCopy(path: string, language: PublicLanguage, total?: number) {
   const entry = catalog[path]?.[language];
   if (!entry || total === undefined || !Number.isSafeInteger(total) || total < 0) return null;
-  return { ...entry, title: entry.heading + " | Koleksi Dr. Pinguin",
+  return { ...entry, title: (entry.title || entry.heading) + " | Koleksi Dr. Pinguin",
     description: entry.description.replace("#", total.toLocaleString(language)) };
 }
