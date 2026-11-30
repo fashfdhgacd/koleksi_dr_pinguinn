@@ -56,6 +56,11 @@ export const TEMAN_LINKS = [
     href: "https://biglistofporn.com/",
     note: "Daftar besar situs dewasa.",
   },
+  {
+    name: "Five Star Porn Sites",
+    href: "https://fivestarpornsites.com/",
+    note: "Direktori situs dewasa yang sudah mencantumkan koleksidrpinguin.com.",
+  },
 ] as const;
 
 export const Route = createFileRoute("/teman")({
