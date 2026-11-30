@@ -48,7 +48,7 @@ export function effectiveSpots(host: SatelliteHost, spots: Record<SpotKey, strin
 }
 
 /** Same per-video cap as the main site (card-popunder.ts POP_MAX_VIDEY). No daily cap. */
-export const VIDEY_SKIP_POPUNDER_MAX_PER_VIDEO = 3;
+export const VIDEY_SKIP_POPUNDER_MAX_PER_VIDEO = 5;
 
 export const SPOT_KEYS = ["popunder", "preroll", "inpagePush", "videoSlider", "native300x250", "banner300x100"] as const;
 export type SpotKey = (typeof SPOT_KEYS)[number];
@@ -63,7 +63,7 @@ export const SPOT_FIELDS: { key: SpotKey; label: string }[] = [
 ];
 
 export const AD_RULES_LABEL =
-  "Popunder hanya saat pengunjung mengetuk play di pemutar, bukan saat ganti kategori, pilih kartu, atau pindah halaman. Situs utama: TrafficStars keluar dulu, kalau diblokir browser ExoClick keluar sebagai cadangan di tap yang sama, dan kalau ExoClick juga diblokir Wynq jadi cadangan ke-3 (tetap 1 popunder per tap). Videy maksimal 3 kali per video (tap putar pertama, lalu tap kontrol pemutar dengan jeda minimal 5 detik). Host lain 1 kali di tap pertama pemutar. Tidak ada batas harian per pengunjung. Tidak pernah di IndoAV.";
+  "Popunder hanya saat pengunjung mengetuk play di pemutar, bukan saat ganti kategori, pilih kartu, atau pindah halaman. Situs utama: TrafficStars keluar dulu, kalau diblokir browser ExoClick keluar sebagai cadangan di tap yang sama, dan kalau ExoClick juga diblokir Wynq jadi cadangan ke-3 (tetap 1 popunder per tap). Videy maksimal 5 kali per video (tap putar pertama, lalu tap kontrol pemutar dengan jeda minimal 5 detik). Host lain 1 kali di tap pertama pemutar. Tidak ada batas harian per pengunjung. Tidak pernah di IndoAV.";
 
 const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
 const SPOT_RE = /^\d{1,12}$/;

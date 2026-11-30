@@ -120,10 +120,10 @@ afterEach(() => {
   Date.now = realNow;
 });
 
-test("player tap caps: Videy 3 per video, other hosts 1, 5s gap", () => {
-  assert.equal(popMaxFor("Videy"), 3);
+test("player tap caps: Videy 5 per video, other hosts 1, 5s gap", () => {
+  assert.equal(popMaxFor("Videy"), 5);
   assert.equal(popMaxFor("Videy"), POP_MAX_VIDEY);
-  assert.equal(POP_MAX_VIDEY, 3);
+  assert.equal(POP_MAX_VIDEY, 5);
   assert.equal(POP_MIN_GAP_MS, 5_000);
   assert.equal(popMaxFor("UserBokep"), 1);
   assert.equal(popMaxFor("UserBokep"), POP_MAX_OTHER);
@@ -132,7 +132,7 @@ test("player tap caps: Videy 3 per video, other hosts 1, 5s gap", () => {
   assert.equal(popMaxFor("Putarin"), POP_MAX_OTHER);
 });
 
-test("Videy can open 3 popunders per video after the 5s gap", () => {
+test("Videy can open 5 popunders per video after the 5s gap", () => {
   const id = "videyAAAA1";
   for (let i = 0; i < POP_MAX_VIDEY; i++) {
     assert.equal(canPop(id, POP_MAX_VIDEY), true, `videy open ${i + 1} allowed`);
@@ -140,7 +140,7 @@ test("Videy can open 3 popunders per video after the 5s gap", () => {
     now += POP_MIN_GAP_MS + 1;
   }
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
-  assert.equal(opened.length, 3);
+  assert.equal(opened.length, 5);
 });
 
 test("non-Videy player taps stop after 1 per video", () => {
@@ -183,17 +183,20 @@ test("the 5s gap blocks a second Videy open on the same video, not on a new vide
   assert.equal(firePop("newvideo001", POP_MAX_VIDEY, "Videy"), "ok");
 });
 
-test("the 5s gap then allows Videy pops #2 and #3 on the same video, and blocks #4", () => {
+test("the 5s gap then allows Videy pops #2 through #5 on the same video, and blocks #6", () => {
   const id = "gapvideo001";
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS - 1;
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
   now += 1;
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  for (let n = 3; n <= POP_MAX_VIDEY; n++) {
+    now += POP_MIN_GAP_MS;
+    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok", `videy open ${n}`);
+  }
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
+  assert.equal(opened.length, 5);
 });
 
 test("A -> B -> A: a non-Videy video that already popped does not pop again after another video", () => {
@@ -206,28 +209,36 @@ test("A -> B -> A: a non-Videy video that already popped does not pop again afte
   assert.equal(opened.length, 2);
 });
 
-test("Videy keeps max 3 per video across revisits (A -> B -> A -> B)", () => {
+test("Videy keeps max 5 per video across revisits (A -> B -> A -> B)", () => {
   const a = "videyAAAAA1";
   const b = "videyBBBBB1";
   assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "ok");
-  // B pops at once (new video, no gap), then back to A: A has 1 pop left.
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "ok");
+  // B pops at once (new video, no gap), then back to A: A has 2 pops left.
   assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "skip", "A is at 3");
-  // B again: 2 left, still with the 5s gap.
+  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "ok");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "skip", "A is at 5");
+  // B again: 4 left, still with the 5s gap.
   assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "ok");
   assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "skip", "5s gap on B");
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "skip", "B is at 3");
+  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "skip", "A still at 3 after B");
-  assert.equal(opened.length, 6);
+  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "ok");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy"), "skip", "B is at 5");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy"), "skip", "A still at 5 after B");
+  assert.equal(opened.length, 10);
 });
 
 test("the per-video memory survives a fresh page (stored in localStorage)", () => {
@@ -340,7 +351,7 @@ test("wynq: all three blocked -> 'block', nothing counted, retry allowed", () =>
   assert.equal(canPop(id, POP_MAX_OTHER), true);
 });
 
-test("wynq: uses the video's one slot (non-Videy 1x) and Videy stays 3x with the 5s gap", () => {
+test("wynq: uses the video's one slot (non-Videy 1x) and Videy stays 5x with the 5s gap", () => {
   openImpl = tsExoBlocked;
   const other = "wqonce00001";
   assert.equal(firePop(other, POP_MAX_OTHER, "Putarin"), "wynq");
@@ -349,16 +360,16 @@ test("wynq: uses the video's one slot (non-Videy 1x) and Videy stays 3x with the
   const v = "wqvidey0001";
   assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq");
   assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "skip", "5s gap applies to Wynq too");
+  for (let n = 2; n <= POP_MAX_VIDEY; n++) {
+    now += POP_MIN_GAP_MS;
+    assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq", `wynq open ${n}`);
+  }
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "skip", "3 per Videy video, Wynq included");
-  assert.equal(opened.length, 4);
+  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "skip", "5 per Videy video, Wynq included");
+  assert.equal(opened.length, 6);
   const ls = (globalThis as unknown as { localStorage: Store }).localStorage;
   const stored = JSON.parse(ls.getItem("kdp_pop_v2") || "[]");
-  assert.equal(stored.find((e: { id: string }) => e.id === v).n, 3);
+  assert.equal(stored.find((e: { id: string }) => e.id === v).n, 5);
 });
 
 test("fallback counts as the tap's one pop: non-Videy stays 1x per video", () => {
@@ -371,7 +382,7 @@ test("fallback counts as the tap's one pop: non-Videy stays 1x per video", () =>
   assert.equal(opened.length, 1);
 });
 
-test("fallback: Videy max 3 per video, 5s gap, with a mix of TrafficStars and ExoClick", () => {
+test("fallback: Videy max 5 per video, 5s gap, with a mix of TrafficStars and ExoClick", () => {
   const id = "fbvidey0001";
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
   now += POP_MIN_GAP_MS - 1;
@@ -382,9 +393,13 @@ test("fallback: Videy max 3 per video, 5s gap, with a mix of TrafficStars and Ex
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip", "3 per video, Exo pops included");
-  assert.deepEqual(brandsOpened(), ["ts", "exo", "exo"]);
-  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_n2", "pop_x2", "pop_n3", "pop_x3"]);
+  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip", "5 per video, Exo pops included");
+  assert.deepEqual(brandsOpened(), ["ts", "exo", "exo", "exo", "exo"]);
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_n2", "pop_x2", "pop_n3", "pop_x3", "pop_n4", "pop_x4", "pop_n5", "pop_x5"]);
 });
 
 test("fallback: no daily cap, many videos each pop once whichever brand opens", () => {
@@ -425,18 +440,17 @@ test("first entitled play tap logs tap_e and still opens the popunder; a retry d
   assert.deepEqual(events(), ["tap_e", "pop_n1"], "tap_e is once per session even when firePop also tries to log it");
 });
 
-test("Videy later taps (#2 and #3) do not log a new tap_e or tap_r", () => {
+test("Videy later taps (#2 through #5) do not log a new tap_e or tap_r", () => {
   const id = "tapvidey001";
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
-  now += POP_MIN_GAP_MS + 1;
-  assert.equal(notePlayTap(id, POP_MAX_VIDEY, "Videy"), "later");
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
-  now += POP_MIN_GAP_MS + 1;
-  assert.equal(notePlayTap(id, POP_MAX_VIDEY, "Videy"), "later");
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  for (let n = 2; n <= POP_MAX_VIDEY; n++) {
+    now += POP_MIN_GAP_MS + 1;
+    assert.equal(notePlayTap(id, POP_MAX_VIDEY, "Videy"), "later");
+    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok", `videy open ${n}`);
+  }
   assert.equal(events().filter((e) => e === "tap_e").length, 1);
   assert.equal(events().includes("tap_r"), false);
-  assert.deepEqual(events().filter((e) => e.startsWith("pop_n")), ["pop_n1", "pop_n2", "pop_n3"]);
+  assert.deepEqual(events().filter((e) => e.startsWith("pop_n")), ["pop_n1", "pop_n2", "pop_n3", "pop_n4", "pop_n5"]);
 });
 
 test("a revisit of a video already at its cap logs tap_r and firePop does not open a tab", () => {
@@ -451,6 +465,60 @@ test("a revisit of a video already at its cap logs tap_r and firePop does not op
   assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "skip");
   assert.equal(opened.length, 0);
   assert.deepEqual(events(), ["tap_r"], "skip does not log another tap");
+});
+
+
+test("fallback: a window that closes shortly after open is not counted and falls back", () => {
+  const delayedClose = (url: string) => {
+    if (url.includes(TS_HOST)) {
+      let checks = 0;
+      return {
+        opener: {},
+        get closed() {
+          return ++checks > 1;
+        },
+      };
+    }
+    return { opener: {} };
+  };
+  openImpl = delayedClose;
+  assert.equal(firePop("fbdelay0001", POP_MAX_OTHER, "UserBokep"), "exo");
+  assert.ok(opened.includes(EXO_URL));
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"], "only the confirmed ExoClick open is logged");
+});
+
+test("fallback: TrafficStars and ExoClick both close shortly after open -> Wynq, one confirmed tab", () => {
+  openImpl = (url) => {
+    if (url.includes(TS_HOST) || url === EXO_URL) {
+      let checks = 0;
+      return {
+        opener: {},
+        get closed() {
+          return ++checks > 1;
+        },
+      };
+    }
+    return { opener: {} };
+  };
+  assert.equal(firePop("fbdelaywq01", POP_MAX_OTHER, "IndoAV"), "wynq");
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_w1"]);
+  assert.equal(opened.filter((u) => u === WYNQ_PATH).length, 1);
+});
+
+test("fallback: all three close shortly after open -> block, no slot used", () => {
+  const id = "fbdelayall1";
+  openImpl = () => {
+    let checks = 0;
+    return {
+      opener: {},
+      get closed() {
+        return ++checks > 1;
+      },
+    };
+  };
+  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "block");
+  assert.deepEqual(events(), ["tap_e"], "no pop_n when no tab is confirmed");
+  assert.equal(canPop(id, POP_MAX_OTHER), true, "no slot used");
 });
 
 test("sources: ExoClick zone is not a satellite zone, only the tap paths open it, and never on owner paths", () => {

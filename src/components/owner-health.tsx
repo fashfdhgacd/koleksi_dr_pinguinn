@@ -493,8 +493,8 @@ export function StatusCard(props: {
   const tsPop = useTsPopunder();
   const siteOk = pop ? (pop.today.ok || 0) + (pop.today.cardOk || 0) : 0;
   const siteBlock = pop ? (pop.today.block || 0) + (pop.today.cardBlock || 0) : 0;
-  // Every opened tab by position (pop_n1..6). Only n1..n3 still happen (non-Videy 1x, Videy max 3x per
-  // video); n4..n6 stay in the sum so an older row from the 6x era still totals correctly.
+  // Every opened tab by position (pop_n1..6). n1..n5 still happen (non-Videy 1x, Videy max 5x per
+  // video); n6 stays in the sum so an older row from the 6x era still totals correctly.
   const siteAll = pop ? (pop.today.n1 || 0) + (pop.today.n2 || 0) + (pop.today.n3 || 0) + (pop.today.n4 || 0) + (pop.today.n5 || 0) + (pop.today.n6 || 0) : 0;
   const rows: { name: string; tone: "ok" | "warn" | "bad" | "idle"; value: string; sub?: string; note?: string }[] = [
     { name: "Bot Telegram", tone: botOk == null ? "idle" : botOk ? "ok" : "warn", value: botOk == null ? "…" : botOk ? "tersambung" : "perlu dicek" },
@@ -534,9 +534,9 @@ export function StatusCard(props: {
       note: pop
         ? `Hitungan web sendiri (tap pemutar saja, reset 07.00 WIB, ikut TrafficStars): ${
             siteAll > 0
-              ? `${fmt(siteAll)} tab iklan terbuka (ke-1 ${fmt(pop.today.n1 || 0)}, ke-2 ${fmt(pop.today.n2 || 0)}, ke-3 ${fmt(pop.today.n3 || 0)}; ke-2 dan ke-3 cuma dari Videy; ${fmt(Math.max(0, siteAll - (pop.today.exo || 0) - (pop.today.wynq || 0)))} TrafficStars, ${fmt(pop.today.exo || 0)} ExoClick (cadangan), ${fmt(pop.today.wynq || 0)} Wynq (cadangan ke-3))`
+              ? `${fmt(siteAll)} tab iklan terbuka (ke-1 ${fmt(pop.today.n1 || 0)}, ke-2 ${fmt(pop.today.n2 || 0)}, ke-3 ${fmt(pop.today.n3 || 0)}, ke-4 ${fmt(pop.today.n4 || 0)}, ke-5 ${fmt(pop.today.n5 || 0)}; ke-2 sampai ke-5 cuma dari Videy; ${fmt(Math.max(0, siteAll - (pop.today.exo || 0) - (pop.today.wynq || 0)))} TrafficStars, ${fmt(pop.today.exo || 0)} ExoClick (cadangan), ${fmt(pop.today.wynq || 0)} Wynq (cadangan ke-3))`
               : `${fmt(siteOk)} tab iklan terbuka`
-          }, ${fmt(siteBlock)} gagal semua (tidak ada tab yang terbuka). Aturannya: TrafficStars keluar dulu, ExoClick cadangan kalau diblokir, Wynq cadangan ke-3 kalau dua-duanya diblokir (tetap 1 tab per tap);  server biasa 1x per video saat play, Videy maksimal 3x per video (jeda minimal 5 detik). Ini bukan angka bayaran: data TrafficStars baru masuk 2x sehari, dan hitungan web menghitung tab yang terbuka di pemutar. Yang dibayar angka TrafficStars di atas. Data jam 00.00–07.00 dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.`
+          }, ${fmt(siteBlock)} gagal semua (tidak ada tab yang terbuka). Aturannya: TrafficStars keluar dulu, ExoClick cadangan kalau diblokir, Wynq cadangan ke-3 kalau dua-duanya diblokir (tetap 1 tab per tap);  server biasa 1x per video saat play, Videy maksimal 5x per video (jeda minimal 5 detik). Ini bukan angka bayaran: data TrafficStars baru masuk 2x sehari, dan hitungan web menghitung tab yang window.open-nya mengembalikan jendela yang tidak langsung tertutup. Yang dibayar angka TrafficStars di atas. Data jam 00.00–07.00 dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.`
         : undefined,
     },
     {
