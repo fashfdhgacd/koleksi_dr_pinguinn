@@ -1,3 +1,13 @@
+# Catch-all for crawlers without their own group. Exactly one * group
+# (Yandex rejects a second). The group must start with User-agent (RFC 9309).
+User-agent: *
+Allow: /api/og
+Allow: /og.jpg
+Allow: /brand-poster.jpg
+Allow: /
+Disallow: /api/
+Disallow: /pemilik
+
 User-agent: Googlebot
 Allow: /api/og
 Allow: /
@@ -70,10 +80,6 @@ Allow: /api/og
 Allow: /
 Disallow: /api/
 Disallow: /pemilik
-
-# Cloudflare already prepends a User-agent: * group (Content-Signal + Allow: /).
-# A second User-agent: * group is a Yandex Webmaster parse error, so this file
-# has no catch-all * group. Named search bots above keep their own Allow/Disallow.
 
 User-agent: GPTBot
 Disallow: /
