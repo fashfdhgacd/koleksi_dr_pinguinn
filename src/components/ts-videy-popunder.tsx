@@ -1,6 +1,6 @@
 // Videy player popunder: the Videy player (videy-player.tsx, our own HTML5 player) calls popTap()
 // synchronously in the poster/start tap handler (pop #1). Later player-control taps (play/resume,
-// seek, speed) use PopTapLayer with the same cap (POP_MAX_VIDEY=3 per Videy video, POP_MIN_GAP_MS=5s
+// seek, speed) use PopTapLayer with the same cap (POP_MAX_VIDEY=5 per Videy video, POP_MIN_GAP_MS=5s
 // between pops) in card-popunder.ts.
 // No daily cap. Opened -> the tap does nothing else (next tap
 // plays or reaches the control); blocked -> the next tap retries, and after 2 blocked tries per

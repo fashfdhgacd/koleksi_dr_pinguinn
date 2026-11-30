@@ -9,11 +9,14 @@
 // Fallback: each entitled tap opens TrafficStars first. If that window.open comes back null or already
 // closed (popup blocker / blocker extension that stubs window.open), the ExoClick link is opened right
 // away in the SAME synchronous click handler (the user activation is still there because nothing opened).
-// Never both: if TrafficStars opened, Exo is not touched. The tap still counts as ONE pop (one slot in
-// kdp_pop_v2), whichever brand opened. LIMITATION: window.open only tells us the browser let a window
-// through. If a blocker/network filter lets the empty tab open and then kills the TrafficStars request, or
-// TrafficStars serves no ad, that tab still counts as TrafficStars: that cannot be detected from this page
-// (cross-origin), and opening a second tab later would be blocked anyway (no gesture left).
+// Never both: if TrafficStars confirmed open, Exo is not touched. The tap still counts as ONE pop (one
+// slot in kdp_pop_v2), whichever brand opened. Confirmed open: window.open must return a non-null handle
+// that is not closed, and `handle.closed` must still be false after a short confirm in the same click
+// handler (some blockers return a Window and close it immediately). A failed confirm is treated as a
+// block and the next fallback is tried in the same call, same as a null/already-closed open.
+// LIMITATION: if a filter lets the empty tab stay open and then kills the request, or the network serves
+// no ad, that tab still counts: that cannot be detected from this page (cross-origin), and opening a
+// second tab later would be blocked anyway (no gesture left).
 // Third fallback (Nov 30, 2026): if BOTH window.opens came back blocked, the same synchronous handler opens
 // WYNQ_PATH, a tiny first-party page on our own domain (served by scripts/cf-worker-entry.mjs, see
 // src/lib/wynq-pop-page.js) that asks Wynq for its popunder link (placement 0SBV6AS5BEK3V) and moves that
@@ -28,7 +31,7 @@
 // TrafficStars' paid impressions instead of only the first tab per video.
 // First play taps: tap_e = this tap is entitled to a popunder attempt (the same tap that
 // calls firePop when the video has not popped yet); tap_r = first play tap on a video
-// already in kdp_pop_v2 at its cap (revisit, no pop). Videy taps #2/#3 are not new taps.
+// already in kdp_pop_v2 at its cap (revisit, no pop). Videy taps #2–#5 are not new taps.
 import { sendPlayerLog, type PlayerLogHost } from "@/lib/player-log-client";
 import { parsePopMemory, popEntry, prunePopMemory, recordPop, type PopEntry } from "@/lib/pop-memory";
 
@@ -45,9 +48,9 @@ export const POP_MAX_OTHER = 1;
 /** Minimum time between two Videy popunders on the SAME video (a newly opened video may pop at once). */
 export const POP_MIN_GAP_MS = 5_000;
 /** Videy popunder cap per video. Pop #1 on the
- * first play/start tap; pops #2 and #3 on later player-control taps (play/resume, seek,
+ * first play/start tap; pops #2 through #5 on later player-control taps (play/resume, seek,
  * speed) after this gap. */
-export const POP_MAX_VIDEY = 3;
+export const POP_MAX_VIDEY = 5;
 /** Per-video cap for the player tap layer. */
 export function popMaxFor(host: string): number {
   return host === "Videy" ? POP_MAX_VIDEY : POP_MAX_OTHER;
@@ -96,7 +99,7 @@ export type PlayTapKind = "entitled" | "revisit" | "later";
 /**
  * Classify (and log) a first play tap. "entitled" (tap_e) = this video has not popped yet, so
  * the tap may attempt a popunder. "revisit" (tap_r) = kdp_pop_v2 already used up this video's
- * cap, so no pop. "later" = Videy pops #2/#3 (count not used up, but this is not a new first
+ * cap, so no pop. "later" = Videy pops #2–#5 (count not used up, but this is not a new first
  * tap) — not logged. Once per video+event per session, same beacon path as the other counters.
  * Does not open a tab and does not change the cap.
  */
@@ -122,7 +125,29 @@ export function popOpened(r: PopResult): boolean {
   return r === "ok" || r === "exo" || r === "wynq";
 }
 
-/** window.open that reports whether a usable window came back (null or already closed = blocked). */
+/** Real clock for the confirm window (tests freeze Date.now). */
+function realNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+/** Keep checking `closed` briefly, still inside the click handler so fallback keeps the gesture. */
+const OPEN_CONFIRM_MS = 16;
+
+/** True when the tab is still open after opener is cleared and a short confirm. */
+function tabConfirmed(w: Window): boolean {
+  try {
+    w.opener = null; // the ad tab cannot reach back into this page
+  } catch {
+    /* ignore */
+  }
+  const start = realNow();
+  for (;;) {
+    if (w.closed) return false;
+    if (realNow() - start >= OPEN_CONFIRM_MS) return true;
+  }
+}
+
+/** window.open that reports a confirmed-open tab (null, already closed, or closed shortly after = blocked). */
 function openTab(url: string): boolean {
   let w: Window | null = null;
   try {
@@ -131,19 +156,14 @@ function openTab(url: string): boolean {
     return false;
   }
   if (!w || w.closed) return false;
-  try {
-    w.opener = null; // the ad tab cannot reach back into this page
-  } catch {
-    /* ignore */
-  }
-  return true;
+  return tabConfirmed(w);
 }
 
 /**
  * Opens the popunder synchronously (call inside the click handler): TrafficStars first, only if that is
  * blocked the ExoClick link, and only if that is blocked too the Wynq hand-off page, all in the same call.
- * Returns "ok" (TrafficStars opened), "exo" (ExoClick fallback opened), "wynq" (Wynq fallback opened);
- * each counts as this tap's one pop. "block" when none opened (not counted), "skip" when the cap says no.
+ * Returns "ok" (TrafficStars confirmed open), "exo" (ExoClick fallback confirmed open), "wynq" (Wynq fallback confirmed open);
+ * each counts as this tap's one pop. "block" when none confirmed (not counted), "skip" when the cap says no.
  */
 export function firePop(videoId: string, max: number, host?: PlayerLogHost): PopResult {
   if (!canPop(videoId, max)) return "skip";

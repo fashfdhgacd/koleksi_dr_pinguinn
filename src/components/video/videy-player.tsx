@@ -22,7 +22,7 @@ import { loadVast, ping, prerollDue, VAST_TIMEOUT_MS, type VastAd } from "@/comp
  * TrafficStars popunder (ts-videy-popunder.tsx): the first poster/start tap opens the direct link and
  * does not start playback (the next tap plays). During playback, a one-shot PopTapLayer re-arms
  * after POP_MIN_GAP_MS (5s) so later player-control taps (play/resume, seek, speed) can add pops
- * up to POP_MAX_VIDEY (3) per video. After 2 blocked opens the tap is allowed to play so ad-blocker
+ * up to POP_MAX_VIDEY (5) per video. After 2 blocked opens the tap is allowed to play so ad-blocker
  * visitors are never stuck.
  *
  * Kesehatan player (/pemilik): the same /api/player-log beacons as the other hosts, once per video
