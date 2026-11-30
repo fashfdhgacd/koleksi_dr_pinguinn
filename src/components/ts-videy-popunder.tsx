@@ -6,7 +6,7 @@
 // plays or reaches the control); blocked -> the next tap retries, and after 2 blocked tries per
 // video the tap plays so ad-blocker visitors are never stuck.
 // Counters (player-log, once per video per session): pop_fire / pop_ok (a tab opened, TrafficStars or the
-// ExoClick fallback) / pop_block (neither opened) + pop_f1/pop_f2 (1st/2nd failed try); pop_x<n> marks a pop opened by ExoClick.
+// ExoClick fallback) / pop_block (TrafficStars, ExoClick and Wynq all blocked) + pop_f1/pop_f2 (1st/2nd failed try); pop_x<n> / pop_w<n> mark a pop opened by ExoClick / Wynq.
 import { sendPlayerLog } from "@/lib/player-log-client";
 import { canPop, firePop, notePlayTap, popOpened, POP_MAX_VIDEY } from "@/components/card-popunder";
 

@@ -13,7 +13,7 @@ import { mergeWatched, pageWatched, type WatchedList, type WatchedVideo } from "
  *  - opens / visitors: analytics_events pageviews on /watch/<id> (one grouped read per period,
  *    TrafficStars / UTC day: 07.00–07.00 WIB);
  *  - popunders: player-log daily counters player_errors (events pop_n1..n6 = tabs opened, pop_x1..x6 = of
- *    those opened by the ExoClick fallback, pop_f1/f2 = neither brand opened, tap_e / tap_r = first play taps; keyed by video id;
+ *    those opened by the ExoClick fallback, pop_w1..w6 = opened by the Wynq fallback, pop_f1/f2 = nothing opened, tap_e / tap_r = first play taps; keyed by video id;
  *    same TrafficStars / UTC day);
  *  - title / thumbnail / category / server / upload date: the in-memory catalog (no DB read).
  * The full list per period is computed at most once per CACHE_SEC per data centre and kept in the Cache
@@ -96,24 +96,25 @@ async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()):
       )
       .bind(p0, c0)
       .first<{ n: number }>(),
-    all<{ id: string; n: number; exo: number; fail: number }>(
+    all<{ id: string; n: number; exo: number; wynq: number; fail: number }>(
       db,
       `select id, ${POP_SUMS} from player_errors
         where day >= ?1 and day <= ?2 and event in (${POP_ALL_IN}) group by id`,
       cur[0],
       cur[cur.length - 1],
-    ).catch(() => [] as { id: string; n: number; exo: number; fail: number }[]),
+    ).catch(() => [] as { id: string; n: number; exo: number; wynq: number; fail: number }[]),
     readPopDays(db, prev[0] || cur[0], cur[cur.length - 1]).catch(() => []),
   ]);
   const curSet = new Set(cur);
   const prevSet = new Set(prev);
-  const pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
+  const pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
   for (const r of popDays) {
     const v = r.host === "Videy";
     if (curSet.has(r.day)) {
       if (v) pops.videy += r.n;
       else pops.other += r.n;
       pops.exo += r.exo || 0;
+      pops.wynq += r.wynq || 0;
       pops.fail += r.fail || 0;
       pops.tap += r.tap || 0;
       pops.revisit += r.revisit || 0;
@@ -121,6 +122,7 @@ async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()):
       if (v) pops.prevVidey += r.n;
       else pops.prevOther += r.n;
       pops.prevExo += r.exo || 0;
+      pops.prevWynq += r.wynq || 0;
       pops.prevFail += r.fail || 0;
       pops.prevTap += r.tap || 0;
       pops.prevRevisit += r.revisit || 0;
