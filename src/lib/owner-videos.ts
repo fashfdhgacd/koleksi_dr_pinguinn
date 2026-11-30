@@ -6,7 +6,7 @@
  * period, `uniq` = distinct visitors who opened it, `pops` = popunder tabs opened on that video
  * (player-log pop_n1..n6 daily counters, which carry the video id), of which `popsExo` were opened by the
  * ExoClick fallback (pop_x1..x6; the rest are TrafficStars, and rows from before the fallback have no
- * pop_x, so they count as TrafficStars) and `popsFail` = taps where neither brand opened (pop_f1/f2).
+ * pop_x, so they count as TrafficStars) and `popsWynq` by the Wynq fallback (pop_w1..w6), and `popsFail` = taps where nothing opened (pop_f1/f2).
  */
 import type { PeriodKey } from "./stats14.ts";
 
@@ -29,9 +29,11 @@ export type WatchedVideo = {
   uniq: number;
   /** Popunder tabs opened on this video (TrafficStars + ExoClick fallback). */
   pops: number;
-  /** Of `pops`, opened by the ExoClick fallback. TrafficStars = pops - popsExo. */
+  /** Of `pops`, opened by the ExoClick fallback. TrafficStars = pops - popsExo - popsWynq. */
   popsExo: number;
-  /** Taps on this video where neither TrafficStars nor ExoClick opened. */
+  /** Of `pops`, opened by the Wynq fallback (TrafficStars and ExoClick both blocked). */
+  popsWynq: number;
+  /** Taps on this video where TrafficStars, ExoClick and Wynq all failed to open. */
   popsFail: number;
 };
 
@@ -43,7 +45,10 @@ export type PopTotals = {
   /** Of videy + other, opened by the ExoClick fallback (TrafficStars = total - exo). */
   exo: number;
   prevExo: number;
-  /** Taps where neither brand opened. */
+  /** Of videy + other, opened by the Wynq fallback. */
+  wynq: number;
+  prevWynq: number;
+  /** Taps where nothing opened (TrafficStars, ExoClick and Wynq all blocked). */
   fail: number;
   prevFail: number;
   /** First play taps entitled to a popunder attempt (tap_e). */
@@ -54,11 +59,12 @@ export type PopTotals = {
   prevRevisit: number;
 };
 
-/** The three outcomes shown in /pemilik: TrafficStars opened, ExoClick fallback opened, both failed. */
-export function popOutcomes(total: number, exo: number, fail: number): { ts: number; exo: number; fail: number } {
+/** The outcomes shown in /pemilik: TrafficStars opened, ExoClick fallback opened, Wynq fallback opened, all failed. */
+export function popOutcomes(total: number, exo: number, fail: number, wynq = 0): { ts: number; exo: number; wynq: number; fail: number } {
   const t = Math.max(0, Math.round(Number(total) || 0));
   const e = Math.min(t, Math.max(0, Math.round(Number(exo) || 0)));
-  return { ts: t - e, exo: e, fail: Math.max(0, Math.round(Number(fail) || 0)) };
+  const w = Math.min(t - e, Math.max(0, Math.round(Number(wynq) || 0)));
+  return { ts: t - e - w, exo: e, wynq: w, fail: Math.max(0, Math.round(Number(fail) || 0)) };
 }
 
 export type WatchedList = {
@@ -101,12 +107,12 @@ export function watchId(path: string): string {
  */
 export function mergeWatched(
   viewRows: { path: string; views: number; uniq: number }[],
-  popRows: { id: string; n: number; exo?: number; fail?: number }[],
+  popRows: { id: string; n: number; exo?: number; wynq?: number; fail?: number }[],
 ): WatchedVideo[] {
   const m = new Map<string, WatchedVideo>();
   const get = (id: string) => {
     let r = m.get(id);
-    if (!r) m.set(id, (r = { id, title: "", thumb: "", cat: "", server: "", up: 0, views: 0, uniq: 0, pops: 0, popsExo: 0, popsFail: 0 }));
+    if (!r) m.set(id, (r = { id, title: "", thumb: "", cat: "", server: "", up: 0, views: 0, uniq: 0, pops: 0, popsExo: 0, popsWynq: 0, popsFail: 0 }));
     return r;
   };
   for (const v of viewRows) {
@@ -120,11 +126,13 @@ export function mergeWatched(
     const id = String(p.id || "");
     const n = Math.max(0, Math.round(Number(p.n) || 0));
     const exo = Math.max(0, Math.round(Number(p.exo) || 0));
+    const wynq = Math.max(0, Math.round(Number(p.wynq) || 0));
     const fail = Math.max(0, Math.round(Number(p.fail) || 0));
     if (!id || (!n && !fail)) continue;
     const r = get(id);
     r.pops += n;
     r.popsExo += exo;
+    r.popsWynq += wynq;
     r.popsFail += fail;
   }
   return [...m.values()].sort((a, b) => b.views - a.views || b.pops - a.pops);

@@ -201,7 +201,7 @@ test("buildRefPeriods: people, countries and popunders per period", () => {
     { day: "2026-11-26", views: 7, uniq: 3 },
   ];
   const pops = [
-    { day: "2026-11-28", host: "Videy", n: 4, exo: 1, fail: 2, tap: 5, revisit: 3 },
+    { day: "2026-11-28", host: "Videy", n: 4, exo: 1, wynq: 1, fail: 2, tap: 5, revisit: 3 },
     { day: "2026-11-28", host: "IndoAV", n: 2 }, // no exo/fail/tap field: counts as TrafficStars, 0 taps
     { day: "2026-11-27", host: "UserBokep", n: 6, exo: 3, fail: 1, tap: 8, revisit: 4 },
   ];
@@ -213,8 +213,8 @@ test("buildRefPeriods: people, countries and popunders per period", () => {
     { key: "ID", uniq: 4, views: 10, prevUniq: 8 },
     { key: "SG", uniq: 1, views: 3, prevUniq: 0 },
   ]);
-  assert.deepEqual(t.pops, { videy: 4, other: 2, prevVidey: 0, prevOther: 6, exo: 1, prevExo: 3, fail: 2, prevFail: 1, tap: 5, prevTap: 8, revisit: 3, prevRevisit: 4 });
-  assert.deepEqual(w.pops, { videy: 4, other: 8, prevVidey: 0, prevOther: 0, exo: 4, prevExo: 0, fail: 3, prevFail: 0, tap: 13, prevTap: 0, revisit: 7, prevRevisit: 0 });
+  assert.deepEqual(t.pops, { videy: 4, other: 2, prevVidey: 0, prevOther: 6, exo: 1, prevExo: 3, wynq: 1, prevWynq: 0, fail: 2, prevFail: 1, tap: 5, prevTap: 8, revisit: 3, prevRevisit: 4 });
+  assert.deepEqual(w.pops, { videy: 4, other: 8, prevVidey: 0, prevOther: 0, exo: 4, prevExo: 0, wynq: 1, prevWynq: 0, fail: 3, prevFail: 0, tap: 13, prevTap: 0, revisit: 7, prevRevisit: 0 });
   const [, , , f] = buildRefPeriods(today, rows, { dayTotals });
   assert.equal(f.people.exact, false);
   assert.equal(f.people.uniq, 16);
@@ -257,7 +257,7 @@ test("utcDayKey and tsPeriodRange follow TrafficStars (reset 07.00 WIB / 00.00 U
 test("playerLogDay stores every player event on the TrafficStars / UTC day", () => {
   const morning = Date.parse("2026-11-30T02:00:00+07:00"); // 29 Nov UTC, 30 Nov WIB
   const evening = Date.parse("2026-11-30T21:00:00+07:00"); // 30 Nov both
-  for (const ev of ["pop_n1", "pop_x1", "pop_f1", "tap_e", "tap_r", "start2", "fail2"]) {
+  for (const ev of ["pop_n1", "pop_x1", "pop_w1", "pop_f1", "tap_e", "tap_r", "start2", "fail2"]) {
     assert.equal(playerLogDay(ev, morning), "2026-11-29", ev);
     assert.equal(playerLogDay(ev, evening), "2026-11-30", ev);
   }
@@ -285,6 +285,8 @@ test("buildRefPeriods: popunders use popToday (UTC) when it differs from the WIB
     prevOther: 7,
     exo: 1,
     prevExo: 0,
+    wynq: 0,
+    prevWynq: 0,
     fail: 0,
     prevFail: 1,
     tap: 12,

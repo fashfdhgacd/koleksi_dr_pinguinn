@@ -14,6 +14,14 @@
 // through. If a blocker/network filter lets the empty tab open and then kills the TrafficStars request, or
 // TrafficStars serves no ad, that tab still counts as TrafficStars: that cannot be detected from this page
 // (cross-origin), and opening a second tab later would be blocked anyway (no gesture left).
+// Third fallback (Nov 30, 2026): if BOTH window.opens came back blocked, the same synchronous handler opens
+// WYNQ_PATH, a tiny first-party page on our own domain (served by scripts/cf-worker-entry.mjs, see
+// src/lib/wynq-pop-page.js) that asks Wynq for its popunder link (placement 0SBV6AS5BEK3V) and moves that
+// tab there. No Wynq script ever runs on our pages (its site tag brought its own full-page click hijack
+// popunder, removed in #277): nothing loads on page load, no listeners, no banners, no push. A first-party
+// URL also gets past blockers that only stop known ad domains. Still ONE tab per entitled tap; a Wynq open
+// uses the same kdp_pop_v2 slot and is logged as pop_w<n>. pop_block / pop_f1 / pop_f2 now mean all three
+// failed.
 // Counters: pop_fire / pop_ok / pop_block in player-log (once per video+event per session).
 // Each open is also logged by its position for that video (pop_n1..pop_n6, one D1
 // upsert per opened tab, same beacon as today), so /pemilik can compare ALL our opens with
@@ -28,6 +36,8 @@ const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39a
 /** ExoClick direct-link popunder (main-site zone 6055468, site 1115596; satellites use their own zones). */
 export const EXO_ZONE = "6055468";
 const EXO_DIRECT_LINK = `https://s.pemsrv.com/v1/link.php?idzone=${EXO_ZONE}&type=8`;
+/** First-party Wynq hand-off page (same path as WYNQ_POP_PATH in src/lib/wynq-pop-page.js). */
+export const WYNQ_PATH = "/static/lk7.html";
 const HOSTS = new Set(["IndoAV", "UserBokep", "Streamtape", "Putarin", "Videy", "Arsip"]);
 
 /** Non-Videy player tap layer: one popunder on the first play tap, then the video loads. */
@@ -105,11 +115,11 @@ export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost):
   return "later";
 }
 
-export type PopResult = "ok" | "exo" | "block" | "skip";
+export type PopResult = "ok" | "exo" | "wynq" | "block" | "skip";
 
-/** True when a tab opened (TrafficStars "ok" or the ExoClick fallback "exo"). */
+/** True when a tab opened (TrafficStars "ok", the ExoClick fallback "exo" or the Wynq fallback "wynq"). */
 export function popOpened(r: PopResult): boolean {
-  return r === "ok" || r === "exo";
+  return r === "ok" || r === "exo" || r === "wynq";
 }
 
 /** window.open that reports whether a usable window came back (null or already closed = blocked). */
@@ -130,10 +140,10 @@ function openTab(url: string): boolean {
 }
 
 /**
- * Opens the popunder synchronously (call inside the click handler): TrafficStars first, and only if
- * that is blocked the ExoClick link, in the same call. Returns "ok" when the TrafficStars tab opened,
- * "exo" when TrafficStars was blocked and the ExoClick tab opened (both count as this tap's one pop),
- * "block" when neither opened (not counted), "skip" when the cap says no.
+ * Opens the popunder synchronously (call inside the click handler): TrafficStars first, only if that is
+ * blocked the ExoClick link, and only if that is blocked too the Wynq hand-off page, all in the same call.
+ * Returns "ok" (TrafficStars opened), "exo" (ExoClick fallback opened), "wynq" (Wynq fallback opened);
+ * each counts as this tap's one pop. "block" when none opened (not counted), "skip" when the cap says no.
  */
 export function firePop(videoId: string, max: number, host?: PlayerLogHost): PopResult {
   if (!canPop(videoId, max)) return "skip";
@@ -141,8 +151,9 @@ export function firePop(videoId: string, max: number, host?: PlayerLogHost): Pop
   notePlayTap(videoId, max, host);
   let result: PopResult = "ok";
   if (!openTab(DIRECT_LINK)) {
-    if (!openTab(EXO_DIRECT_LINK)) return "block";
-    result = "exo";
+    if (openTab(EXO_DIRECT_LINK)) result = "exo";
+    else if (openTab(WYNQ_PATH)) result = "wynq";
+    else return "block";
   }
   const now = Date.now();
   const list = recordPop(readMemory(now), videoId, now);
@@ -152,6 +163,7 @@ export function firePop(videoId: string, max: number, host?: PlayerLogHost): Pop
     sendPlayerLog(videoId, host, `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6");
     // Which brand opened it (same beacon path, only for the rare fallback): no row = TrafficStars.
     if (result === "exo") sendPlayerLog(videoId, host, `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6");
+    if (result === "wynq") sendPlayerLog(videoId, host, `pop_w${n}` as "pop_w1" | "pop_w2" | "pop_w3" | "pop_w4" | "pop_w5" | "pop_w6");
   }
   return result;
 }

@@ -39,20 +39,23 @@ test("mergeWatched splits popunders per video: TrafficStars = opened - ExoClick 
     [{ path: "/watch/a", views: 5, uniq: 3 }],
     [
       { id: "a", n: 4, exo: 1, fail: 2 },
+      { id: "w", n: 3, exo: 1, wynq: 1, fail: 1 },
       { id: "old", n: 3 }, // old rows have no pop_x / pop_f: all TrafficStars
       { id: "onlyfail", n: 0, fail: 1 }, // a video where every tap failed still shows up
     ],
   );
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.deepEqual([by.a.pops, by.a.popsExo, by.a.popsFail], [4, 1, 2]);
-  assert.deepEqual(popOutcomes(by.a.pops, by.a.popsExo, by.a.popsFail), { ts: 3, exo: 1, fail: 2 });
-  assert.deepEqual(popOutcomes(by.old.pops, by.old.popsExo, by.old.popsFail), { ts: 3, exo: 0, fail: 0 });
-  assert.deepEqual(popOutcomes(by.onlyfail.pops, by.onlyfail.popsExo, by.onlyfail.popsFail), { ts: 0, exo: 0, fail: 1 });
+  assert.deepEqual(popOutcomes(by.a.pops, by.a.popsExo, by.a.popsFail), { ts: 3, exo: 1, wynq: 0, fail: 2 });
+  assert.deepEqual(popOutcomes(by.w.pops, by.w.popsExo, by.w.popsFail, by.w.popsWynq), { ts: 1, exo: 1, wynq: 1, fail: 1 });
+  assert.deepEqual(popOutcomes(by.old.pops, by.old.popsExo, by.old.popsFail), { ts: 3, exo: 0, wynq: 0, fail: 0 });
+  assert.deepEqual(popOutcomes(by.onlyfail.pops, by.onlyfail.popsExo, by.onlyfail.popsFail), { ts: 0, exo: 0, wynq: 0, fail: 1 });
 });
 
 test("popOutcomes never goes negative and tolerates missing fields", () => {
-  assert.deepEqual(popOutcomes(2, 5, 0), { ts: 0, exo: 2, fail: 0 });
-  assert.deepEqual(popOutcomes(7, undefined as unknown as number, undefined as unknown as number), { ts: 7, exo: 0, fail: 0 });
+  assert.deepEqual(popOutcomes(2, 5, 0), { ts: 0, exo: 2, wynq: 0, fail: 0 });
+  assert.deepEqual(popOutcomes(3, 2, 0, 5), { ts: 0, exo: 2, wynq: 1, fail: 0 });
+  assert.deepEqual(popOutcomes(7, undefined as unknown as number, undefined as unknown as number), { ts: 7, exo: 0, wynq: 0, fail: 0 });
 });
 
 function list(n: number): WatchedList {
@@ -69,9 +72,10 @@ function list(n: number): WatchedList {
       uniq: 1,
       pops: i % 3,
       popsExo: 0,
+      popsWynq: 0,
       popsFail: 0,
     })),
-    totals: { views: 0, prevViews: 0, pops: { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 } },
+    totals: { views: 0, prevViews: 0, pops: { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 } },
     updatedAt: "",
   };
 }

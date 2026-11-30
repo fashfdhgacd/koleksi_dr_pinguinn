@@ -28,6 +28,7 @@ const {
   popMaxFor,
   popOpened,
   popsLeft,
+  WYNQ_PATH,
 } = await import("./card-popunder.ts");
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; clear(): void };
 
@@ -250,7 +251,8 @@ test("there is no daily cap: many different videos each pop once, no matter how 
 });
 
 const tsBlocked = (url: string) => (url.includes(TS_HOST) ? null : { opener: {} });
-const brandsOpened = () => opened.map((u) => (u.includes(TS_HOST) ? "ts" : u === EXO_URL ? "exo" : u));
+const brandsOpened = () => opened.map((u) => (u.includes(TS_HOST) ? "ts" : u === EXO_URL ? "exo" : u === WYNQ_PATH ? "wynq" : u));
+const tsExoBlocked = (url: string) => (url.includes(TS_HOST) || url === EXO_URL ? null : { opener: {} });
 const events = () => beacons.map((b) => b.event);
 
 test("fallback: TrafficStars opens -> only TrafficStars, ExoClick is never touched", () => {
@@ -296,6 +298,67 @@ test("fallback: both blocked -> 'block', nothing counted, the tap can be retried
   assert.equal(canPop(id, POP_MAX_OTHER), true, "no slot used");
   openImpl = () => ({ opener: {} });
   assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "ok");
+});
+
+test("wynq: TrafficStars and ExoClick both blocked -> Wynq page opens in the same call, one tab, pop_w logged", () => {
+  const calls: string[] = [];
+  openImpl = (url) => {
+    calls.push(url);
+    return tsExoBlocked(url);
+  };
+  assert.equal(firePop("wqboth00001", POP_MAX_OTHER, "UserBokep"), "wynq");
+  assert.equal(calls.length, 3, "TrafficStars, then ExoClick, then Wynq, synchronously");
+  assert.ok(calls[0].includes(TS_HOST));
+  assert.equal(calls[1], EXO_URL);
+  assert.equal(calls[2], WYNQ_PATH);
+  assert.deepEqual(brandsOpened(), ["wynq"], "only one tab opened");
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_w1"]);
+  assert.equal(popOpened("wynq"), true);
+});
+
+test("wynq: never touched when TrafficStars or ExoClick opened", () => {
+  const calls: string[] = [];
+  openImpl = (url) => {
+    calls.push(url);
+    return { opener: {} };
+  };
+  firePop("wqnotused01", POP_MAX_OTHER, "UserBokep");
+  openImpl = (url) => {
+    calls.push(url);
+    return tsBlocked(url);
+  };
+  firePop("wqnotused02", POP_MAX_OTHER, "UserBokep");
+  assert.equal(calls.includes(WYNQ_PATH), false);
+});
+
+test("wynq: all three blocked -> 'block', nothing counted, retry allowed", () => {
+  const id = "wqall000001";
+  openImpl = () => null;
+  assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "block");
+  assert.equal(opened.length, 0);
+  assert.deepEqual(events(), ["tap_e"]);
+  assert.equal(canPop(id, POP_MAX_OTHER), true);
+});
+
+test("wynq: uses the video's one slot (non-Videy 1x) and Videy stays 3x with the 5s gap", () => {
+  openImpl = tsExoBlocked;
+  const other = "wqonce00001";
+  assert.equal(firePop(other, POP_MAX_OTHER, "Putarin"), "wynq");
+  now += POP_MIN_GAP_MS + 1;
+  assert.equal(firePop(other, POP_MAX_OTHER, "Putarin"), "skip");
+  const v = "wqvidey0001";
+  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq");
+  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "skip", "5s gap applies to Wynq too");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "wynq");
+  now += POP_MIN_GAP_MS;
+  assert.equal(firePop(v, POP_MAX_VIDEY, "Videy"), "skip", "3 per Videy video, Wynq included");
+  assert.equal(opened.length, 4);
+  const ls = (globalThis as unknown as { localStorage: Store }).localStorage;
+  const stored = JSON.parse(ls.getItem("kdp_pop_v2") || "[]");
+  assert.equal(stored.find((e: { id: string }) => e.id === v).n, 3);
 });
 
 test("fallback counts as the tap's one pop: non-Videy stays 1x per video", () => {
@@ -348,6 +411,7 @@ test("fallback: the memory key and shape (kdp_pop_v2) are unchanged", () => {
 test("popOpened is true for TrafficStars and ExoClick, false for block/skip", () => {
   assert.equal(popOpened("ok"), true);
   assert.equal(popOpened("exo"), true);
+  assert.equal(popOpened("wynq"), true);
   assert.equal(popOpened("block"), false);
   assert.equal(popOpened("skip"), false);
 });
@@ -401,7 +465,11 @@ test("sources: ExoClick zone is not a satellite zone, only the tap paths open it
     assert.equal(t.includes("pemsrv"), false, `${rel} must not hold its own ad URL`);
     assert.equal(t.includes("notePlayTap"), true, `${rel} must log first play taps through notePlayTap`);
   }
+  assert.equal(WYNQ_PATH.startsWith("/"), true, "Wynq opens a first-party page, never a vendor script");
+  assert.ok(!/wynq|rapidfire|rodexchange|\bads?\b/i.test(WYNQ_PATH), WYNQ_PATH);
+  assert.equal(/rapidfire|rodexchange|createElement\(\s*["']script/.test(src), false, "no Wynq script is ever injected by the popunder code");
   const client = readFileSync(new URL("../lib/player-log-client.ts", here), "utf8");
+  assert.equal(client.includes('"pop_w1"'), true);
   assert.equal(client.includes('"tap_e"'), true);
   assert.equal(client.includes('"tap_r"'), true);
 });
