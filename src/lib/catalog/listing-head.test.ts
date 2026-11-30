@@ -34,7 +34,24 @@ describe("paginated listing head", () => {
     }
     assert.match(listingDocument("/kategori/malaysia/halaman/5", "id", 241)!.title, / – Halaman 5 \| Koleksi Dr\. Pinguin$/);
     assert.match(listingDocument("/kategori/malaysia/halaman/2", "ms", 241)!.title, /^Video Melayu Malaysia Terkini – Halaman 2 \| Koleksi Dr\. Pinguin$/);
-    assert.match(listingDocument("/kategori/videy", "id", 630)!.title, /^Bokep Videy Indo Terbaru \| Koleksi Dr\. Pinguin$/);
+    const videyId = listingDocument("/kategori/videy", "id", 630)!;
+    const videyMs = listingDocument("/kategori/videy", "ms", 630)!;
+    const videyEn = listingDocument("/kategori/videy", "en", 630)!;
+    assert.equal(videyId.title, "Bokep Videy Indo & Videyindo Terbaru | Koleksi Dr. Pinguin");
+    assert.equal(videyId.heading, "Bokep Videy Indo Terbaru");
+    assert.equal(videyId.title.length <= 60, true);
+    assert.equal(videyId.description, "Bokep Videy Indo dan Videyindo terbaru di Koleksi Dr. Pinguin. Ada 630 video Videy, diurut dari yang baru masuk, bisa ditonton di HP. 18+.");
+    assert.equal(videyId.description.length <= 155, true);
+    assert.equal(videyMs.title, "Video Videy Indo & Videyindo Terkini | Koleksi Dr. Pinguin");
+    assert.equal(videyMs.heading, "Video Videy Indo Terkini");
+    assert.equal(videyMs.title.length <= 60, true);
+    assert.equal(videyMs.description.length <= 155, true);
+    assert.equal(videyEn.title, "Latest Videy Indo & Videyindo Videos | Koleksi Dr. Pinguin");
+    assert.equal(videyEn.heading, "Latest Videy Videos");
+    assert.equal(videyEn.title.length <= 60, true);
+    assert.equal(videyEn.description.length <= 155, true);
+    assert.equal(listingDocument("/kategori/videy/halaman/2", "id", 630)!.title, "Bokep Videy Indo & Videyindo Terbaru – Halaman 2 | Koleksi Dr. Pinguin");
+    assert.equal(listingDocument("/kategori/videy/halaman/2", "id", 630)!.heading, "Bokep Videy Indo Terbaru – Halaman 2");
     assert.equal(listingDocument("/", "ms", 6416)?.title, overviewCopy("/", "ms", 6416)?.title);
     assert.equal(listingDocument("/", "id", 6416)?.title, overviewCopy("/", "id", 6416)?.title);
     assert.equal(listingDocument("/", "en", 6416)?.title, overviewCopy("/", "en", 6416)?.title);

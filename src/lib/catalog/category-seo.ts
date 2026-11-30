@@ -288,16 +288,14 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
     title: `Bokep Indo Terbaru ${YEAR} - Video Pilihan Lainnya | ${TITLE_SUFFIX}`,
     description: `Bokep indo terbaru ${YEAR}: video pilihan lain yang tetap seru, langsung tonton di HP tanpa download.`,
   },
-  // 2026-11-20: GSC "bokep videy indo" (pos 9.4), "videy indo bokep" (9.3), "bokep videyindo" /
-  // "bokep indo videyindo" / "videyindo bokep" (pos 8-9, ~180 imp, ~0 clicks). Title keeps its
-  // ranking prefix and only appends "Videyindo"; h1 now matches the head query exactly.
+  // 2026-11-30: visible <title>/<meta> on /kategori/videy come from overview-copy.ts (LocaleHead).
+  // This block is the JSON-LD / page-1 route-head fallback. Keep h1; drop "Viral" and "Link Videy"
+  // (those queries are tiny). Title follows the same query wording as the overview title.
   videy: {
     h1: "Bokep Videy Indo Terbaru",
     intro: "Telusuri koleksi Videy Indo mulai dari unggahan terbaru. Pilih judul untuk membuka halaman tonton, atau lihat pilihan paling ditonton jika belum tahu mau mulai dari mana.",
-    title: `Bokep Videy Indo Viral Terbaru ${YEAR} - Videyindo & Link Videy | ${TITLE_SUFFIX}`,
-    // CTR experiment 2026-11-02: GSC "bokep videy indo" / "videy indo bokep" (pos 10-15). Title already
-    // leads with the query, so only the snippet changes: query wording first, then what the page does.
-    description: "Buka koleksi Videy Indo di Dr. Pinguin. Jelajahi unggahan terbaru atau temukan judul paling banyak ditonton dalam koleksi Videy. Khusus 18+.",
+    title: `Bokep Videy Indo & Videyindo Terbaru | ${TITLE_SUFFIX}`,
+    description: "Bokep Videy Indo dan Videyindo terbaru di Koleksi Dr. Pinguin. Katalog video Videy, diurut dari yang baru masuk, bisa ditonton di HP. 18+.",
   },
   bokep: {
     h1: "Koleksi Dr. Pinguin Bokep",
