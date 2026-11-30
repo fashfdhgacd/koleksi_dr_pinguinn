@@ -96,12 +96,14 @@ export async function wynqLinkResponse(request, opts = {}) {
   const ip = h.get("cf-connecting-ip");
   if (ip) headers["x-forwarded-for"] = ip;
   let out = {};
+  let status = 0;
   try {
     const res = await fetchImpl(up, {
       method: "GET",
       headers,
       signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(FETCH_TIMEOUT_MS) : undefined,
     });
+    status = res.status;
     if (res.status === 200) {
       const d = await res.json();
       const url = safeAdUrl(d && d.url);
@@ -116,6 +118,8 @@ export async function wynqLinkResponse(request, opts = {}) {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "private, no-store",
       "x-robots-tag": "noindex, nofollow",
+      // Upstream status only (no body), so a dry spell is diagnosable from the outside.
+      "x-u": String(status),
     },
   });
 }
