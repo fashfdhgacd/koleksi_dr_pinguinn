@@ -47,7 +47,7 @@ test("hard blocklist ids are excluded; a school-title is not an id block by itse
   assert.match(robots, /^Sitemap: https:\/\/koleksidrpinguin\.com\/sitemap\.xml$/m);
   const yandex = robots.split(/\n(?=User-agent:)/).find((b) => b.startsWith("User-agent: Yandex"));
   assert.ok(yandex);
-  assert.match(yandex!, /^Clean-param: utm_\*$/m);
+  assert.match(yandex!, /^Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content$/m);
   const indexnow = readFileSync(new URL("../bot/indexnow.ts", import.meta.url), "utf8");
   assert.match(indexnow, /https:\/\/yandex\.com\/indexnow/);
   assert.match(indexnow, /isBlockedId/);
