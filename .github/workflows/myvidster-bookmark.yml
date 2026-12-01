@@ -1,0 +1,59 @@
+# MyVidster auto-bookmark: tiap 8 jam, maks 10 video/run.
+# scripts/myvidster-bookmark.mjs pilih video BARU yang publik (ada di sitemap live),
+# bukan hidden/locked, belum ada di akun MyVidster; bookmark ke channel
+# "Collection Dr. Pinguin Porn, M.S.B." (channel_id 4928921) lewat API.
+# URL kanonik /watch/{id} tanpa UTM. State data/myvidster-bookmarked.json
+# di-commit pakai [skip ci].
+# Secret: MYVIDSTER_API_KEY (kunci API dari https://www.myvidster.com/user/options).
+# Opsional (repo Variables): MYVIDSTER_USER_ID, MYVIDSTER_CHANNEL_ID.
+# Kalau secret belum di-set, job exit 0 (tidak gagal). Token tidak pernah dicetak.
+name: MyVidster bookmark
+
+on:
+  schedule:
+    - cron: "47 */8 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: tampilkan video yang akan di-bookmark, tidak menulis"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: myvidster-bookmark
+  cancel-in-progress: false
+
+jobs:
+  bookmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Bookmark new videos on MyVidster
+        env:
+          MYVIDSTER_API_KEY: ${{ secrets.MYVIDSTER_API_KEY }}
+          MYVIDSTER_USER_ID: ${{ vars.MYVIDSTER_USER_ID }}
+          MYVIDSTER_CHANNEL_ID: ${{ vars.MYVIDSTER_CHANNEL_ID }}
+        run: node scripts/myvidster-bookmark.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Commit state (only if changed)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/myvidster-bookmarked.json
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "chore: MyVidster bookmark state ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1

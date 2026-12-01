@@ -1,0 +1,195 @@
+/**
+ * Pure helpers for scripts/myvidster-bookmark.mjs (tested in scripts/myvidster-bookmark.test.mjs).
+ * No network, no secrets.
+ */
+
+export const ORIGIN = "https://koleksidrpinguin.com";
+export const MYVIDSTER_USERNAME = "readmi559";
+/** Public user.id from GET ?action=user&username=readmi559 */
+export const DEFAULT_USER_ID = 5341430;
+/**
+ * Channel "Collection Dr. Pinguin Porn, M.S.B." (/channel/4928921).
+ * Distinct from collection id 4323125 (/collection/4323125, also /readmi5597748).
+ * bookmark_video requires channel_id, not collection_id.
+ */
+export const DEFAULT_CHANNEL_ID = 4928921;
+export const MAX_PER_RUN = 10;
+export const GAP_MS = 4000;
+export const PRIVATE_ADULT = 2;
+export const CONTENT_META_HETERO = 1;
+
+/** Canonical watch URL: no UTM, no /en (the site has no /en/watch route). */
+export function watchUrl(id) {
+  return `${ORIGIN}/watch/${encodeURIComponent(String(id))}`;
+}
+
+/**
+ * Extract a katalog watch id from a MyVidster type_url (or any URL).
+ * Accepts https/http, www, optional /en/, and query/hash (?v=13).
+ * Returns "" when the URL is not a koleksidrpinguin.com watch page.
+ */
+export function catalogWatchId(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return "";
+  }
+  if (!/^(?:www\.)?koleksidrpinguin\.com$/i.test(parsed.hostname)) return "";
+  const m = parsed.pathname.match(/^\/(?:en\/)?watch\/([^/]+)\/?$/i);
+  if (!m) return "";
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1];
+  }
+}
+
+/** Real thumbnail only (item poster/thumbnail/thumb, else latest-posters.json). */
+export function thumbnailOf(item, posters = {}) {
+  const raw = item?.poster || item?.thumbnail || item?.thumb || posters?.[String(item?.id || "")] || "";
+  const t = String(raw || "").trim();
+  if (/^https:\/\//i.test(t)) return t;
+  if (t.startsWith("//")) return `https:${t}`;
+  return "";
+}
+
+/** Tags string from category + catalog tags. */
+export function tagsOf(item) {
+  const parts = [];
+  const cat = String(item?.category || "").trim();
+  if (cat) parts.push(cat);
+  const tags = item?.tags;
+  if (Array.isArray(tags)) {
+    for (const t of tags) {
+      const s = String(t || "").trim();
+      if (s) parts.push(s);
+    }
+  } else if (tags) {
+    const s = String(tags).trim();
+    if (s) parts.push(s);
+  }
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    const key = p.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out.join(" ");
+}
+
+/**
+ * Skip hidden/locked the same way the sitemap/Bluesky poster does for those flags.
+ * Does not apply the Bluesky-only social blocklist (MyVidster is an adult bookmark
+ * library, not a social post). Live-sitemap membership is checked by pickNext.
+ * "" when the item may be bookmarked, else a short reason.
+ */
+export function skipReason(item) {
+  if (!item?.id) return "no id";
+  if (item.hidden || item.hidden_reason) return "hidden";
+  if (item.title_hold) return "title_hold";
+  if (item.locked) return "locked";
+  return "";
+}
+
+export function bookmarkedIdsFromState(state) {
+  return new Set((state?.bookmarked || []).map((b) => String(b.id || b)).filter(Boolean));
+}
+
+/** Watch ids already on MyVidster, from user_videos type_url values. */
+export function bookmarkedIdsFromVideos(videos) {
+  const ids = new Set();
+  for (const v of videos || []) {
+    const id = catalogWatchId(v?.type_url || v?.url || "");
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
+/**
+ * Most common channel_id among this account's koleksidrpinguin.com bookmarks,
+ * else DEFAULT_CHANNEL_ID. An explicit env/repo value wins when it is a positive int.
+ */
+export function resolveChannelId(videos, envValue) {
+  const n = Number(String(envValue || "").trim());
+  if (Number.isInteger(n) && n > 0) return n;
+  const counts = new Map();
+  for (const v of videos || []) {
+    if (!catalogWatchId(v?.type_url || "")) continue;
+    const cid = Number(v.channel_id);
+    if (!Number.isInteger(cid) || cid <= 0) continue;
+    counts.set(cid, (counts.get(cid) || 0) + 1);
+  }
+  let best = 0;
+  let bestN = 0;
+  for (const [cid, c] of counts) {
+    if (c > bestN) {
+      best = cid;
+      bestN = c;
+    }
+  }
+  return best || DEFAULT_CHANNEL_ID;
+}
+
+export function resolveUserId(envValue, profileId) {
+  for (const raw of [envValue, profileId, DEFAULT_USER_ID]) {
+    const n = Number(String(raw ?? "").trim());
+    if (Number.isInteger(n) && n > 0) return n;
+  }
+  return DEFAULT_USER_ID;
+}
+
+/**
+ * Newest public catalog videos not yet bookmarked, up to `limit`.
+ * Must be in the live sitemap and pass skipReason (hidden/locked/title_hold).
+ */
+export function pickNext(items, liveIds, bookmarkedIds, { limit = MAX_PER_RUN } = {}) {
+  const taken = new Set([...bookmarkedIds].map(String));
+  const sorted = [...items].sort((a, b) =>
+    String(b.updated_at || b.date || "").localeCompare(String(a.updated_at || a.date || "")),
+  );
+  const skipped = [];
+  const picked = [];
+  const seen = new Set();
+  for (const it of sorted) {
+    const id = String(it?.id || "");
+    if (!id || seen.has(id) || taken.has(id)) continue;
+    seen.add(id);
+    if (!liveIds.has(id)) {
+      skipped.push([id, "tidak ada di sitemap live"]);
+      continue;
+    }
+    const why = skipReason(it);
+    if (why) {
+      skipped.push([id, why]);
+      continue;
+    }
+    picked.push(it);
+    taken.add(id);
+    if (picked.length >= limit) break;
+  }
+  return { items: picked, skipped };
+}
+
+/** POST body for bookmark_video. Caller injects user_id / token / channel_id. */
+export function buildBookmark(item, { userId, token, channelId, posters = {} } = {}) {
+  const thumb = thumbnailOf(item, posters);
+  const tags = tagsOf(item);
+  const title = String(item?.title || "").trim();
+  const body = {
+    user_id: userId,
+    token,
+    url: watchUrl(item.id),
+    channel_id: channelId,
+    private: PRIVATE_ADULT,
+    content_meta: CONTENT_META_HETERO,
+  };
+  if (title) body.title = title;
+  if (tags) body.tags = tags;
+  if (thumb) body.thumbnail = thumb;
+  return body;
+}
