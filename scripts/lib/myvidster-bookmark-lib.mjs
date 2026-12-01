@@ -143,19 +143,78 @@ export function resolveUserId(envValue, profileId) {
   return DEFAULT_USER_ID;
 }
 
+/** Same IndoAV host check as src/lib/catalog/local-shared.ts. */
+export function isIndoAv(item) {
+  return /indoav/i.test(`${item?.embed || ""} ${item?.source || ""} ${item?.direct || ""}`);
+}
+
+/** Stored catalog category, or "lainnya" when empty. */
+export function categoryOf(item) {
+  const s = String(item?.ownerCategory || item?.category || "").toLowerCase().trim();
+  return s || "lainnya";
+}
+
+/** Public /kategori slugs in site nav order; unknown slugs sort after these, A–Z. */
+export const CATEGORY_ORDER = [
+  "jav", "hentai", "ai-plus", "ai-gay", "ai-indo", "jilbab", "tante", "amatir",
+  "viral", "percakapan", "kosan", "colmek", "teen-18", "istri", "live", "doggy",
+  "open-bo", "malaysia", "chindo", "gangbang", "selingkuh", "barat", "college-18",
+  "sepong", "tobrut", "selebgram", "outdoor", "hotel", "kamar-mandi", "wot",
+  "crot-dalam", "hamil", "ojol", "blunder", "kelas-bintang", "tiktok", "mantan",
+  "vcs", "kompilasi", "tetangga", "kacamata", "kantor", "anal", "cantik",
+  "lainnya", "videy", "bokep",
+];
+
+export function compareCategories(a, b) {
+  const ia = CATEGORY_ORDER.indexOf(a);
+  const ib = CATEGORY_ORDER.indexOf(b);
+  const ra = ia === -1 ? CATEGORY_ORDER.length : ia;
+  const rb = ib === -1 ? CATEGORY_ORDER.length : ib;
+  if (ra !== rb) return ra - rb;
+  return String(a).localeCompare(String(b));
+}
+
+function recency(item) {
+  return String(item?.updated_at || item?.date || "");
+}
+
+/** IndoAV-hosted first, then newest first. */
+export function compareWithinCategory(a, b) {
+  const ia = isIndoAv(a) ? 0 : 1;
+  const ib = isIndoAv(b) ? 0 : 1;
+  if (ia !== ib) return ia - ib;
+  return recency(b).localeCompare(recency(a));
+}
+
+export function sortCategories(slugs) {
+  return [...new Set(slugs)].sort(compareCategories);
+}
+
+/** Index to start the round-robin; if startCategory is missing this run, use the next one in order. */
+export function startIndexFor(cats, startCategory) {
+  if (!cats.length) return 0;
+  const want = String(startCategory || "").toLowerCase().trim();
+  if (!want) return 0;
+  const exact = cats.indexOf(want);
+  if (exact >= 0) return exact;
+  for (let i = 0; i < cats.length; i++) {
+    if (compareCategories(cats[i], want) > 0) return i;
+  }
+  return 0;
+}
+
 /**
- * Newest public catalog videos not yet bookmarked, up to `limit`.
- * Must be in the live sitemap and pass skipReason (hidden/locked/title_hold).
+ * Up to `limit` public videos not yet bookmarked, interleaved across categories.
+ * Newest first within a category, IndoAV-hosted first inside that category.
+ * `startCategory` rotates which category leads each run (stored in the state file).
+ * Shortfall is filled by continuing the round-robin among categories that still have stock.
  */
-export function pickNext(items, liveIds, bookmarkedIds, { limit = MAX_PER_RUN } = {}) {
+export function pickNext(items, liveIds, bookmarkedIds, { limit = MAX_PER_RUN, startCategory = "" } = {}) {
   const taken = new Set([...bookmarkedIds].map(String));
-  const sorted = [...items].sort((a, b) =>
-    String(b.updated_at || b.date || "").localeCompare(String(a.updated_at || a.date || "")),
-  );
   const skipped = [];
-  const picked = [];
   const seen = new Set();
-  for (const it of sorted) {
+  const byCat = new Map();
+  for (const it of items || []) {
     const id = String(it?.id || "");
     if (!id || seen.has(id) || taken.has(id)) continue;
     seen.add(id);
@@ -168,11 +227,29 @@ export function pickNext(items, liveIds, bookmarkedIds, { limit = MAX_PER_RUN } 
       skipped.push([id, why]);
       continue;
     }
-    picked.push(it);
-    taken.add(id);
-    if (picked.length >= limit) break;
+    const cat = categoryOf(it);
+    if (!byCat.has(cat)) byCat.set(cat, []);
+    byCat.get(cat).push(it);
   }
-  return { items: picked, skipped };
+  for (const list of byCat.values()) list.sort(compareWithinCategory);
+  const cats = sortCategories(byCat.keys());
+  const start = startIndexFor(cats, startCategory);
+  const order = cats.slice(start).concat(cats.slice(0, start));
+  const queues = new Map(order.map((c) => [c, [...(byCat.get(c) || [])]]));
+  const picked = [];
+  while (picked.length < limit) {
+    let progressed = false;
+    for (const cat of order) {
+      const q = queues.get(cat) || [];
+      if (!q.length) continue;
+      picked.push(q.shift());
+      progressed = true;
+      if (picked.length >= limit) break;
+    }
+    if (!progressed) break;
+  }
+  const nextStartCategory = order.length > 1 ? order[1] : (order[0] || startCategory || "");
+  return { items: picked, skipped, categories: order, nextStartCategory };
 }
 
 /** POST body for bookmark_video. Caller injects user_id / token / channel_id. */

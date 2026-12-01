@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTENT_META_HETERO, DEFAULT_CHANNEL_ID, DEFAULT_USER_ID, MAX_PER_RUN, PRIVATE_ADULT,
-  bookmarkedIdsFromState, bookmarkedIdsFromVideos, buildBookmark, catalogWatchId, pickNext,
-  resolveChannelId, resolveUserId, skipReason, tagsOf, thumbnailOf, watchUrl,
+  bookmarkedIdsFromState, bookmarkedIdsFromVideos, buildBookmark, catalogWatchId, categoryOf,
+  compareWithinCategory, isIndoAv, pickNext, resolveChannelId, resolveUserId, skipReason,
+  startIndexFor, tagsOf, thumbnailOf, watchUrl,
 } from "./lib/myvidster-bookmark-lib.mjs";
 
 const ok = (over = {}) => ({
@@ -122,3 +123,61 @@ test("buildBookmark: adult public, hetero flag, canonical url, real thumb, no to
   assert.ok(!body.url.includes("SECRET"));
   assert.ok(!body.url.includes("utm_"));
 });
+
+test("isIndoAv and categoryOf use source/embed and stored category", () => {
+  assert.equal(isIndoAv(ok({ source: "IndoAV" })), true);
+  assert.equal(isIndoAv(ok({ embed: "https://tv1.indoav.app/e/abc" })), true);
+  assert.equal(isIndoAv(ok({ source: "Videy" })), false);
+  assert.equal(categoryOf(ok({ category: "ai-plus" })), "ai-plus");
+  assert.equal(categoryOf(ok({ category: "" })), "lainnya");
+  assert.equal(categoryOf(ok({ ownerCategory: "jav", category: "bokep" })), "jav");
+});
+
+test("compareWithinCategory prefers IndoAV, then newest", () => {
+  const a = ok({ id: "old-indo", source: "IndoAV", updated_at: "2026-11-01T00:00:00.000Z" });
+  const b = ok({ id: "new-videy", source: "Videy", updated_at: "2026-12-01T00:00:00.000Z" });
+  const c = ok({ id: "new-indo", source: "IndoAV", updated_at: "2026-12-01T00:00:00.000Z" });
+  assert.ok(compareWithinCategory(a, b) < 0);
+  assert.ok(compareWithinCategory(c, a) < 0);
+  assert.ok(compareWithinCategory(c, b) < 0);
+});
+
+test("pickNext interleaves categories, IndoAV first within a category, newest first", () => {
+  const items = [
+    ok({ id: "v-new", category: "videy", source: "Videy", updated_at: "2026-12-01T12:00:00.000Z" }),
+    ok({ id: "bokep-user", category: "bokep", source: "Userbokep", updated_at: "2026-12-01T11:00:00.000Z" }),
+    ok({ id: "bokep-indo-old", category: "bokep", source: "IndoAV", updated_at: "2026-11-01T00:00:00.000Z" }),
+    ok({ id: "bokep-indo-new", category: "bokep", source: "IndoAV", updated_at: "2026-12-01T10:00:00.000Z" }),
+    ok({ id: "ai-new", category: "ai-plus", source: "Streamtape", updated_at: "2026-12-01T09:00:00.000Z" }),
+    ok({ id: "jav-new", category: "jav", source: "Putarin", updated_at: "2026-12-01T08:00:00.000Z" }),
+    ok({ id: "hidden-bokep", category: "bokep", source: "IndoAV", hidden: true, updated_at: "2026-12-01T13:00:00.000Z" }),
+  ];
+  const live = new Set(items.map((x) => x.id));
+  const { items: picked, categories } = pickNext(items, live, new Set(), { limit: 10, startCategory: "jav" });
+  // site order from jav: jav, ai-plus, videy, bokep
+  assert.deepEqual(categories, ["jav", "ai-plus", "videy", "bokep"]);
+  // first pass: jav-new, ai-new, v-new, bokep-indo-new (IndoAV before UserBokep)
+  // second: bokep-indo-old, bokep-user
+  assert.deepEqual(picked.map((x) => x.id), [
+    "jav-new", "ai-new", "v-new", "bokep-indo-new", "bokep-indo-old", "bokep-user",
+  ]);
+});
+
+test("pickNext rotates the starting category and fills shortfall from categories with stock", () => {
+  const items = [
+    ok({ id: "j1", category: "jav", source: "Putarin", updated_at: "2026-12-01T08:00:00.000Z" }),
+    ok({ id: "a1", category: "ai-plus", source: "Streamtape", updated_at: "2026-12-01T08:00:00.000Z" }),
+    ok({ id: "a2", category: "ai-plus", source: "Streamtape", updated_at: "2026-12-01T07:00:00.000Z" }),
+    ok({ id: "a3", category: "ai-plus", source: "Streamtape", updated_at: "2026-12-01T06:00:00.000Z" }),
+  ];
+  const live = new Set(items.map((x) => x.id));
+  const first = pickNext(items, live, new Set(), { limit: 3, startCategory: "jav" });
+  // jav, ai-plus, then shortfall from ai-plus
+  assert.deepEqual(first.items.map((x) => x.id), ["j1", "a1", "a2"]);
+  assert.equal(first.nextStartCategory, "ai-plus");
+  const second = pickNext(items, live, new Set(first.items.map((x) => x.id)), { limit: 3, startCategory: first.nextStartCategory });
+  assert.deepEqual(second.items.map((x) => x.id), ["a3"]);
+  assert.equal(startIndexFor(["jav", "ai-plus"], "viral"), 0);
+  assert.equal(startIndexFor(["jav", "ai-plus", "bokep"], "lainnya"), 2);
+});
+
