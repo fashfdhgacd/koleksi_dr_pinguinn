@@ -381,8 +381,8 @@ export function langSwitchForPath(pathname: string): { lang: "id" | "en"; idHref
   if (path === "/cari") return { lang: "id", idHref: "/cari", enHref: "/en" };
   const idPage = /^\/cari\/([^/]+)(?:\/halaman\/[1-9]\d*)?$/.exec(path);
   if (idPage) {
-    const en = enSlugForId(idPage[1]);
-    return { lang: "id", idHref: cariHref(idPage[1], 1), enHref: en ? enHref(en, 1) : "/en" };
+    const en = englishPathForCari(idPage[1], 1);
+    return { lang: "id", idHref: cariHref(idPage[1], 1), enHref: en || "/en" };
   }
   return { lang: "id", idHref: path, enHref: "/en" };
 }
@@ -394,4 +394,47 @@ export function hreflangLinks(idPath: string, englishPath: string, origin: strin
     { rel: "alternate", hrefLang: "en", href: `${origin}${englishPath}` },
     { rel: "alternate", hrefLang: "x-default", href: `${origin}${idPath}` },
   ];
+}
+
+/**
+ * One-way English URLs for Indonesian /cari landings that should not get a new
+ * /en/<slug> twin: Videy-only pages stay off the reciprocal idSlug map, and some
+ * GSC-gap queries already have a stronger English category or collection page.
+ */
+const ENGLISH_CARI_TARGETS: Record<string, string> = {
+  "bokep-videy-indo": "/en/kategori/videy",
+  "bokep-malaysia-rempit": "/en/malay-indo",
+  "bokep-indo-ai": "/en/kategori/ai-indo",
+};
+
+/** English path for an Indonesian /cari slug, including one-way targets. */
+export function englishPathForCari(idSlug: string, page = 1): string | undefined {
+  const en = enSlugForId(idSlug);
+  if (en) return enHref(en, page);
+  const dest = ENGLISH_CARI_TARGETS[String(idSlug || "").trim().toLowerCase()];
+  if (!dest) return undefined;
+  if (page > 1) {
+    if (dest.startsWith("/en/kategori/")) return `${dest}/halaman/${page}`;
+    return `${dest}/halaman/${page}`;
+  }
+  return dest;
+}
+
+/**
+ * 301 /en/cari and /en/cari/<id-slug> to the real English keyword or category
+ * page when one exists, otherwise to the Indonesian /cari page. Stops
+ * locale-prefixed copies of /cari from competing with /en pages in search.
+ */
+export function englishCariRedirect(pathname: string, search = ""): string | null {
+  const url = new URL(pathname + (search || ""), "https://koleksidrpinguin.com");
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const m = /^\/en\/cari(?:\/([^/]+)(?:\/halaman\/([1-9]\d*))?)?$/.exec(path);
+  if (!m) return null;
+  const slug = m[1];
+  const page = m[2] ? Number(m[2]) : 1;
+  const qs = url.search;
+  if (!slug) return "/en" + qs;
+  const dest = englishPathForCari(slug, page);
+  if (dest) return dest + qs;
+  return cariHref(slug, page) + qs;
 }

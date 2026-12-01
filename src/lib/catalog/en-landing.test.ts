@@ -6,11 +6,14 @@ import {
   enDocumentTitle,
   enSlugForId,
   findEnLanding,
+  englishCariRedirect,
+  englishPathForCari,
   hreflangLinks,
   idSlugForEn,
   langSwitchForPath,
   sentenceCount,
 } from "./en-landing.ts";
+import { languageFamily } from "../language-family.ts";
 import { enHref, landingPath, legacyPageRedirect } from "./halaman.ts";
 import { findLanding } from "./landing.ts";
 
@@ -98,5 +101,40 @@ describe("english koleksidrpinguin landings", () => {
       enDocumentTitle("Indonesian Amateur Videos", 2, "koleksidrpinguin.com"),
       "Indonesian Amateur Videos – Page 2 | koleksidrpinguin.com",
     );
+  });
+
+  it("points GSC-gap Indonesian landings at existing English pages", () => {
+    assert.equal(englishPathForCari("bokep-videy-indo"), "/en/kategori/videy");
+    assert.equal(englishPathForCari("bokep-videy-indo", 3), "/en/kategori/videy/halaman/3");
+    assert.equal(englishPathForCari("bokep-malaysia-rempit"), "/en/malay-indo");
+    assert.equal(englishPathForCari("bokep-indo-ai"), "/en/kategori/ai-indo");
+    assert.equal(englishPathForCari("bokep-cewek-malaysia"), "/en/malay-indo");
+    assert.equal(englishPathForCari("bokep-open-bo"), undefined);
+    assert.deepEqual(langSwitchForPath("/cari/bokep-videy-indo"), {
+      lang: "id",
+      idHref: "/cari/bokep-videy-indo",
+      enHref: "/en/kategori/videy",
+    });
+  });
+
+  it("301s /en/cari copies to the real English page or the Indonesian original", () => {
+    assert.equal(englishCariRedirect("/en/cari"), "/en");
+    assert.equal(englishCariRedirect("/en/cari/"), "/en");
+    assert.equal(englishCariRedirect("/en/cari/bokep-cewek-malaysia"), "/en/malay-indo");
+    assert.equal(englishCariRedirect("/en/cari/bokep-videy-indo/halaman/3"), "/en/kategori/videy/halaman/3");
+    assert.equal(englishCariRedirect("/en/cari/bokep-malaysia-rempit"), "/en/malay-indo");
+    assert.equal(englishCariRedirect("/en/cari/bokep-open-bo"), "/cari/bokep-open-bo");
+    assert.equal(englishCariRedirect("/en/cari/bokep-cewek-malaysia", "?utm=1"), "/en/malay-indo?utm=1");
+    assert.equal(englishCariRedirect("/en/malay-indo"), null);
+    assert.equal(englishCariRedirect("/cari/bokep-cewek-malaysia"), null);
+  });
+
+  it("does not put /en/cari URLs in the language family used by the sitemap", () => {
+    assert.equal(languageFamily("/cari/bokep-cewek-malaysia").en, "/en/malay-indo");
+    assert.equal(languageFamily("/cari/bokep-videy-indo").en, "/en/kategori/videy");
+    assert.equal(languageFamily("/cari/bokep-videy-indo/halaman/2").en, "/en/kategori/videy/halaman/2");
+    assert.equal(languageFamily("/cari/bokep-open-bo").en, "/en");
+    assert.ok(!Object.values(languageFamily("/cari/bokep-open-bo")).some((href) => href.includes("/en/cari/")));
+    assert.equal(languageFamily("/en/cari/bokep-cewek-malaysia").en, "/en/malay-indo");
   });
 });
