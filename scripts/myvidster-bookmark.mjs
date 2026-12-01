@@ -2,8 +2,9 @@
 /**
  * MyVidster auto-bookmark (GitHub Actions, .github/workflows/myvidster-bookmark.yml, every 8 h).
  *
- * One run = at most 10 newest public catalog videos (live in the public sitemap, not hidden/locked,
- * not bookmarked before). Bookmarks go to the owner's "Collection Dr. Pinguin Porn, M.S.B." channel
+ * One run = at most 10 public catalog videos (live in the public sitemap, not hidden/locked,
+ * not bookmarked before), interleaved across categories (rotated start each run; IndoAV host first
+ * within a category). Bookmarks go to the owner's "Collection Dr. Pinguin Porn, M.S.B." channel
  * via POST ?action=bookmark_video (private=2 adult public, content_meta=1, canonical /watch URL,
  * no UTM). Dedupe against live MyVidster user_videos and data/myvidster-bookmarked.json (committed
  * by the workflow, [skip ci]).
@@ -196,7 +197,11 @@ async function main() {
   const ids = await liveIds();
   console.log(`Katalog: ${items.length} item · sitemap live: ${ids.size} video · sudah di MyVidster: ${bookmarked.size}.`);
   console.log(`user_id=${userId} channel_id=${channelId} (koleksi 4323125, bukan channel).`);
-  const picked = pickNext(items, ids, bookmarked, { limit: MAX_PER_RUN });
+  const startCategory = String(state.nextStartCategory || "");
+  const picked = pickNext(items, ids, bookmarked, { limit: MAX_PER_RUN, startCategory });
+  if (picked.categories?.length) {
+    console.log(`Kategori (mulai ${picked.categories[0]}): ${picked.categories.join(", ")}.`);
+  }
   for (const [id, why] of picked.skipped.slice(0, 15)) console.log(`  lewati ${id}: ${why}`);
   if (picked.skipped.length > 15) console.log(`  … +${picked.skipped.length - 15} lainnya.`);
   if (!picked.items.length) {
@@ -205,7 +210,7 @@ async function main() {
   }
   for (const item of picked.items) {
     const body = buildBookmark(item, { userId, token: DRY ? "" : token, channelId, posters });
-    console.log(`Pilih ${item.id}: ${body.title || "(tanpa judul)"} → ${body.url}`);
+    console.log(`Pilih ${item.id} [${item.category || "lainnya"}]: ${body.title || "(tanpa judul)"} → ${body.url}`);
   }
   if (DRY) {
     console.log(`(dry run) ${picked.items.length} video akan di-bookmark (private=${PRIVATE_ADULT}, content_meta=${CONTENT_META_HETERO}).`);
@@ -247,8 +252,9 @@ async function main() {
   }
   if (wrote) {
     state.bookmarked = state.bookmarked.slice(-5000);
+    if (picked.nextStartCategory) state.nextStartCategory = picked.nextStartCategory;
     await writeFile(STATE, `${JSON.stringify(state, null, 2)}\n`);
-    console.log(`Tersimpan ${wrote} bookmark baru ke data/myvidster-bookmarked.json.`);
+    console.log(`Tersimpan ${wrote} bookmark baru ke data/myvidster-bookmarked.json. nextStartCategory=${state.nextStartCategory || ""}.`);
   } else {
     console.log("Tidak ada bookmark yang berhasil. State tidak diubah.");
   }
