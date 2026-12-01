@@ -84,14 +84,15 @@ function redact(value, token) {
   return s.includes(token) ? s.split(token).join("[redacted]") : s;
 }
 
-async function apiGet(action, query = {}, token = "") {
+/** Public GET. Do not send Authorization: Bearer — user_videos returns 401 INVALID_TOKEN with it. */
+async function apiGet(action, query = {}) {
+  const token = String(process.env.MYVIDSTER_API_KEY || "").trim();
   const url = new URL(API);
   url.searchParams.set("action", action);
   for (const [k, v] of Object.entries(query)) {
     if (v != null && v !== "") url.searchParams.set(k, String(v));
   }
   const headers = { "user-agent": UA, accept: "application/json" };
-  if (token) headers.authorization = `Bearer ${token}`;
   let lastErr = "unknown";
   for (let i = 1; i <= 3; i++) {
     try {
@@ -122,7 +123,7 @@ async function apiGet(action, query = {}, token = "") {
   throw new Error(lastErr);
 }
 
-async function fetchAllUserVideos(token) {
+async function fetchAllUserVideos() {
   const videos = [];
   for (let page = 1; page <= 50; page++) {
     const data = await apiGet("user_videos", {
@@ -130,7 +131,7 @@ async function fetchAllUserVideos(token) {
       sort: "recent",
       limit: 100,
       page,
-    }, token);
+    });
     const batch = data.videos || [];
     videos.push(...batch);
     if (batch.length < 100) break;
@@ -138,14 +139,15 @@ async function fetchAllUserVideos(token) {
   return videos;
 }
 
-async function bookmarkVideo(body, token) {
+/** Token goes in the JSON body only (Authorization: Bearer is rejected on some endpoints). */
+async function bookmarkVideo(body) {
+  const token = body?.token || "";
   const res = await fetch(`${API}?action=bookmark_video`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "user-agent": UA,
       accept: "application/json",
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -177,14 +179,14 @@ async function main() {
   const state = await readJson(STATE, { bookmarked: [] });
   state.bookmarked ||= [];
   const { items, posters } = await loadCatalog();
-  const remoteVideos = await fetchAllUserVideos(token);
+  const remoteVideos = await fetchAllUserVideos();
   const bookmarked = new Set([
     ...bookmarkedIdsFromState(state),
     ...bookmarkedIdsFromVideos(remoteVideos),
   ]);
   let profileId = DEFAULT_USER_ID;
   try {
-    const profile = await apiGet("user", { username: MYVIDSTER_USERNAME }, token);
+    const profile = await apiGet("user", { username: MYVIDSTER_USERNAME });
     profileId = profile?.user?.id || profileId;
   } catch (e) {
     console.warn(`Profil user gagal diambil, pakai default: ${redact(e.message, token)}`);
@@ -216,11 +218,12 @@ async function main() {
   }
 
   let wrote = 0;
+  let authFailed = false;
   for (let i = 0; i < picked.items.length; i++) {
     const item = picked.items[i];
     const body = buildBookmark(item, { userId, token, channelId, posters });
     try {
-      const res = await bookmarkVideo(body, token);
+      const res = await bookmarkVideo(body);
       const videoId = res.video_id ?? res.videoId ?? null;
       state.bookmarked.push({
         id: String(item.id),
@@ -235,6 +238,7 @@ async function main() {
       const msg = redact(e.message, token);
       console.warn(`Gagal bookmark ${item.id}: ${msg}`);
       if (/TOKEN|AUTH|UNAUTHORIZED|FORBIDDEN|401|403/i.test(msg)) {
+        authFailed = true;
         console.warn("Otentikasi gagal, berhenti.");
         break;
       }
@@ -247,6 +251,9 @@ async function main() {
     console.log(`Tersimpan ${wrote} bookmark baru ke data/myvidster-bookmarked.json.`);
   } else {
     console.log("Tidak ada bookmark yang berhasil. State tidak diubah.");
+  }
+  if (authFailed && !wrote) {
+    throw new Error("Otentikasi MyVidster gagal. Cek secret MYVIDSTER_API_KEY.");
   }
 }
 
