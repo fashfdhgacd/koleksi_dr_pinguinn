@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-30T10:14:46Z",
+  "checkedAt": "2026-12-01T18:36:07Z",
   "gone": {
     "16k099MjvyUeWkj": {
       "code": "16k099MjvyUeWkj",
@@ -703,6 +703,12 @@
       "since": "2026-11-25T10:15:03Z",
       "status": 404
     },
+    "yDVwlzwBqdU1bWL": {
+      "code": "yDVwlzwBqdU1bWL",
+      "host": "Streamtape",
+      "since": "2026-12-01T18:36:07Z",
+      "status": 404
+    },
     "z62vyqDZXAUYV7a": {
       "code": "z62vyqDZXAUYV7a",
       "host": "Streamtape",
@@ -711,9 +717,309 @@
     }
   },
   "suspect": {
-    "yDVwlzwBqdU1bWL": {
-      "code": "yDVwlzwBqdU1bWL",
-      "first": "2026-11-30T10:14:46Z",
+    "1Ry6RGW2MeCeKDy": {
+      "code": "1Ry6RGW2MeCeKDy",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "1jdGJJYDZvTeKw1": {
+      "code": "1jdGJJYDZvTeKw1",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "1zo769wlBVteaaL": {
+      "code": "1zo769wlBVteaaL",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "6WYjZMYoJzS99kX": {
+      "code": "6WYjZMYoJzS99kX",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "7DZDbzJdALsAgJY": {
+      "code": "7DZDbzJdALsAgJY",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "BJaMjjmwdQHyZ90": {
+      "code": "BJaMjjmwdQHyZ90",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "BzRWJQLkGqCy0ab": {
+      "code": "BzRWJQLkGqCy0ab",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "G9G1wR70Ozu1py9": {
+      "code": "G9G1wR70Ozu1py9",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "GpRWzD209Mf1wVx": {
+      "code": "GpRWzD209Mf1wVx",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "LDMPoRe3PZS4AW": {
+      "code": "LDMPoRe3PZS4AW",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "Lez7rWJDJpsRr8R": {
+      "code": "Lez7rWJDJpsRr8R",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "M7BRvlKaOoF1Lp": {
+      "code": "M7BRvlKaOoF1Lp",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "MYXaLvRmbXIey3": {
+      "code": "MYXaLvRmbXIey3",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "MjZ2Q08R90tmvgV": {
+      "code": "MjZ2Q08R90tmvgV",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "Mx27MdxpJmcYQ4": {
+      "code": "Mx27MdxpJmcYQ4",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "PqRybzOL0jUD0e": {
+      "code": "PqRybzOL0jUD0e",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "R4MXRzGKQgCdzxL": {
+      "code": "R4MXRzGKQgCdzxL",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "RqZVz80kqXCdOxQ": {
+      "code": "RqZVz80kqXCdOxQ",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "V8bj2g2yzluKl0V": {
+      "code": "V8bj2g2yzluKl0V",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "XYQo96BkKDcDr1P": {
+      "code": "XYQo96BkKDcDr1P",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "XYbxkezrvlID7Bo": {
+      "code": "XYbxkezrvlID7Bo",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "XYlGD42W1GiD9gw": {
+      "code": "XYlGD42W1GiD9gw",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "YP7dzzkV4WIvg81": {
+      "code": "YP7dzzkV4WIvg81",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "YVPAw4vAOkcO6M": {
+      "code": "YVPAw4vAOkcO6M",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "a0MWa7mQXDhx8V6": {
+      "code": "a0MWa7mQXDhx8V6",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "aP4wg2jDpAtQ1V": {
+      "code": "aP4wg2jDpAtQ1V",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "aRpM8x0Vz9iQ6p": {
+      "code": "aRpM8x0Vz9iQ6p",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "jvwBAawVWDizpJA": {
+      "code": "jvwBAawVWDizpJA",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "k9qxKW7MY3sO7ol": {
+      "code": "k9qxKW7MY3sO7ol",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "kgb1RaDmzGI9ZW": {
+      "code": "kgb1RaDmzGI9ZW",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "kvdd9v0DrqFOAej": {
+      "code": "kvdd9v0DrqFOAej",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "l78ek1R7RbH7x93": {
+      "code": "l78ek1R7RbH7x93",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "lkVAQrpeGLCdpV": {
+      "code": "lkVAQrpeGLCdpV",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "lljy8ZmGpYSBY2": {
+      "code": "lljy8ZmGpYSBY2",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "mDexMqlGXBibaK3": {
+      "code": "mDexMqlGXBibaK3",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "mk17WwKkWkfbAbA": {
+      "code": "mk17WwKkWkfbAbA",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "o1mQegKa1esJLXW": {
+      "code": "o1mQegKa1esJLXW",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "o90ym9L3v8UJ1y8": {
+      "code": "o90ym9L3v8UJ1y8",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "oGRGp4P8p1uJkKV": {
+      "code": "oGRGp4P8p1uJkKV",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "oMJj2B4MAyhJrWb": {
+      "code": "oMJj2B4MAyhJrWb",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "p8v7B68JwVCrORV": {
+      "code": "p8v7B68JwVCrORV",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "pYWjvqmLkOtXjr": {
+      "code": "pYWjvqmLkOtXjr",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "q7Pxb2RrxBcKxd": {
+      "code": "q7Pxb2RrxBcKxd",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "q7zgmZrzkqszbX3": {
+      "code": "q7zgmZrzkqszbX3",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "q9QxWqQoGJFzQop": {
+      "code": "q9QxWqQoGJFzQop",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "qv3mwemw9DUzgRK": {
+      "code": "qv3mwemw9DUzgRK",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "vrkPM96x7YcPZw": {
+      "code": "vrkPM96x7YcPZw",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "wDlwoGjr3JCjql": {
+      "code": "wDlwoGjr3JCjql",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "wYx1mWBXqYuJbPA": {
+      "code": "wYx1mWBXqYuJbPA",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "wZmmL0V7rMHl7o": {
+      "code": "wZmmL0V7rMHl7o",
+      "first": "2026-12-01T18:36:07Z",
+      "host": "Streamtape",
+      "status": 404
+    },
+    "xq1M6XzrljsvZw": {
+      "code": "xq1M6XzrljsvZw",
+      "first": "2026-12-01T18:36:07Z",
       "host": "Streamtape",
       "status": 404
     }
