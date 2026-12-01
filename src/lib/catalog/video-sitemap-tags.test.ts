@@ -23,7 +23,7 @@ describe("videoSitemapTags", () => {
         "Tudung Nyepong Mobil Crot Mulut Pacar Lingerie Kebaya Melayu Extra Word",
     });
     assert.ok(tags.length <= MAX_VIDEO_TAGS);
-    assert.ok(!tags.some((t) => ["lainnya", "video", "link", "bokep", "1", "the", "and", "di"].includes(t.toLowerCase())));
+    assert.ok(!tags.some((t) => ["lainnya", "video", "link", "bokep", "1", "the", "and", "di", "nya", "banget"].includes(t.toLowerCase())));
     assert.ok(tags.map((t) => t.toLowerCase()).includes("tudung"));
   });
 

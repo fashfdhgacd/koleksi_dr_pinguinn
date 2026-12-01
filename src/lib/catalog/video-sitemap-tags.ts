@@ -92,6 +92,21 @@ const STOP = new Set([
   "tonton",
   "gratis",
   "free",
+  "nya",
+  "lah",
+  "kah",
+  "dong",
+  "sih",
+  "deh",
+  "kok",
+  "yah",
+  "ya",
+  "banget",
+  "bgt",
+  "sangat",
+  "sekali",
+  "emang",
+  "memang",
 ]);
 
 const BRAND_RE = /pinguin|koleksidrpinguin|(^|\s)koleksi(\s|$)/i;
