@@ -209,3 +209,17 @@ const tempState = new URL(`../data/indexnow-urls.txt.${process.pid}.tmp`, import
 await writeFile(tempState, (lines ? lines + "\n" : ""));
 await rename(tempState, STATE);
 console.log(`state ditulis: ${lines ? lines.split("\n").filter(Boolean).length : 0} baris`);
+
+// WebSub: same run as IndexNow, one POST, no new env. Keep in sync with src/lib/bot/websub.ts.
+const WEBSUB_HUB = "https://pubsubhubbub.appspot.com/";
+const WEBSUB_FEED_URL = "https://koleksidrpinguin.com/rss.xml";
+try {
+  const wr = await fetch(WEBSUB_HUB, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ "hub.mode": "publish", "hub.url": WEBSUB_FEED_URL }).toString(),
+  });
+  console.log(`WebSub ${WEBSUB_FEED_URL} -> HTTP ${wr.status}`);
+} catch (err) {
+  console.warn(`WebSub gagal: ${err instanceof Error ? err.message : err}`);
+}

@@ -16,6 +16,7 @@ import { STATIC_PAGE_LASTMOD } from "../../src/lib/catalog/lastmod.js";
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
 import { RANKINGS, RANK_PERIODS, rankPeriodAvailable } from "../../src/lib/catalog/rankings";
 import { SITE_ORIGIN, cleanDisplayTitle, publicWatchDescription, seoVideoThumbnail } from "../../src/lib/seo";
+import { formatVideoSitemapXml, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
 
 interface SitemapEvent {
   url: URL;
@@ -166,19 +167,17 @@ function videoBlock(item: Awaited<ReturnType<typeof listSitemapWatchEntries>>[nu
   const fileRe = /\.(mp4|webm|mov|m4v)($|\?)/i;
   const content = [item.direct, item.embed].find((u) => u && fileRe.test(u));
   const player = item.embed && !fileRe.test(item.embed) ? item.embed : undefined;
-  if (!content && !player) return "";
-  const parts = [
-    `    <video:video>`,
-    `      <video:thumbnail_loc>${escapeXml(thumb)}</video:thumbnail_loc>`,
-    `      <video:title>${escapeXml(title.slice(0, 100))}</video:title>`,
-    `      <video:description>${escapeXml(desc.slice(0, 2048))}</video:description>`,
-    ...(content ? [`      <video:content_loc>${escapeXml(content)}</video:content_loc>`] : []),
-    ...(player ? [`      <video:player_loc>${escapeXml(player)}</video:player_loc>`] : []),
-  ];
-  if (item.duration && item.duration <= 28800) parts.push(`      <video:duration>${item.duration}</video:duration>`);
-  if (item.published) parts.push(`      <video:publication_date>${escapeXml(item.published)}</video:publication_date>`);
-  parts.push(`      <video:family_friendly>no</video:family_friendly>`, `    </video:video>`);
-  return parts.join("\n");
+  return formatVideoSitemapXml({
+    title,
+    description: desc,
+    thumbnail: thumb,
+    contentLoc: content,
+    playerLoc: player,
+    duration: item.duration,
+    published: item.published,
+    views: item.views,
+    tags: videoSitemapTags({ category: item.category, title: item.title }),
+  });
 }
 
 function watchEntries(

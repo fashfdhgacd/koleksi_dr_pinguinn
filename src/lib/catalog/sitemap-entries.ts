@@ -28,6 +28,15 @@ function str(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
+function toPositiveInt(raw: unknown): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return Math.round(raw);
+  if (typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw.trim())) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return Math.round(n);
+  }
+  return undefined;
+}
+
 function toSitemapLastmod(raw: unknown): string | undefined {
   if (raw == null || raw === "") return undefined;
   if (typeof raw === "number" && Number.isFinite(raw)) {
@@ -93,10 +102,10 @@ async function listBaseEntries(): Promise<SitemapWatchEntry[]> {
     if (/^https:\/\//i.test(direct)) entry.direct = direct;
     const thumb = str(it.poster) || str(it.thumbnail);
     if (thumb) entry.thumbnail = thumb;
-    if (typeof it.duration === "number" && Number.isFinite(it.duration) && it.duration > 0) {
-      entry.duration = Math.round(it.duration);
-    }
-    if (typeof it.views === "number" && Number.isFinite(it.views) && it.views > 0) entry.views = it.views;
+    const duration = toPositiveInt(it.duration);
+    if (duration) entry.duration = duration;
+    const views = toPositiveInt(it.views);
+    if (views) entry.views = views;
     const source = sourceLabel(it);
     if (source && !/^unknown$/i.test(source)) entry.source = source;
     const description = str(it.ownerDescription);
