@@ -7,6 +7,7 @@ import {
   enSlugForId,
   findEnLanding,
   englishCariRedirect,
+  englishPathForCari,
   hreflangLinks,
   idSlugForEn,
   langSwitchForPath,
@@ -102,18 +103,17 @@ describe("english koleksidrpinguin landings", () => {
     );
   });
 
-  it("adds GSC-gap English landings and a one-way Videy map", () => {
-    assert.equal(enSlugForId("bokep-indo-ai"), "indonesian-ai");
-    assert.equal(idSlugForEn("indonesian-ai"), "bokep-indo-ai");
-    assert.equal(enSlugForId("bokep-malaysia-rempit"), "malay-rempit");
-    assert.equal(enSlugForId("bokep-videy-indo"), "indo-videy");
-    assert.equal(idSlugForEn("indo-videy"), "bokep-videy-indo");
-    assert.equal(findEnLanding("indo-videy")?.idSlug, undefined);
-    assert.ok(findLanding("bokep-videy-indo"));
+  it("points GSC-gap Indonesian landings at existing English pages", () => {
+    assert.equal(englishPathForCari("bokep-videy-indo"), "/en/kategori/videy");
+    assert.equal(englishPathForCari("bokep-videy-indo", 3), "/en/kategori/videy/halaman/3");
+    assert.equal(englishPathForCari("bokep-malaysia-rempit"), "/en/malay-indo");
+    assert.equal(englishPathForCari("bokep-indo-ai"), "/en/kategori/ai-indo");
+    assert.equal(englishPathForCari("bokep-cewek-malaysia"), "/en/malay-indo");
+    assert.equal(englishPathForCari("bokep-open-bo"), undefined);
     assert.deepEqual(langSwitchForPath("/cari/bokep-videy-indo"), {
       lang: "id",
       idHref: "/cari/bokep-videy-indo",
-      enHref: "/en/indo-videy",
+      enHref: "/en/kategori/videy",
     });
   });
 
@@ -121,7 +121,8 @@ describe("english koleksidrpinguin landings", () => {
     assert.equal(englishCariRedirect("/en/cari"), "/en");
     assert.equal(englishCariRedirect("/en/cari/"), "/en");
     assert.equal(englishCariRedirect("/en/cari/bokep-cewek-malaysia"), "/en/malay-indo");
-    assert.equal(englishCariRedirect("/en/cari/bokep-videy-indo/halaman/3"), "/en/indo-videy/halaman/3");
+    assert.equal(englishCariRedirect("/en/cari/bokep-videy-indo/halaman/3"), "/en/kategori/videy/halaman/3");
+    assert.equal(englishCariRedirect("/en/cari/bokep-malaysia-rempit"), "/en/malay-indo");
     assert.equal(englishCariRedirect("/en/cari/bokep-open-bo"), "/cari/bokep-open-bo");
     assert.equal(englishCariRedirect("/en/cari/bokep-cewek-malaysia", "?utm=1"), "/en/malay-indo?utm=1");
     assert.equal(englishCariRedirect("/en/malay-indo"), null);
@@ -130,8 +131,8 @@ describe("english koleksidrpinguin landings", () => {
 
   it("does not put /en/cari URLs in the language family used by the sitemap", () => {
     assert.equal(languageFamily("/cari/bokep-cewek-malaysia").en, "/en/malay-indo");
-    assert.equal(languageFamily("/cari/bokep-videy-indo").en, "/en/indo-videy");
-    assert.equal(languageFamily("/cari/bokep-videy-indo/halaman/2").en, "/en/indo-videy/halaman/2");
+    assert.equal(languageFamily("/cari/bokep-videy-indo").en, "/en/kategori/videy");
+    assert.equal(languageFamily("/cari/bokep-videy-indo/halaman/2").en, "/en/kategori/videy/halaman/2");
     assert.equal(languageFamily("/cari/bokep-open-bo").en, "/en");
     assert.ok(!Object.values(languageFamily("/cari/bokep-open-bo")).some((href) => href.includes("/en/cari/")));
     assert.equal(languageFamily("/en/cari/bokep-cewek-malaysia").en, "/en/malay-indo");

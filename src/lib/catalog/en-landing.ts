@@ -24,12 +24,6 @@ export type EnLandingDef = {
   intro: string;
   /** Matching Indonesian /genre slug, when the two pages really correspond. */
   idSlug?: string;
-  /**
-   * One-way Indonesian /cari slug that should switch, redirect, and appear in the
-   * sitemap as this English page when a reciprocal idSlug is not allowed
-   * (Videy-only landings must not use idSlug).
-   */
-  fromId?: string;
 };
 
 export const EN_LANDINGS: EnLandingDef[] = [
@@ -331,50 +325,12 @@ export const EN_LANDINGS: EnLandingDef[] = [
     intro:
       "Indonesian viewers tag these clips percakapan because the couple keeps chatting in Indonesian throughout the scene. If you like hearing the language, start here. Everyone shown is an adult, and every video plays in the browser.",
   },
-  // GSC 1–28 Nov 2026: "bokep indo ai" / "kumpulan bokep ai" impressions with weak CTR;
-  // "bokep malay rempit" 127 impressions / 3 clicks (pos 6.7) from Malaysia/Singapore;
-  // /kategori/videy is the highest-impression page (1,318) and had no English keyword twin.
-  {
-    slug: "indonesian-ai",
-    match: /\b(?:ai-indo|ai indo|buatan ai|drama ai|ai drama|bokep ai|video ai)\b/i,
-    h1: "Indonesian AI Adult Videos",
-    title: "Indonesian AI Adult Videos",
-    description:
-      "Indonesian-language AI adult videos from our catalog, ranked by views. Stream in the browser. 18+ only.",
-    intro:
-      "These clips are AI-generated adult scenes with Indonesian titles and stories, not recordings of real people. They come from the same IndoAV catalog we already host and are ordered by views. Every title is marked 18+, and you can press play in the browser without an account.",
-    idSlug: "bokep-indo-ai",
-  },
-  {
-    slug: "malay-rempit",
-    match: /\brempit\b/i,
-    h1: "Malay Rempit Videos",
-    title: "Malay Rempit Videos",
-    description:
-      "Malay rempit amateur videos from our catalog, ranked by views. Stream on your phone. 18+ only.",
-    intro:
-      "Rempit is the Malaysian street-bike scene that shows up in a lot of amateur adult clips searched from Malaysia and Singapore. This list keeps only titles that mention rempit, taken from videos we already host, with the most watched first. Everyone appearing here is 18 or older, and playback works in a normal browser tab.",
-    idSlug: "bokep-malaysia-rempit",
-  },
-  {
-    slug: "indo-videy",
-    match: /\b(?:videy|videyindo)\b/i,
-    h1: "Indonesian Videy Videos",
-    title: "Indonesian Videy Videos",
-    description:
-      "Indonesian Videy videos from our catalog, ranked by views. Watch in the browser, no account needed. 18+ only.",
-    intro:
-      "Videy is one of the names people type when they want short Indonesian clips that open quickly on a phone. This page gathers the Videy titles already in the Koleksi Dr Pinguin catalog and lists them by views. All performers are adults, and you can start a video without creating an account.",
-    fromId: "bokep-videy-indo",
-  },
 ];
 
 const bySlug = new Map(EN_LANDINGS.map((l) => [l.slug, l]));
-const enForId = new Map<string, string>();
-for (const l of EN_LANDINGS) {
-  if (l.idSlug) enForId.set(l.idSlug, l.slug);
-  else if (l.fromId) enForId.set(l.fromId, l.slug);
-}
+const enForId = new Map(
+  EN_LANDINGS.filter((l) => l.idSlug).map((l) => [l.idSlug as string, l.slug]),
+);
 
 export function findEnLanding(slug: string | undefined | null): EnLandingDef | undefined {
   return bySlug.get(String(slug || "").trim().toLowerCase());
@@ -385,8 +341,7 @@ export function enSlugForId(idSlug: string | undefined | null): string | undefin
 }
 
 export function idSlugForEn(enSlug: string | undefined | null): string | undefined {
-  const def = findEnLanding(enSlug);
-  return def?.idSlug || def?.fromId;
+  return findEnLanding(enSlug)?.idSlug;
 }
 
 export function enDocumentTitle(title: string, page: number, suffix: string): string {
@@ -426,8 +381,8 @@ export function langSwitchForPath(pathname: string): { lang: "id" | "en"; idHref
   if (path === "/cari") return { lang: "id", idHref: "/cari", enHref: "/en" };
   const idPage = /^\/cari\/([^/]+)(?:\/halaman\/[1-9]\d*)?$/.exec(path);
   if (idPage) {
-    const en = enSlugForId(idPage[1]);
-    return { lang: "id", idHref: cariHref(idPage[1], 1), enHref: en ? enHref(en, 1) : "/en" };
+    const en = englishPathForCari(idPage[1], 1);
+    return { lang: "id", idHref: cariHref(idPage[1], 1), enHref: en || "/en" };
   }
   return { lang: "id", idHref: path, enHref: "/en" };
 }
@@ -442,10 +397,33 @@ export function hreflangLinks(idPath: string, englishPath: string, origin: strin
 }
 
 /**
- * 301 /en/cari and /en/cari/<id-slug> to the real English keyword page when one
- * exists, otherwise to the Indonesian /cari page. Stops locale-prefixed copies
- * of /cari from competing with /en/<slug> in search (those copies were in the
- * sitemap via languageFamily and showed up as Discovery-only English URLs).
+ * One-way English URLs for Indonesian /cari landings that should not get a new
+ * /en/<slug> twin: Videy-only pages stay off the reciprocal idSlug map, and some
+ * GSC-gap queries already have a stronger English category or collection page.
+ */
+const ENGLISH_CARI_TARGETS: Record<string, string> = {
+  "bokep-videy-indo": "/en/kategori/videy",
+  "bokep-malaysia-rempit": "/en/malay-indo",
+  "bokep-indo-ai": "/en/kategori/ai-indo",
+};
+
+/** English path for an Indonesian /cari slug, including one-way targets. */
+export function englishPathForCari(idSlug: string, page = 1): string | undefined {
+  const en = enSlugForId(idSlug);
+  if (en) return enHref(en, page);
+  const dest = ENGLISH_CARI_TARGETS[String(idSlug || "").trim().toLowerCase()];
+  if (!dest) return undefined;
+  if (page > 1) {
+    if (dest.startsWith("/en/kategori/")) return `${dest}/halaman/${page}`;
+    return `${dest}/halaman/${page}`;
+  }
+  return dest;
+}
+
+/**
+ * 301 /en/cari and /en/cari/<id-slug> to the real English keyword or category
+ * page when one exists, otherwise to the Indonesian /cari page. Stops
+ * locale-prefixed copies of /cari from competing with /en pages in search.
  */
 export function englishCariRedirect(pathname: string, search = ""): string | null {
   const url = new URL(pathname + (search || ""), "https://koleksidrpinguin.com");
@@ -456,8 +434,7 @@ export function englishCariRedirect(pathname: string, search = ""): string | nul
   const page = m[2] ? Number(m[2]) : 1;
   const qs = url.search;
   if (!slug) return "/en" + qs;
-  const en = enSlugForId(slug);
-  if (en) return enHref(en, page) + qs;
+  const dest = englishPathForCari(slug, page);
+  if (dest) return dest + qs;
   return cariHref(slug, page) + qs;
 }
-

@@ -45,8 +45,7 @@ export function enLandingHead(slug: string, page: number, loaderData: unknown) {
     ...(page > 1 ? [{ rel: "prev", href: `${SITE_ORIGIN}${enHref(def.slug, page - 1)}` }] : []),
     ...(page < last ? [{ rel: "next", href: `${SITE_ORIGIN}${enHref(def.slug, page + 1)}` }] : []),
   ];
-  const idTwin = def.idSlug || def.fromId;
-  const hreflang = page === 1 && idTwin ? hreflangLinks(cariHref(idTwin, 1), enHref(def.slug, 1), SITE_ORIGIN) : [];
+  const hreflang = page === 1 && def.idSlug ? hreflangLinks(cariHref(def.idSlug, 1), enHref(def.slug, 1), SITE_ORIGIN) : [];
   return {
     meta: [
       { title },
@@ -123,10 +122,10 @@ export function EnExperience({
           <h1 className="text-xl font-semibold text-zinc-100">{heading}</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{language === "en" ? def.intro : collectionIntro(baseHeading, language)}</p>
           {total ? <p className="mt-1 text-sm text-zinc-500">{total.toLocaleString(language)} {language === "en" ? "videos · page" : "video · halaman"} {page}</p> : null}
-          {language === "en" && (def.idSlug || def.fromId) ? (
+          {language === "en" && def.idSlug ? (
             <p className="mt-2 text-sm text-zinc-500">
               Indonesian page:{" "}
-              <a href={cariHref((def.idSlug || def.fromId)!, 1)} hrefLang="id" className="text-teal-200 underline-offset-2 hover:underline">
+              <a href={cariHref(def.idSlug, 1)} hrefLang="id" className="text-teal-200 underline-offset-2 hover:underline">
                 open the Bahasa Indonesia version
               </a>
             </p>
