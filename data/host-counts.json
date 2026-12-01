@@ -1,6 +1,7 @@
 {
-  "date": "2026-11-29",
+  "date": "2026-12-01",
   "counts": {
+    "Videy": 668,
     "Byse": 1006,
     "Vidara": 358,
     "LuluStream": 1516,
@@ -9,17 +10,16 @@
     "Streamtape": 1062,
     "Userbokep": 875,
     "DoodStream": 285,
-    "Videy": 639,
     "Putarin": 1706
   },
   "recent3d": {
-    "Byse": 142,
-    "Vidara": 141,
-    "LuluStream": 144,
-    "MXDrop": 63,
-    "IndoAV": 20
+    "Videy": 29
   },
   "topHosts": {
+    "Videy": [
+      "videy.co",
+      "cdn2.aceimg.com"
+    ],
     "Byse": [
       "bysejikuar.com"
     ],
@@ -43,10 +43,6 @@
     ],
     "DoodStream": [
       "playmogo.com"
-    ],
-    "Videy": [
-      "videy.co",
-      "cdn2.aceimg.com"
     ],
     "Putarin": [
       "puterin.biz"
