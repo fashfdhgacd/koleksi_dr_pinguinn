@@ -3,6 +3,7 @@
  * /halaman/1 collapses to the bare URL. Site search (?q=) is left alone.
  */
 import { categoryHref, legacyPageRedirect } from "../../src/lib/catalog/halaman.ts";
+import { englishCariRedirect } from "../../src/lib/catalog/en-landing.ts";
 import { findCategory } from "../../src/lib/catalog/categories.ts";
 import { localizedPath, type PublicLanguage } from "../../src/lib/public-locale.ts";
 
@@ -17,6 +18,16 @@ export default function halamanMiddleware(
 ): unknown | Promise<unknown> {
   const method = (event.req.method || "GET").toUpperCase();
   if (method !== "GET" && method !== "HEAD") return next();
+  const enCari = englishCariRedirect(event.url.pathname, event.url.search);
+  if (enCari) {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        location: `https://koleksidrpinguin.com${enCari}`,
+        "cache-control": "public, max-age=3600",
+      },
+    });
+  }
   // Legacy category results still receive search traffic. Resolve the category before
   // the generic ?page handler can turn page 2 into page 2 of the entire catalog.
   const { pathname, searchParams } = event.url;
