@@ -1,5 +1,5 @@
 /**
- * RSS 2.0 feed /rss.xml: 50 video terbaru dengan tanggal terbit asli + link balik ke halaman tonton.
+ * RSS 2.0 + Media RSS feed /rss.xml: 50 video terbaru dengan tanggal terbit asli + link balik ke halaman tonton.
  * Situs penyalin yang mengambil feed ini ikut membawa link ke koleksidrpinguin.com (atribusi).
  * Dibangun dari katalog in-memory, di-cache per colo (Cache API) 1 jam: tanpa KV/D1, tanpa timer.
  */
@@ -44,6 +44,11 @@ async function buildRss(): Promise<string> {
     });
     const thumb = seoVideoThumbnail(e.id, e.thumbnail);
     const date = rfc822(e.lastmod);
+    // Watch-page permalink is the stable media URL (third-party embeds can expire).
+    const media = [
+      `      <media:thumbnail url="${esc(thumb)}"/>`,
+      `      <media:content url="${esc(link)}" type="text/html" medium="video" isDefault="true"/>`,
+    ];
     return [
       "    <item>",
       `      <title>${esc(title)}</title>`,
@@ -52,6 +57,7 @@ async function buildRss(): Promise<string> {
       date ? `      <pubDate>${date}</pubDate>` : "",
       `      <description>${esc(`${desc} Sumber asli: ${link}`)}</description>`,
       `      <enclosure url="${esc(thumb)}" type="image/jpeg" length="0"/>`,
+      ...media,
       "    </item>",
     ]
       .filter(Boolean)
@@ -59,11 +65,12 @@ async function buildRss(): Promise<string> {
   });
   const last = rfc822(entries[0]?.lastmod) || new Date().toUTCString();
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
     <title>${esc(SITE_NAME)} - Video Terbaru</title>
     <link>${SITE_ORIGIN}/</link>
     <atom:link href="${SITE_ORIGIN}/rss.xml" rel="self" type="application/rss+xml"/>
+    <atom:link rel="hub" href="https://pubsubhubbub.appspot.com/"/>
     <description>Video terbaru dari ${esc(SITE_NAME)}, situs resmi koleksidrpinguin.com. Konten 18+.</description>
     <language>id</language>
     <lastBuildDate>${last}</lastBuildDate>
