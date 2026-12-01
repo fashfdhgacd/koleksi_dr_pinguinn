@@ -540,14 +540,6 @@ export function StatusCard(props: {
         : undefined,
     },
     {
-      name: "Iklan pembuka Videy hari ini",
-      tone: !pop ? "idle" : (pop.today.preDone || 0) + (pop.today.preSkip || 0) > 0 ? "ok" : (pop.today.preReq || 0) > 0 ? "warn" : "idle",
-      value: pop
-        ? `${fmt(pop.today.preFill || 0)} ada iklan dari ${fmt(pop.today.preReq || 0)} putar, ${fmt(pop.today.preDone || 0)} selesai, ${fmt(pop.today.preSkip || 0)} dilewati`
-        : "…",
-      sub: pop ? `kemarin ${fmt(pop.yesterday.preDone || 0)} selesai, ${fmt(pop.yesterday.preSkip || 0)} dilewati` : undefined,
-    },
-    {
       // The stamp is written only when the 2-hourly Videy job produced NEW frames, so this is
       // "last new thumbnails", not "last run" (the job keeps running when nothing is missing).
       name: "Thumbnail Videy baru",
