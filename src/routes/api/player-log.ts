@@ -114,7 +114,7 @@ const EVENTS: Record<string, number> = {
   // First play tap: entitled to a popunder attempt (tap_e) or a revisit of a video already at its cap (tap_r).
   tap_e: 1,
   tap_r: 1,
-  // Videy VAST pre-roll (videy-preroll.ts): requested / ad returned / played to the end.
+  // Legacy Videy VAST pre-roll counters (no longer emitted; kept so old /pemilik rows still parse).
   pre_req: 1,
   pre_fill: 1,
   pre_done: 1,
