@@ -39,27 +39,16 @@ function shareUrl(id: string): string {
 
 const VIDEY_LABEL = "drpinguin videy";
 
-/** Desktop/laptop: 16:9 up to viewport minus header. Mobile padding stays as it was.
- *  Overrides live on this wrapper so player.tsx, VideyPlayer, and the iframe stay untouched.
- *  :fullscreen / :has(:fullscreen) lifts the max-size and overflow so a host player
- *  (Vidara/JW, etc.) can still fill the screen after the laptop size cap. */
+/** Desktop/laptop (sm+): the player always uses the full content width at 16:9. No height cap
+ *  (the old 70vh/720px cap and the later viewport-height cap both made the box smaller or
+ *  narrower on short windows); the page scrolls instead. Mobile keeps its original padding and cap.
+ *  Overrides live on this wrapper so player.tsx, VideyPlayer, and the iframe stay untouched. */
 const WATCH_PLAYER_FRAME =
   "-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 " +
   "[&_.overflow-hidden:has(>_.aspect-video)]:rounded-none " +
   "[&_.aspect-video.overflow-hidden]:rounded-none " +
   "[&_.inset-0.z-20]:rounded-none " +
-  "sm:[&_.aspect-video]:max-h-[calc(100dvh-6.5rem)] " +
-  "sm:[&_.aspect-video]:max-w-[min(100%,calc((100dvh-6.5rem)*16/9))] " +
-  "sm:[&_.aspect-video]:mx-auto " +
-  "sm:[&_.aspect-video:fullscreen]:max-h-none " +
-  "sm:[&_.aspect-video:has(:fullscreen)]:max-h-none " +
-  "sm:[&_.aspect-video:has(:fullscreen)]:max-w-none " +
-  "sm:[&_.overflow-hidden:has(>_.aspect-video)]:mx-auto " +
-  "sm:[&_.overflow-hidden:has(>_.aspect-video)]:w-full " +
-  "sm:[&_.overflow-hidden:has(>_.aspect-video)]:max-w-[min(100%,calc((100dvh-6.5rem)*16/9))] " +
-  "sm:[&_.overflow-hidden:has(:fullscreen)]:max-h-none " +
-  "sm:[&_.overflow-hidden:has(:fullscreen)]:max-w-none " +
-  "sm:[&_.overflow-hidden:has(:fullscreen)]:overflow-visible";
+  "sm:[&_.aspect-video]:max-h-none";
 
 /** Videy plays in VideyPlayer (own HTML5 player) and has no "Buka Sumber". Only Videy is adblock-gated. */
 function isVideyItem(item: VideoDetail): boolean {
@@ -463,7 +452,7 @@ export function WatchPage() {
             ) : (
               // Non-Videy hosts (IndoAV, UserBokep, Putarin/Jav, Streamtape, ...): no adblock gate.
               // IndoAV and the others get a 1x first-tap popunder via PopTapLayer.
-              <div className="relative sm:mx-auto sm:w-full sm:max-w-[min(100%,calc((100dvh-6.5rem)*16/9))] sm:has-[:fullscreen]:max-w-none">
+              <div className="relative">
                 {/* Player poster = the card's cached poster (R2 / /thumb), so a down image host
                     (img.lulucdn.com) no longer turns it into the penguin. Iframe URLs unchanged. */}
                 <PosterIdContext.Provider value={item.id}>
