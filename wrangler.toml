@@ -28,3 +28,24 @@ bucket_name = "posters"
 # and owner requests never hit it; a runaway/looping request is cut at 15 s CPU instead of 30 s.
 [limits]
 cpu_ms = 15000
+
+# Observability (pricing from 1 Dec 2026): Paid includes 50 GB ingested and
+# 10 GB-month storage per account billing cycle, shared with videy-hub and
+# videqsss. Storage charges start around 43 GB ingested (7-day retention).
+# An absent [observability] block is treated as disabled by wrangler itself,
+# but scripts/cf-patch-wrangler.mjs injects logs into the generated
+# .output/server/wrangler.json on deploy — that is what actually ships.
+# 5% head sampling keeps invocation logs useful and well under the allowance.
+# Traces stay off (same shared quota; observability.enabled may enable them
+# automatically in a later compatibility_date).
+[observability]
+enabled = true
+head_sampling_rate = 0.05
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 0.05
+
+[observability.traces]
+enabled = false
