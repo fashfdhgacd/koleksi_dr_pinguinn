@@ -39,17 +39,6 @@ function shareUrl(id: string): string {
 
 const VIDEY_LABEL = "drpinguin videy";
 
-/** Desktop/laptop (sm+): the player always uses the full content width at 16:9. No height cap
- *  (the old 70vh/720px cap and the later viewport-height cap both made the box smaller or
- *  narrower on short windows); the page scrolls instead. Mobile keeps its original padding and cap.
- *  Overrides live on this wrapper so player.tsx, VideyPlayer, and the iframe stay untouched. */
-const WATCH_PLAYER_FRAME =
-  "-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 " +
-  "[&_.overflow-hidden:has(>_.aspect-video)]:rounded-none " +
-  "[&_.aspect-video.overflow-hidden]:rounded-none " +
-  "[&_.inset-0.z-20]:rounded-none " +
-  "sm:[&_.aspect-video]:max-h-none";
-
 /** Videy plays in VideyPlayer (own HTML5 player) and has no "Buka Sumber". Only Videy is adblock-gated. */
 function isVideyItem(item: VideoDetail): boolean {
   return item.creator === "Videy" || item.category === "videy";
@@ -444,7 +433,9 @@ export function WatchPage() {
             const playItem = itemForServer(item, server);
             return (
             <>
-          <div className={WATCH_PLAYER_FRAME}>
+          {/* sm+ only: height cap 82vh/840px instead of player.tsx's 70vh/720px (~+17% taller, same full width);
+              mobile keeps the original box. Overrides live on this wrapper; player.tsx/iframe untouched. */}
+          <div className="-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 [&_.overflow-hidden:has(>_.aspect-video)]:rounded-none [&_.aspect-video.overflow-hidden]:rounded-none [&_.inset-0.z-20]:rounded-none sm:[&_.aspect-video]:max-h-[min(82vh,840px)]">
             {isVideyItem(item) ? (
               <AdblockGate key={`gate-${item.id}`} videoId={item.id}>
                 <VideyPlayer key={item.id} item={item} />
