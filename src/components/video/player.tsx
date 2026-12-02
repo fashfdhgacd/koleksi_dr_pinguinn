@@ -77,6 +77,8 @@ const STAYED_MS = 60000;
 const PAINT_GRACE_MS = 700;
 /** ...and never shown longer than this. */
 const COVER_CAP_MS = 8000;
+/** Seconds after which our loading text/counter stops (the slow-hint bar under the player takes over). */
+const LOADING_UI_MAX_SEC = 20;
 
 function displayHost(host: string): string {
   if (host === "Puterin") return "Putarin";
@@ -314,6 +316,11 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
         markDoc(!streamtape);
         return;
       }
+      if (frameRef.current && document.activeElement === frameRef.current) {
+        markDoc(false);
+        setCover(false);
+        return;
+      }
       setWaitSec(Math.floor((Date.now() - attemptAtRef.current) / 1000));
     }, 250);
     return () => window.clearInterval(t);
@@ -333,22 +340,23 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
     return () => window.clearTimeout(t);
   }, [started, useVideo, frameSrc, attempt]);
 
-  // A tap inside a loaded player moves focus into the iframe (window blur): the player is there
-  // and answering, even when its page (ads) is still loading. Before the host page arrived, a tap
-  // only focuses the empty iframe, so it does not count.
+  // A tap inside the iframe moves focus into it (window blur). That means the visitor is already
+  // using the player, so the loading UI (cover, "Sedang memuat" text, seconds counter) must go,
+  // even when the host's "load" event never fired (slow ad/tracker requests, extensions) and its
+  // child frames are not visible. "Alive" (analytics) still needs the host page to have arrived.
   useEffect(() => {
     if (!started || useVideo) return;
     function onBlur() {
       window.setTimeout(() => {
         if (!frameRef.current || document.activeElement !== frameRef.current) return;
-        if (!docReadyRef.current) return;
-        markAlive();
+        if (docReadyRef.current) markAlive();
+        markDoc(false);
         setCover(false);
       }, 0);
     }
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
-  }, [started, useVideo, markAlive]);
+  }, [started, useVideo, markAlive, markDoc]);
 
   // No sign of life in 20 s -> hint bar under the player. The iframe stays fully usable.
   useEffect(() => {
@@ -575,7 +583,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
         ) : !useVideo && frameSrc ? (
           <>
             {/* UNDER the iframe: shows through while the host page has not arrived (empty iframe). */}
-            {!docReady && !cover ? loadingLayer("absolute inset-0") : null}
+            {!docReady && !cover && waitSec < LOADING_UI_MAX_SEC ? loadingLayer("absolute inset-0") : null}
             <iframe
               ref={frameRef}
               key={`${frameSrc}#${attempt}`}
@@ -593,7 +601,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
             />
             {/* ABOVE the iframe, pointer-events:none: hides the host's blank/black first paint. */}
             {cover ? loadingLayer("absolute inset-0 z-10") : null}
-            {!cover && !docReady ? (
+            {!cover && !docReady && waitSec < LOADING_UI_MAX_SEC ? (
               <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-black/70 px-2 py-1 text-[11px] text-zinc-100">
                 {localText("Masih memuat dari {host}…").replace("{host}", hostName)} {waitSec} {localText("dtk")}
               </span>
