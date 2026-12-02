@@ -433,7 +433,9 @@ export function WatchPage() {
             const playItem = itemForServer(item, server);
             return (
             <>
-          <div className="-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 [&_.overflow-hidden:has(>_.aspect-video)]:rounded-none [&_.aspect-video.overflow-hidden]:rounded-none [&_.inset-0.z-20]:rounded-none">
+          {/* sm+ only: height cap 82vh/840px instead of player.tsx's 70vh/720px (~+17% taller, same full width);
+              mobile keeps the original box. Overrides live on this wrapper; player.tsx/iframe untouched. */}
+          <div className="-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 [&_.overflow-hidden:has(>_.aspect-video)]:rounded-none [&_.aspect-video.overflow-hidden]:rounded-none [&_.inset-0.z-20]:rounded-none sm:[&_.aspect-video]:max-h-[min(82vh,840px)]">
             {isVideyItem(item) ? (
               <AdblockGate key={`gate-${item.id}`} videoId={item.id}>
                 <VideyPlayer key={item.id} item={item} />
