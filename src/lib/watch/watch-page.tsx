@@ -39,6 +39,20 @@ function shareUrl(id: string): string {
 
 const VIDEY_LABEL = "drpinguin videy";
 
+/** Mobile full-bleed 16:9; desktop 16:9 up to viewport minus header.
+ *  Overrides live on this wrapper so player.tsx, VideyPlayer, and the iframe stay untouched. */
+const WATCH_PLAYER_FRAME =
+  "-mx-3 -mt-4 bg-background px-0 py-0 sm:mx-0 sm:mt-0 sm:px-0 " +
+  "[&_.overflow-hidden:has(>_.aspect-video)]:rounded-none " +
+  "[&_.aspect-video.overflow-hidden]:rounded-none " +
+  "[&_.inset-0.z-20]:rounded-none " +
+  "[&_.aspect-video]:max-h-[calc(100dvh-6.5rem)] " +
+  "[&_.aspect-video]:max-w-[min(100%,calc((100dvh-6.5rem)*16/9))] " +
+  "[&_.aspect-video]:mx-auto " +
+  "[&_.overflow-hidden:has(>_.aspect-video)]:mx-auto " +
+  "[&_.overflow-hidden:has(>_.aspect-video)]:w-full " +
+  "[&_.overflow-hidden:has(>_.aspect-video)]:max-w-[min(100%,calc((100dvh-6.5rem)*16/9))]";
+
 /** Videy plays in VideyPlayer (own HTML5 player) and has no "Buka Sumber". Only Videy is adblock-gated. */
 function isVideyItem(item: VideoDetail): boolean {
   return item.creator === "Videy" || item.category === "videy";
@@ -433,7 +447,7 @@ export function WatchPage() {
             const playItem = itemForServer(item, server);
             return (
             <>
-          <div className="-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 [&_.overflow-hidden:has(>_.aspect-video)]:rounded-none [&_.aspect-video.overflow-hidden]:rounded-none [&_.inset-0.z-20]:rounded-none">
+          <div className={WATCH_PLAYER_FRAME}>
             {isVideyItem(item) ? (
               <AdblockGate key={`gate-${item.id}`} videoId={item.id}>
                 <VideyPlayer key={item.id} item={item} />
@@ -441,7 +455,7 @@ export function WatchPage() {
             ) : (
               // Non-Videy hosts (IndoAV, UserBokep, Putarin/Jav, Streamtape, ...): no adblock gate.
               // IndoAV and the others get a 1x first-tap popunder via PopTapLayer.
-              <div className="relative">
+              <div className="relative mx-auto w-full max-w-[min(100%,calc((100dvh-6.5rem)*16/9))]">
                 {/* Player poster = the card's cached poster (R2 / /thumb), so a down image host
                     (img.lulucdn.com) no longer turns it into the penguin. Iframe URLs unchanged. */}
                 <PosterIdContext.Provider value={item.id}>
