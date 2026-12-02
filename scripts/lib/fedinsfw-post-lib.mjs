@@ -75,8 +75,8 @@ export function fediBlockReason(item) {
   const t = baseTitle(item.title);
   if (!javCode(t)) return "tanpa kode studio JAV";
   for (const tag of [item.category, ...(Array.isArray(item.tags) ? item.tags : [])]) {
-    const k = String(tag || "").toLowerCase();
-    if (k !== "jav" && DENY_TAGS.has(k)) return `tag ${k}`;
+    const k = String(tag || "").trim().toLowerCase();
+    if (k !== "jav" && (DENY_TAGS.has(k) || DENY_RE.test(k))) return `tag ${k}`;
   }
   const m = t.match(DENY_RE);
   if (m) return `kata "${m[0].replace(/^[^\p{L}\p{N}]/u, "").toLowerCase()}"`;
