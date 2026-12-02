@@ -315,6 +315,16 @@ function VideoFacts({ item }: { item: VideoDetail }) {
   );
 }
 
+function RelatedSection({ related }: { related: VideoCard[] }) {
+  const localText = usePublicText();
+  return (
+    <section>
+      <h2 className="mb-3 font-display text-2xl text-foreground sm:mb-5 sm:text-3xl">{localText("Tonton juga")}</h2>
+      <VideoGrid items={related} eagerCount={0} />
+    </section>
+  );
+}
+
 export function WatchPage() {
   const language = usePublicLanguage();
   const publicHref = usePublicHref();
@@ -519,6 +529,9 @@ export function WatchPage() {
               </span>
             </p>
             {item.episodes && item.episodes.length > 1 ? <EpisodeStrip episodes={item.episodes} currentId={item.id} /> : null}
+          </header>
+          {related.length ? <RelatedSection related={related} /> : null}
+          <div className="max-w-3xl space-y-2 sm:space-y-3">
             {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
             <nav aria-label={localText("Kategori dan pencarian")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {(() => {
@@ -604,7 +617,7 @@ export function WatchPage() {
                 {localText("Laporkan")}
               </button>
             </div>
-          </header>
+          </div>
             </>
             );
           })() : (
@@ -614,14 +627,7 @@ export function WatchPage() {
               <Skeleton className="h-20 w-full rounded-md" />
             </div>
           )}
-          {related.length ? (
-            <section>
-              <h2 className="mb-5 font-display text-3xl text-foreground">{localText("Tonton juga")}</h2>
-              <VideoGrid items={related} eagerCount={0} />
-            </section>
-          ) : item ? null : (
-            <VideoGridSkeleton count={6} />
-          )}
+          {item ? null : related.length ? <RelatedSection related={related} /> : <VideoGridSkeleton count={6} />}
           {item ? <Comments videoId={item.id} /> : null}
           {item ? (
             <ShareSheet open={shareOpen} title={item.title} id={item.id} onClose={closeShare} />

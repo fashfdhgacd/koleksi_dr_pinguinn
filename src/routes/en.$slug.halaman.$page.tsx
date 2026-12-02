@@ -1,7 +1,6 @@
 import { createFileRoute, notFound, redirect, useNavigate } from "@tanstack/react-router";
 import { enHref, parseHalamanParam } from "@/lib/catalog/halaman";
 import { findEnLanding } from "@/lib/catalog/en-landing";
-import { listEnLandingPage } from "@/lib/catalog/en-landing-query";
 import { SITE_ORIGIN } from "@/lib/seo";
 import { EnExperience, enLandingHead } from "./en.$slug";
 
@@ -14,7 +13,8 @@ export const Route = createFileRoute("/en/$slug/halaman/$page")({
     }
     if (!parseHalamanParam(params.page)) throw notFound();
   },
-  loader: ({ params }) => listEnLandingPage(params.slug, parseHalamanParam(params.page) || 2),
+  loader: async ({ params }) =>
+    (await import("@/lib/catalog/en-landing-query")).listEnLandingPage(params.slug, parseHalamanParam(params.page) || 2),
   head: ({ params, loaderData }) => enLandingHead(params.slug, parseHalamanParam(params.page) || 2, loaderData),
   component: EnHalaman,
 });

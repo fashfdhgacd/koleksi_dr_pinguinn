@@ -31,6 +31,8 @@ export function Header({
   const localText = usePublicText();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Watch pages: the quick-nav chip row (and its outbound IndoAV chip) only pushes the player down.
+  const onWatchPage = pathname.startsWith("/watch/");
   const onCategoriesPage = pathname === "/kategori" || pathname.startsWith("/kategori/");
   const [draft, setDraft] = useState(query ?? "");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -176,7 +178,7 @@ export function Header({
         </Button>
       </div>
 
-      <nav
+      {onWatchPage ? null : <nav
         className={cn(
           // overflow-anchor:none — without it the browser's scroll anchoring
           // compensates for the collapsed row's height change by shifting
@@ -241,7 +243,7 @@ export function Header({
             </Link>
           </li>
         </ul>
-      </nav>
+      </nav>}
     </header>
   );
 }
