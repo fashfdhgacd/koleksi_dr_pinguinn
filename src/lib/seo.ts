@@ -452,6 +452,7 @@ function normalizeEmbedUrl(url: string): string {
 
 export function videoJsonLd(input: {
   id: string;
+  pageUrl?: string;
   title: string;
   description: string;
   thumbnail?: string | null;
@@ -467,7 +468,7 @@ export function videoJsonLd(input: {
   const embed = (input.embedUrl || "").trim();
   const content = (input.contentUrl || "").trim();
   const thumb = seoVideoThumbnail(input.id, input.thumbnail);
-  const pageUrl = `${SITE_ORIGIN}/watch/${input.id}`;
+  const pageUrl = input.pageUrl ?? `${SITE_ORIGIN}/watch/${input.id}`;
   const label = videoTextLabel(input.category);
   const uploaded = publicationDate(input.uploadDate);
   if (!uploaded) return null;

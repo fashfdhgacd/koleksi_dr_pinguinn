@@ -15,6 +15,9 @@ import {
   videoSeoTitle,
   seoVideoThumbnail,
 } from "@/lib/seo";
+import { decodePublicPath, localizedPath } from "@/lib/public-locale";
+import { pickServer } from "@/lib/watch/server-source";
+import { isGoneVideo } from "@/lib/catalog/dead-ids";
 import { WatchPage } from "@/lib/watch/watch-page";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
@@ -50,6 +53,7 @@ export const Route = createFileRoute("/watch/$id")({
   validateSearch: (search: Record<string, unknown>): WatchSearch => ({
     s: typeof search.s === "string" && /^[A-Za-z0-9_-]{3,64}$/.test(search.s) ? search.s : undefined,
   }),
+  beforeLoad: ({ location }) => ({ watchLanguage: decodePublicPath(location.publicHref.split(/[?#]/)[0]).language }),
   loader: async ({ params }) => {
     const id = (params.id || "").trim();
     if (!id) return { ok: false as const, error: "ID kosong", code: "bad_request" as const };
@@ -72,7 +76,7 @@ export const Route = createFileRoute("/watch/$id")({
     }
     return res;
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, match }) => {
     const ok = loaderData && loaderData.ok === true && loaderData.type === "detail";
     const item = ok ? loaderData.item : null;
     // Placeholder / non-Latin titles get a search-friendly generated title (head only; H1 unchanged).
@@ -102,8 +106,10 @@ export const Route = createFileRoute("/watch/$id")({
       : "Koleksi bokep Indo Dr. Pinguin. Konten 18+.";
     const image = item ? seoVideoThumbnail(item.id, item.thumbnail) : DEFAULT_OG;
     const url = item ? `${SITE_ORIGIN}/watch/${item.id}` : SITE_ORIGIN;
-    const embedUrl = item
-      ? (item.video_url || item.qualities?.[0]?.url || "").trim() || null
+    const pageUrl = item ? SITE_ORIGIN + localizedPath(`/watch/${item.id}`, match.context.watchLanguage) : url;
+    const server = item && pickServer(item, match.search.s);
+    const embedUrl = item && !isGoneVideo(server?.id ?? item.id)
+      ? (server?.url || item.video_url || item.qualities?.[0]?.url || "").trim() || null
       : null;
     const mediaExtension = embedUrl?.match(/\.(mp4|m4v|webm|mov)(?:$|[?#])/i)?.[1]?.toLowerCase();
     const contentUrl = mediaExtension ? embedUrl : null;
@@ -116,9 +122,10 @@ export const Route = createFileRoute("/watch/$id")({
       { property: "og:video:type", content: videoType },
       { property: "og:video:image", content: image },
     ] : [];
-    const jsonLd = item
+    const jsonLd = item && embedUrl && !item.noindex
       ? videoJsonLd({
           id: item.id,
+          pageUrl,
           title: cleanDisplayTitle(item.title),
           description,
           thumbnail: item.thumbnail,

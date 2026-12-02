@@ -50,19 +50,19 @@ const video = {
   playable: true,
 };
 
-async function renderWatch(item) {
+async function renderWatch(item, search = {}) {
   const { WatchPage } = await vite.ssrLoadModule("/src/lib/watch/watch-page.tsx");
   const rootRoute = createRootRoute({ component: Outlet });
   const watchRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/watch/$id",
-    validateSearch: () => ({}),
+    validateSearch: () => search,
     loader: () => ({ ok: true, type: "detail", item, related: [] }),
     component: WatchPage,
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([watchRoute]),
-    history: createMemoryHistory({ initialEntries: ["/watch/test-video"] }),
+    history: createMemoryHistory({ initialEntries: ["/watch/test-video" + (search.s ? "?s=" + search.s : "")] }),
     isServer: true,
   });
   await router.load();
@@ -93,6 +93,27 @@ describe("watch page", () => {
     assert.doesNotMatch(html, /Pertanyaan Umum/);
     assert.doesNotMatch(html, /Video ini berjudul/);
     assert.doesNotMatch(html, /ada di kategori/);
+  });
+
+  it("describes the selected server on the localized watch URL, including the no-script player", async () => {
+    const { Route } = await vite.ssrLoadModule("/src/routes/watch.$id.tsx");
+    const main = { id: video.id, host: "IndoAV", url: "https://tv1.indoav.app/e/test-main" };
+    const alt = { id: "dd-test-copy", host: "DoodStream", url: "https://playmogo.com/e/test-copy" };
+    const item = { ...video, video_url: main.url, servers: [main, alt], uploadDate: "2026-01-01" };
+    for (const prefix of ["", "/ms", "/en"]) {
+      const path = prefix + "/watch/" + item.id;
+      for (const [s, expected] of [[alt.id, alt.url], ["unknown-copy", main.url], [undefined, main.url]]) {
+        const context = Route.options.beforeLoad({ location: { publicHref: path + (s ? "?s=" + s : "") } });
+        const head = Route.options.head({ loaderData: { ok: true, type: "detail", item }, match: { context, search: { s } } });
+        const ld = JSON.parse(head.scripts[0].children);
+        assert.equal(ld.embedUrl, expected);
+        assert.equal(ld.mainEntityOfPage, "https://koleksidrpinguin.com" + path);
+        assert.equal(ld.potentialAction.target, ld.mainEntityOfPage);
+        assert.equal(head.meta.find(m => m.property === "og:video").content, expected);
+      }
+    }
+    const html = await renderWatch(item, { s: alt.id });
+    assert.match(html, /<noscript><iframe[^>]+src="https:\/\/playmogo\.com\/e\/test-copy"/);
   });
 
   it("shows the owner's manual description instead of the generated one", async () => {
