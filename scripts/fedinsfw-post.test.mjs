@@ -56,6 +56,7 @@ test("denylist blocks leaked / school / family / hijab / AI / non-consent / hidd
   ]) {
     assert.notEqual(fediBlockReason(jav({ title: `${t} - koleksidrpinguin.com` })), "", t);
   }
+  assert.match(fediBlockReason(jav({ tags: ["jav", "ai-generated"] })), /tag ai-generated/);
   assert.match(fediBlockReason(jav({ tags: ["jav", "viral"] })), /tag viral/);
   assert.notEqual(fediBlockReason(jav({ hidden: true })), "");
   assert.notEqual(fediBlockReason(jav({ locked: true })), "");

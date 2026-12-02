@@ -115,6 +115,7 @@ async function resolveCommunity(name) {
   if (!c || !Number.isInteger(c.id)) throw new Error(`komunitas ${name} tidak ditemukan`);
   if (c.removed || c.deleted || c.banned) throw new Error(`komunitas ${name} dihapus/dibanned`);
   if (c.restricted_to_mods) throw new Error(`komunitas ${name} hanya untuk moderator`);
+  if (c.nsfw !== true) throw new Error(`komunitas ${name} tidak ditandai NSFW`);
   return { id: c.id, name: c.name || name, nsfw: !!c.nsfw };
 }
 
@@ -128,8 +129,8 @@ async function main() {
     return;
   }
 
-  const state = await readJson(STATE, { posted: [] });
-  state.posted ||= [];
+  const state = JSON.parse(await readFile(STATE, "utf8"));
+  if (!Array.isArray(state?.posted)) throw new Error("riwayat posting tidak valid");
   const items = await loadCatalog();
   const ids = await liveIds();
   console.log(`Katalog Putarin: ${items.length} item · sitemap live: ${ids.size} video · sudah diposting: ${state.posted.length}.`);
@@ -177,7 +178,6 @@ async function main() {
     url: web,
     at: new Date().toISOString(),
   });
-  state.posted = state.posted.slice(-1000);
   await writeFile(STATE, `${JSON.stringify(state, null, 2)}\n`);
   console.log(`Terposting di ${community.name}: ${web || "(tanpa url dari server)"}`);
 }

@@ -209,6 +209,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
   const [alt, setAlt] = useState<AltSource | null>(null);
   /** Host page arrived in the iframe (child frames / load / Streamtape ready). */
   const [docReady, setDocReady] = useState(false);
+  const [frameFocused, setFrameFocused] = useState(false);
   /** Loading cover above the iframe (pointer-events:none). */
   const [cover, setCover] = useState(true);
   const [waitSec, setWaitSec] = useState(0);
@@ -296,6 +297,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
     setSlow(false);
     setStError(false);
     setDocReady(false);
+    setFrameFocused(false);
     setCover(true);
     setWaitSec(0);
   }, [frameSrc, attempt]);
@@ -303,7 +305,8 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
   // Host page arrival: a loaded embed page creates child frames, and window.length is readable
   // cross-origin (nothing else is read). Also drives the seconds counter while waiting.
   useEffect(() => {
-    if (!started || useVideo || docReady) return;
+    if (!started || useVideo || docReady || !frameSrc) return;
+    let lastSecond = -1;
     const t = window.setInterval(() => {
       const w = frameRef.current?.contentWindow;
       let n = 0;
@@ -316,15 +319,18 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
         markDoc(!streamtape);
         return;
       }
-      if (frameRef.current && document.activeElement === frameRef.current) {
-        markDoc(false);
+      if (!frameFocused && frameRef.current && document.activeElement === frameRef.current) {
+        setFrameFocused(true);
         setCover(false);
-        return;
       }
-      setWaitSec(Math.floor((Date.now() - attemptAtRef.current) / 1000));
+      if (!frameFocused && lastSecond < LOADING_UI_MAX_SEC) {
+        const second = Math.min(LOADING_UI_MAX_SEC, Math.floor((Date.now() - attemptAtRef.current) / 1000));
+        if (second !== lastSecond) setWaitSec(second);
+        lastSecond = second;
+      }
     }, 250);
     return () => window.clearInterval(t);
-  }, [started, useVideo, docReady, streamtape, markDoc, frameSrc, attempt]);
+  }, [started, useVideo, docReady, frameFocused, streamtape, markDoc, frameSrc, attempt]);
 
   // Cover goes away shortly after the host page is there (time to paint its poster).
   useEffect(() => {
@@ -350,19 +356,19 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
       window.setTimeout(() => {
         if (!frameRef.current || document.activeElement !== frameRef.current) return;
         if (docReadyRef.current) markAlive();
-        markDoc(false);
+        setFrameFocused(true);
         setCover(false);
       }, 0);
     }
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
-  }, [started, useVideo, markAlive, markDoc]);
+  }, [started, useVideo, markAlive]);
 
   // No sign of life in 20 s -> hint bar under the player. The iframe stays fully usable.
   useEffect(() => {
     if (!started || useVideo || !playUrl) return;
     const t = window.setTimeout(() => {
-      if (aliveRef.current) return;
+      if (aliveRef.current || docReadyRef.current) return;
       trackRef.current.slowShown = true;
       setSlow(true);
     }, SLOW_HINT_MS);
@@ -509,7 +515,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
     "underline-offset-2 hover:text-foreground hover:underline disabled:no-underline disabled:opacity-60";
   const hintBtn =
     "rounded-md border border-white/15 px-2 py-1 text-[11px] text-foreground hover:bg-white/10 disabled:opacity-60 sm:text-xs";
-  const showHint = started && !useVideo && Boolean(playUrl) && !failed && (slow || stError);
+  const showHint = started && !useVideo && Boolean(playUrl) && !failed && ((slow && !docReady && !frameFocused) || stError);
 
   /** Our poster + spinner + status text (used above the iframe as a cover, or under it). */
   function loadingLayer(pos: string) {
@@ -583,7 +589,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
         ) : !useVideo && frameSrc ? (
           <>
             {/* UNDER the iframe: shows through while the host page has not arrived (empty iframe). */}
-            {!docReady && !cover && waitSec < LOADING_UI_MAX_SEC ? loadingLayer("absolute inset-0") : null}
+            {!docReady && !cover && !frameFocused && waitSec < LOADING_UI_MAX_SEC ? loadingLayer("absolute inset-0") : null}
             <iframe
               ref={frameRef}
               key={`${frameSrc}#${attempt}`}
@@ -601,7 +607,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
             />
             {/* ABOVE the iframe, pointer-events:none: hides the host's blank/black first paint. */}
             {cover ? loadingLayer("absolute inset-0 z-10") : null}
-            {!cover && !docReady && waitSec < LOADING_UI_MAX_SEC ? (
+            {!cover && !docReady && !frameFocused && waitSec < LOADING_UI_MAX_SEC ? (
               <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-black/70 px-2 py-1 text-[11px] text-zinc-100">
                 {localText("Masih memuat dari {host}…").replace("{host}", hostName)} {waitSec} {localText("dtk")}
               </span>
