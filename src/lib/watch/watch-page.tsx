@@ -27,7 +27,8 @@ import { PushButton } from "@/components/video/push-button";
 import { ReportSheet } from "@/components/report-sheet";
 import { rememberWatched } from "@/components/video/recently-watched";
 import { DRP_CATEGORY, DRP_SOURCES, drpKindOfUrl } from "@/lib/catalog/drp-hosts.js";
-import deadSources from "@/lib/catalog/dead-sources.json";
+import { isGoneVideo } from "@/lib/catalog/dead-ids";
+import { itemForServer, pickServer } from "./server-source";
 
 import { watchSummary } from "./summary";
 
@@ -56,40 +57,6 @@ function isDrpHostItem(item: VideoDetail): boolean {
   return [item.video_url, ...item.qualities.map((q) => q.url)].some((u) => Boolean(u && drpKindOfUrl(u)));
 }
 
-type Server = NonNullable<VideoDetail["servers"]>[number];
-
-const GONE_IDS = new Set(Object.keys((deadSources as { gone?: Record<string, unknown> }).gone || {}));
-
-/**
- * Multi-server: the server to play. `?s=` when it is one of this page's servers, else the main
- * copy unless its source is gone (dead-sources.json), else the first live server in order.
- */
-function pickServer(item: VideoDetail, wanted: string | undefined): Server | null {
-  const list = item.servers;
-  if (!list || list.length < 2) return null;
-  const asked = wanted ? list.find((sv) => sv.id === wanted) : undefined;
-  if (asked) return asked;
-  const main = list.find((sv) => sv.id === item.id);
-  if (main && !GONE_IDS.has(main.id)) return main;
-  return list.find((sv) => !GONE_IDS.has(sv.id)) || main || list[0];
-}
-
-/**
- * The item handed to the player for one server: same page data, that copy's id and embed. The
- * player keys logging, the dead-source notice and "coba server lain" on this id; the iframe URL is
- * exactly the one that copy plays on its own.
- */
-function itemForServer(item: VideoDetail, server: Server | null): VideoDetail {
-  if (!server || server.id === item.id) return item;
-  return {
-    ...item,
-    id: server.id,
-    video_url: server.url,
-    qualities: [{ label: item.quality, url: server.url, format: "embed" }],
-    playable: true,
-  };
-}
-
 /** Server buttons under the player (outside it). Plain links: ?s=<copy id>, the main copy without. */
 function ServerButtons({ item, current }: { item: VideoDetail; current: string }) {
   const localText = usePublicText();
@@ -104,7 +71,7 @@ function ServerButtons({ item, current }: { item: VideoDetail; current: string }
         seen.set(sv.host, n);
         const label = n > 1 ? `${sv.host} ${n}` : sv.host;
         const active = sv.id === current;
-        const gone = GONE_IDS.has(sv.id);
+        const gone = isGoneVideo(sv.id);
         return (
           <Link
             key={sv.id}
@@ -485,7 +452,7 @@ export function WatchPage() {
             )}
             {server ? <ServerButtons item={item} current={server.id} /> : null}
             {(() => {
-              const src = catalogPlayUrl(item);
+              const src = catalogPlayUrl(playItem);
               if (!src || /\.(mp4|webm|mov)($|\?)/i.test(src)) return null;
               return (
                 <noscript>
