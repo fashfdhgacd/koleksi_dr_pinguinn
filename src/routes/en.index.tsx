@@ -3,7 +3,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/layout/shell";
 import { enHref } from "@/lib/catalog/halaman";
 import { EN_LANDINGS, LANDING_MIN_VIDEOS, hreflangLinks } from "@/lib/catalog/en-landing";
-import { enLandingCounts, enCollectionVideoCount } from "@/lib/catalog/en-landing-query";
 import { jsonLdString } from "@/lib/json-ld";
 import { DEFAULT_OG, HOME_CANONICAL, SITE_NAME, SITE_ORIGIN, breadcrumbJsonLd, collectionPageJsonLd } from "@/lib/seo";
 
@@ -13,6 +12,7 @@ const description = (count: number) => `Explore ${count.toLocaleString("en")} vi
 
 export const Route = createFileRoute("/en/")({
   loader: async () => {
+    const { enLandingCounts, enCollectionVideoCount } = await import("@/lib/catalog/en-landing-query");
     const [counts, total] = await Promise.all([enLandingCounts(), enCollectionVideoCount()]);
     return {
       total,

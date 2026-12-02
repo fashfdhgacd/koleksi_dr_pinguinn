@@ -18,7 +18,6 @@ import {
   findEnLanding,
   hreflangLinks,
 } from "@/lib/catalog/en-landing";
-import { listEnLandingPage } from "@/lib/catalog/en-landing-query";
 import type { CatalogResponse, VideoCard } from "@/lib/catalog/types";
 import { jsonLdString } from "@/lib/json-ld";
 import { DEFAULT_OG, HOME_CANONICAL, SITE_NAME, SITE_ORIGIN, TITLE_SUFFIX, breadcrumbJsonLd, collectionPageJsonLd } from "@/lib/seo";
@@ -87,7 +86,7 @@ export const Route = createFileRoute("/en/$slug")({
   beforeLoad: ({ params }) => {
     if (!findEnLanding(params.slug)) throw notFound();
   },
-  loader: ({ params }) => listEnLandingPage(params.slug, 1),
+  loader: async ({ params }) => (await import("@/lib/catalog/en-landing-query")).listEnLandingPage(params.slug, 1),
   head: ({ params, loaderData, matches }) => {
     if (matches?.some((m) => String(m.routeId).includes("halaman"))) return { meta: [], links: [] };
     return enLandingHead(params.slug, 1, loaderData);
