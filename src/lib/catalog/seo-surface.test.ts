@@ -23,6 +23,13 @@ test("halaman paths replace query pagination", () => {
   assert.equal(legacyPageRedirect("/ms/kategori/malaysia", "?page=2"), "/ms/kategori/malaysia/halaman/2");
   assert.equal(legacyPageRedirect("/id/kategori/malaysia", "?page=5"), "/id/kategori/malaysia/halaman/5");
   assert.equal(legacyPageRedirect("/id/kategori/jilbab", "?page=2"), "/kategori/jilbab/halaman/2");
+  assert.equal(legacyPageRedirect("/id/kategori/videy", ""), "/kategori/videy");
+  assert.equal(legacyPageRedirect("/id/kategori/videy/halaman/3", ""), "/kategori/videy/halaman/3");
+  assert.equal(legacyPageRedirect("/id/kategori/videy", "?page=4"), "/kategori/videy/halaman/4");
+  assert.equal(legacyPageRedirect("/id/kategori/videy/halaman/1", ""), "/kategori/videy");
+  assert.equal(legacyPageRedirect("/id/kategori/jilbab", ""), "/kategori/jilbab");
+  assert.equal(legacyPageRedirect("/id/kategori/malaysia", ""), null);
+  assert.equal(legacyPageRedirect("/kategori/videy", ""), null);
   assert.equal(legacyPageRedirect("/en/kategori/videy", "?page=2"), "/en/kategori/videy/halaman/2");
   assert.equal(legacyPageRedirect("/ms", "?page=2"), "/ms/halaman/2");
   assert.equal(legacyPageRedirect("/ms/kategori/malaysia/halaman/2", ""), null);

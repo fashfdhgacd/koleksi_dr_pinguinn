@@ -42,6 +42,14 @@ export function legacyPageRedirect(pathname: string, search = ""): string | null
   const url = new URL(pathname + (search || ""), "https://koleksidrpinguin.com");
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
+  // /id/kategori/<slug> for a category whose Indonesian page lives on the bare /kategori URL
+  // (e.g. Videy): one URL per page, so the ranked legacy URL keeps every signal.
+  const idCategory = /^\/id(\/kategori\/[^/]+(?:\/halaman\/[1-9]\d*)?)$/.exec(path);
+  if (idCategory && localizedPath(idCategory[1], "id") === idCategory[1]) {
+    const inner = legacyPageRedirect(idCategory[1], search);
+    return inner ?? idCategory[1] + url.search;
+  }
+
   const prefixed = /^\/(ms|id|en)(\/.*)?$/.exec(path);
   if (prefixed) {
     const language = prefixed[1] as PublicLanguage;

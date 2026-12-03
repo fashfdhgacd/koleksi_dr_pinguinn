@@ -91,12 +91,14 @@ describe("paginated listing head", () => {
     assert.equal(canonicalHref("/kategori/jilbab/halaman/2"), `${ORIGIN}/kategori/jilbab/halaman/2`);
     assert.equal(canonicalHref("/en/malay-indo/halaman/3"), `${ORIGIN}/en/malay-indo/halaman/3`);
     assert.equal(canonicalHref("/ms"), `${ORIGIN}/ms`);
-    assert.equal(canonicalHref("/id/kategori/videy"), `${ORIGIN}/id/kategori/videy`);
+    assert.equal(canonicalHref("/kategori/videy"), `${ORIGIN}/kategori/videy`);
+    assert.equal(canonicalHref("/kategori/videy/halaman/3"), `${ORIGIN}/kategori/videy/halaman/3`);
+    assert.equal(canonicalHref("/ms/kategori/videy"), `${ORIGIN}/ms/kategori/videy`);
     assert.equal(canonicalHref("/"), `${ORIGIN}/ms`);
   });
 
   it("emits ms, id, en and x-default on home, category, watch and keyword pages", () => {
-    for (const path of ["/", "/ms", "/kategori/malaysia", "/kategori/malaysia/halaman/5", "/ms/kategori/malaysia/halaman/2", "/id/kategori/videy", "/kategori/jilbab/halaman/2", "/en/malay-indo/halaman/3", "/watch/AbC02"]) {
+    for (const path of ["/", "/ms", "/kategori/malaysia", "/kategori/malaysia/halaman/5", "/ms/kategori/malaysia/halaman/2", "/kategori/videy", "/kategori/jilbab/halaman/2", "/en/malay-indo/halaman/3", "/watch/AbC02"]) {
       assert.deepEqual(codes(path), ["en", "id", "ms-MY", "x-default"]);
     }
     const malaysia = hrefs("/kategori/malaysia/halaman/5");
@@ -104,6 +106,10 @@ describe("paginated listing head", () => {
     assert.equal(malaysia["ms-MY"], `${ORIGIN}/ms/kategori/malaysia/halaman/5`);
     assert.equal(malaysia.en, `${ORIGIN}/en/kategori/malaysia/halaman/5`);
     assert.equal(malaysia["x-default"], malaysia["ms-MY"]);
+
+    const videy = hrefs("/kategori/videy/halaman/2");
+    assert.equal(videy.id, `${ORIGIN}/kategori/videy/halaman/2`);
+    assert.equal(videy["ms-MY"], `${ORIGIN}/ms/kategori/videy/halaman/2`);
 
     const home = hrefs("/ms");
     assert.equal(home["ms-MY"], `${ORIGIN}/ms`);
