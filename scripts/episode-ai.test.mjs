@@ -26,9 +26,26 @@ before(async () => {
   cache = await vite.ssrLoadModule("/src/lib/catalog/local-cache.ts");
   handler = await vite.ssrLoadModule("/src/lib/bot/upload-handler.js");
 });
+
 after(async () => {
   await vite?.close();
 });
+
+/** All rotated videos-latest parts (latest + p02…p05…). A bot rotation can move rows between files. */
+async function bundledLatestRows() {
+  const { readdirSync } = await import("node:fs");
+  const files = readdirSync(path.join(root, "data"))
+    .filter((f) => /^(videos-latest\.json|videos-latest-p\d+\.json)$/.test(f))
+    .sort();
+  const rows = [];
+  for (const f of files) {
+    const mod = await vite.ssrLoadModule("/data/" + f);
+    const list = Array.isArray(mod.default) ? mod.default : [];
+    rows.push(...list);
+  }
+  return rows;
+}
+
 
 const byse = (id, title, category) => ({
   id: `by-${id}`,
@@ -65,7 +82,7 @@ describe("Episode title -> AI Drama", () => {
   });
 
   it("tonight's misfiled Episode uploads (2026-11-28 batch) are in AI Drama in the bundled data", async () => {
-    const { default: rows } = await vite.ssrLoadModule("/data/videos-latest.json");
+    const rows = await bundledLatestRows();
     const hit = rows.filter((r) => /^by-(1kxph18srhuo|rn61otvrpxrv)$/.test(r.id));
     assert.equal(hit.length, 2);
     for (const r of hit) assert.equal(shared.slugOf(r), "ai-plus", r.id);
@@ -107,8 +124,7 @@ describe("Gay content wins over Episode -> AI Drama", () => {
   });
 
   it("the 47 recently miscategorized own-host gay uploads now sit in AI GAY in the bundled data", async () => {
-    const latest = (await vite.ssrLoadModule("/data/videos-latest.json")).default;
-    const p04 = (await vite.ssrLoadModule("/data/videos-latest-p04.json")).default;
+    const rowsAll = await bundledLatestRows();
     const ids = new Set([
       // 2026-11-16: Fuck to the Clouds + Berkat Pejabat, 5 own-host copies (Byse missing one episode)
       "by-4wjukwop1ry9", "by-5jjx1fxuwnvg", "by-82k9xy7ivlb5", "by-ck81eauegki5",
@@ -125,7 +141,7 @@ describe("Gay content wins over Episode -> AI Drama", () => {
       "mx-nll4z1xvs1jv8m", "mx-vkk347qxtqvdvlx", "vd-Sg68Mqhe41RUo", "vd-uih9JD3HMSLyO",
     ]);
     assert.equal(ids.size, 47);
-    const rows = [...latest, ...p04].filter((r) => ids.has(r.id));
+    const rows = rowsAll.filter((r) => ids.has(r.id));
     assert.equal(rows.length, 47, `found ${rows.length}: ${rows.map((r) => r.id).join(",")}`);
     for (const r of rows) {
       assert.equal(r.category, "ai-gay", r.id);
