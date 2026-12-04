@@ -59,6 +59,6 @@ test("hard blocklist ids are excluded; a school-title is not an id block by itse
   assert.match(indexnow, /https:\/\/yandex\.com\/indexnow/);
   assert.match(indexnow, /isBlockedId/);
   const home = readFileSync(new URL("../seo.ts", import.meta.url), "utf8");
-  assert.match(home, /Update Setiap Hari/);
-  assert.match(home, /tanpa VPN/);
+  assert.match(home, /Update setiap hari/i);
+  assert.match(home, /HOME_TITLE = "Koleksi Dr\. Pinguin: /);
 });

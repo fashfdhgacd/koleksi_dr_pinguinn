@@ -38,7 +38,8 @@ function withSuffix(copy: { heading: string; title: string; description: string;
   const suffix = pageSuffix(language, page);
   const heading = copy.heading + suffix;
   const titleHead = brandlessTitle(copy.title || copy.heading);
-  return { heading, title: `${titleHead}${suffix} | ${SITE_NAME}`, description: copy.description, intro: copy.intro };
+  const brand = /Koleksi Dr\. Pinguin/.test(titleHead) ? "" : ` | ${SITE_NAME}`;
+  return { heading, title: `${titleHead}${suffix}${brand}`, description: copy.description, intro: copy.intro };
 }
 
 /**

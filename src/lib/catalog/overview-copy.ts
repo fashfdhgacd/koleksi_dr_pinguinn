@@ -3,9 +3,13 @@ import type { PublicLanguage } from "../public-locale.ts";
 type Copy = { heading: string; intro: string; description: string; title?: string };
 const catalog: Record<string, Record<PublicLanguage, Copy>> = {
   "/": {
-    id: { heading: "Video Bokep Indo Terbaru", intro: "Mulai dari judul yang baru masuk, atau pilih kategori untuk mempersempit pencarian. Kalau sudah tahu judulnya, langsung gunakan kolom pencarian.", description: "Temukan video bokep Indo terbaru dalam katalog berisi # video. Koleksi Dr. Pinguin diperbarui setiap hari. Telusuri kategori atau cari berdasarkan judul." },
-    ms: { heading: "Video Indonesia Terkini", intro: "Lihat keluaran terbaharu dalam katalog Indonesia kami. Pilih kategori yang diminati atau taip sebahagian daripada tajuk untuk mencarinya.", description: "Semak video Indonesia terkini dalam katalog # video di Koleksi Dr. Pinguin. Katalog dikemas kini setiap hari dan dilayari mengikut tajuk atau kategori." },
-    en: { heading: "Latest Indonesian Videos", intro: "Browse recent additions to the Indonesian video catalogue. Open a category to narrow the selection, or enter a title in the search bar.", description: "Explore the latest Indonesian videos in a catalogue of # titles. Koleksi Dr. Pinguin updates daily. Browse recent additions by category or search by title." },
+    // 2026-12-04: GSC homepage queries (90 days) are mostly the brand ("bokep dr pinguin" 428 impressions,
+    // "koleksidrpinguin.com" 620), plus "bokep videy indo", "kumpulan bokep ai indonesia", "bokep indoav",
+    // "koleksi bokep indo". The catalog mixes Indo, Videy, JAV, AI, Malaysia and hentai, so the H1 no
+    // longer says "Indo" only. The title already carries the brand, so no "| Koleksi Dr. Pinguin" suffix.
+    id: { heading: "Koleksi Dr. Pinguin: Bokep Indo, Videy, JAV & AI Terbaru", intro: "Bokep Dr Pinguin mengumpulkan bokep Indo, Videy Indo, JAV, bokep AI drama, Malaysia, dan hentai dalam satu katalog. Videonya berasal dari IndoAV, UserBokep, Videy, dan sumber lain. Judul baru masuk setiap hari dan bisa diputar langsung di HP. Khusus dewasa 18+.", description: "Bokep Dr Pinguin: # video bokep Indo, Videy Indo, JAV, AI drama, Malaysia dan hentai terbaru di koleksidrpinguin.com. Update setiap hari, khusus 18+." },
+    ms: { heading: "Koleksi Dr. Pinguin: Video Indo, Melayu, JAV & AI", intro: "Koleksi Dr. Pinguin menghimpunkan video Indonesia, Melayu Malaysia, Videy, JAV, drama AI, dan hentai dalam satu katalog. Video datang daripada IndoAV, UserBokep, Videy, dan sumber lain. Tajuk baharu ditambah setiap hari dan boleh ditonton terus di telefon. Untuk dewasa 18+ sahaja.", description: "Koleksi Dr. Pinguin: # video Indonesia, Melayu, Videy, JAV, drama AI dan hentai terkini di koleksidrpinguin.com. Dikemas kini setiap hari, untuk 18+ sahaja." },
+    en: { heading: "Koleksi Dr. Pinguin: Indo, Malay, JAV & AI Videos", intro: "Koleksi Dr. Pinguin collects Indonesian, Malay, Videy, JAV, AI drama, and hentai videos in one catalogue. Videos come from IndoAV, UserBokep, Videy, and other hosts. New titles are added every day and play directly on your phone. Adults 18+ only.", description: "Koleksi Dr. Pinguin: # Indonesian, Malay, Videy, JAV, AI drama and hentai videos on koleksidrpinguin.com, newest first. Updated daily, adults 18+ only." },
   },
   "/kategori/videy": {
     // 2026-11-30: GSC 2–29 Nov on /kategori/videy. Visible <title>/<meta> come from here
@@ -35,6 +39,7 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
 export function overviewCopy(path: string, language: PublicLanguage, total?: number) {
   const entry = catalog[path]?.[language];
   if (!entry || total === undefined || !Number.isSafeInteger(total) || total < 0) return null;
-  return { ...entry, title: (entry.title || entry.heading) + " | Koleksi Dr. Pinguin",
+  const head = entry.title || entry.heading;
+  return { ...entry, title: /Koleksi Dr\. Pinguin/.test(head) ? head : head + " | Koleksi Dr. Pinguin",
     description: entry.description.replace("#", total.toLocaleString(language)) };
 }
