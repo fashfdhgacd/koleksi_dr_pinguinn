@@ -28,7 +28,7 @@ export function LocaleHead() {
   const total = useRouterState({ select: s => {
     const data = s.matches.at(-1)?.loaderData;
     if (!data || !("ok" in data) || !data.ok) return undefined;
-    if (data.type === "home") return data.latest.total;
+    if (data.type === "home") return data.siteTotal ?? data.latest.total;
     if (data.type === "category") return data.total;
     return undefined;
   } });

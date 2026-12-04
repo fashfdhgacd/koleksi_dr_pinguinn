@@ -49,6 +49,7 @@ function seedFromLoader(loaderData: Awaited<ReturnType<typeof loadHome>>): {
   items: VideoCard[];
   featured: VideoCard[];
   total: number;
+  siteTotal?: number;
   page: number;
   limit: number;
 } | null {
@@ -58,6 +59,7 @@ function seedFromLoader(loaderData: Awaited<ReturnType<typeof loadHome>>): {
       items: loaderData.latest.items,
       featured: loaderData.featured,
       total: loaderData.latest.total,
+      siteTotal: loaderData.siteTotal,
       page: loaderData.latest.page,
       limit: loaderData.latest.limit,
     };
@@ -172,14 +174,15 @@ export function HomeExperience({
   const mode = q ? "search" : category ? "category" : "home";
   const feed = useCatalogFeed({ mode, q, category, page }, seed);
   const cat = findCategory(category);
-  const listed = mode === "home" && !q ? listingDocument(page > 1 ? `/halaman/${page}` : "/", language, seed?.total) : null;
+  const listed = mode === "home" && !q ? listingDocument(page > 1 ? `/halaman/${page}` : "/", language, seed?.siteTotal ?? seed?.total) : null;
   const heroVideos = !q && !category && page === 1 ? feed.featured : [];
   const heroIds = new Set(heroVideos.map((v) => v.id));
   const gridItems = heroIds.size ? feed.items.filter((item) => !heroIds.has(item.id)) : feed.items;
 
   const ms = language === "ms";
   const title = q ? (ms ? `Hasil carian untuk “${q}”` : language === "en" ? `Results for “${q}”` : `Hasil untuk “${q}”`) : ms ? "Video terkini" : language === "en" ? "Latest videos" : HOME_H1;
-  const count = (q && !gridItems.length ? 0 : feed.total).toLocaleString(language);
+  // Home shows every public video on the site (seed.siteTotal); the grid pages through feed.total.
+  const count = (q && !gridItems.length ? 0 : !q && mode === "home" && seed?.siteTotal ? seed.siteTotal : feed.total).toLocaleString(language);
   const subtitle = q && feed.loading && !gridItems.length ? (ms ? "Sedang mencari…" : language === "en" ? "Searching…" : "Mencari…") : count + " " + (q ? ms ? "hasil carian" : language === "en" ? "results" : "hasil" : ms ? "tajuk" : language === "en" ? "titles" : "judul");
   const intro = language === "id" ? (q ? `Hasil pencarian “${q}”. Khusus dewasa 18+.` : HOME_INTRO) : ms ? "Terokai koleksi video untuk penonton berumur 18 tahun ke atas." : "Explore the collection for viewers aged 18 and over.";
 
