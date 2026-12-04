@@ -443,13 +443,15 @@ export function WatchPage() {
             ) : (
               // Non-Videy hosts (IndoAV, UserBokep, Putarin/Jav, Streamtape, ...): no adblock gate.
               // IndoAV and the others get a 1x first-tap popunder via PopTapLayer.
-              <div className="relative">
+              // data-kdp-pop: lets the inline early-tap script (early-play-tap.ts) remember a tap made
+              // before hydration; this is our wrapper div, the player iframe is untouched.
+              <div className="relative" data-kdp-pop={item.id}>
                 {/* Player poster = the card's cached poster (R2 / /thumb), so a down image host
                     (img.lulucdn.com) no longer turns it into the penguin. Iframe URLs unchanged. */}
                 <PosterIdContext.Provider value={item.id}>
                   <VideoPlayer key={playItem.id} item={playItem} />
                 </PosterIdContext.Provider>
-                <PopTapLayer key={`pop-${item.id}`} videoId={item.id} host={hostLabel(catalogPlayUrl(playItem)).replace("Puterin", "Putarin")} />
+                <PopTapLayer key={`pop-${item.id}`} videoId={item.id} host={hostLabel(catalogPlayUrl(playItem)).replace("Puterin", "Putarin")} earlyTap />
               </div>
             )}
             {server ? <ServerButtons item={item} current={server.id} /> : null}

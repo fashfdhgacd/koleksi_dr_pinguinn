@@ -19,6 +19,7 @@ import { decodePublicPath, localizedPath } from "@/lib/public-locale";
 import { pickServer } from "@/lib/watch/server-source";
 import { isGoneVideo } from "@/lib/catalog/dead-ids";
 import { WatchPage } from "@/lib/watch/watch-page";
+import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
 function ogImageType(url: string): string {
@@ -176,6 +177,8 @@ export const Route = createFileRoute("/watch/$id")({
               type: "application/ld+json",
               children: jsonLdString(watchBreadcrumb(item.category, cleanDisplayTitle(item.title), url)),
             },
+            // Remembers a player tap made before hydration (early-play-tap.ts); no data inside.
+            { children: EARLY_TAP_SCRIPT },
           ]
         : [],
     };
