@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { canPop, firePop, notePlayTap, popHost, popMaxFor, popOpened, popsLeft } from "@/components/card-popunder";
 import { sendPlayerLog } from "@/lib/player-log-client";
+import { takeEarlyTap } from "@/lib/early-play-tap";
 
 const MAX_FAILS = 2;
 
@@ -21,6 +22,7 @@ export function PopTapLayer({
   host,
   onPass,
   mediaRef,
+  earlyTap = false,
 }: {
   videoId: string;
   host: string;
@@ -28,12 +30,39 @@ export function PopTapLayer({
   onPass?: () => void;
   /** Our own <video> (Videy): its play/pause/timeupdate events also re-arm the layer. */
   mediaRef?: RefObject<HTMLVideoElement | null>;
+  /** Watch-page iframe players only: take over a tap made before hydration (early-play-tap.ts). */
+  earlyTap?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
   const [fails, setFails] = useState(0);
   const max = popMaxFor(host);
   const lh = popHost(host);
   const anchorRef = useRef<HTMLSpanElement>(null);
+
+  // One popunder attempt for one tap (the layer's own tap, or an early tap handed over on mount).
+  const failsRef = useRef(0);
+  const tryPop = () => {
+    sendPlayerLog(videoId, lh, "pop_fire");
+    const r = firePop(videoId, max, lh);
+    if (popOpened(r)) {
+      sendPlayerLog(videoId, lh, "pop_ok");
+      setArmed(false);
+      return;
+    }
+    // "skip" = a cap was hit between arming and the tap (per-video cap or gap) —
+    // not a blocker, so it must not burn a fail or log pop_block.
+    if (r === "skip") {
+      setArmed(false);
+      return;
+    }
+    // Neither TrafficStars nor the ExoClick fallback opened.
+    sendPlayerLog(videoId, lh, "pop_block");
+    const n = failsRef.current + 1;
+    failsRef.current = n;
+    if (n <= 2) sendPlayerLog(videoId, lh, n === 1 ? "pop_f1" : "pop_f2");
+    setFails(n);
+    if (n >= MAX_FAILS) onPass?.();
+  };
 
   // Revisit first-play observer: only if this video was already at its cap when the layer
   // mounted (a later pop on this same page must not be counted as a revisit). Capture-only,
@@ -50,6 +79,14 @@ export function PopTapLayer({
     root.addEventListener("pointerdown", onFirst, { capture: true, once: true });
     return () => root.removeEventListener("pointerdown", onFirst, { capture: true });
   }, [videoId, max, lh]);
+
+  // A tap on the player before hydration (early-play-tap.ts): if the browser still counts it as a
+  // user gesture and this video may pop, it gets its popunder now. Mount only, once per page.
+  useEffect(() => {
+    if (!earlyTap) return;
+    if (takeEarlyTap(videoId) && canPop(videoId, max)) tryPop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const check = () => {
@@ -94,25 +131,7 @@ export function PopTapLayer({
           onPass?.();
           return;
         }
-        sendPlayerLog(videoId, lh, "pop_fire");
-        const r = firePop(videoId, max, lh);
-        if (popOpened(r)) {
-          sendPlayerLog(videoId, lh, "pop_ok");
-          setArmed(false);
-          return;
-        }
-        // "skip" = a cap was hit between arming and the tap (per-video cap or gap) —
-        // not a blocker, so it must not burn a fail or log pop_block.
-        if (r === "skip") {
-          setArmed(false);
-          return;
-        }
-        // Neither TrafficStars nor the ExoClick fallback opened.
-        sendPlayerLog(videoId, lh, "pop_block");
-        const n = fails + 1;
-        if (n <= 2) sendPlayerLog(videoId, lh, n === 1 ? "pop_f1" : "pop_f2");
-        setFails(n);
-        if (n >= MAX_FAILS) onPass?.();
+        tryPop();
       }}
     />
       )}
