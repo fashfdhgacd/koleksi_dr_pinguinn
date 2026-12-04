@@ -81,7 +81,7 @@ export const Route = createFileRoute("/kategori/$slug/halaman/$page")({
       meta: [
         { title },
         { name: "description", content: description },
-        { name: "robots", content: indexable ? "index,follow" : "noindex,follow" },
+        { name: "robots", content: indexable ? "index,follow,max-image-preview:large" : "noindex,follow" },
         ...(!indexable ? [{ name: "googlebot", content: "noindex,follow" }] : []),
         { property: "og:title", content: title },
         { property: "og:description", content: description },
