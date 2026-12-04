@@ -1,12 +1,12 @@
 import { decodePublicPath, localizedPath } from "../../src/lib/public-locale.ts";
 /**
- * URL template /watch/$id (atau /watch/:id, /watch/{id}) yang sempat terindeks → 302 ke beranda + noindex.
- * Hidden / blocked / rejected ids (minor/school, owner hide, catalog block) → 302 ke beranda + noindex
- * (video tidak dihidupkan lagi; pengunjung masuk ke situs, bukan halaman teks "Gone").
- * Template /kategori/$slug yang bocor dari manifest router → 302 ke /kategori + noindex.
+ * Hidden / blocked / rejected ids (minor/school, owner hide, catalog block) fall through
+ * so /watch can serve a real 404 + noindex (not a 302 to the homepage).
+ * Leaked router templates (/watch/$id, /kategori/$slug, /en/$slug, …) also fall through
+ * to the app 404 page.
  * Trailing slash (mis. /kategori/) → satu kali 301 ke versi tanpa slash.
  * Multi-server: id salinan yang digabung ke halaman utama yang masih publik (multi-server.ts) → 301
- * ke /watch/<utama>. Kalau halaman utamanya juga tersembunyi, 302 ke beranda.
+ * ke /watch/<utama>. Kalau halaman utamanya juga tersembunyi, /watch merender 404.
  */
 import { isPublicHidden, mergedMainOf } from "../../src/lib/catalog/local-cache";
 import {

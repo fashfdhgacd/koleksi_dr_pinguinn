@@ -330,6 +330,17 @@ export function findLanding(slug: string | undefined | null): LandingDef | undef
   return LANDINGS.find((l) => l.slug === s);
 }
 
+/** Old /cari slugs that 301 to a current landing. Keep these so GSC 404s of retired URLs resolve. */
+export const RETIRED_LANDINGS: Record<string, string> = {
+  "bokep-indoav-userbokep": "bokep-indoav-terbaru",
+};
+
+export function successorLandingSlug(slug: string | undefined | null): string | undefined {
+  const s = String(slug || "").trim().toLowerCase();
+  const next = RETIRED_LANDINGS[s];
+  return next && findLanding(next) ? next : undefined;
+}
+
 /** True for /cari/<adFree slug> and its /halaman/N pages (any language prefix) when that landing sets adFree.
  * No landing is ad-free today. */
 export function isAdFreePath(path: string | undefined | null): boolean {

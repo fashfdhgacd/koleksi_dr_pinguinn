@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
-import { formatVideoSitemapXml, MAX_VIDEO_TAGS, videoSitemapTags } from "./video-sitemap-tags.ts";
+import { formatVideoSitemapXml, MAX_VIDEO_TAGS, sitemapVideoLocs, videoSitemapTags } from "./video-sitemap-tags.ts";
 
 describe("videoSitemapTags", () => {
   it("uses the official category label and keeps a JAV studio code", () => {
@@ -31,6 +31,25 @@ describe("videoSitemapTags", () => {
     const tags = videoSitemapTags({ category: "putarin", title: "Some Putarin clip" });
     assert.equal(tags[0], "putarin");
     assert.ok(!tags.some((t) => t.toLowerCase() === "jav"));
+  });
+});
+
+
+describe("sitemapVideoLocs", () => {
+  it("uses only content_loc for Videy (mp4 on our page, not videy.co/v)", () => {
+    const loc = sitemapVideoLocs({
+      direct: "https://cdn.videy.co/nO6zTOcX1.mp4",
+      embed: "https://videy.co/v/?id=nO6zTOcX1",
+    });
+    assert.deepEqual(loc, { contentLoc: "https://cdn.videy.co/nO6zTOcX1.mp4" });
+  });
+
+  it("uses player_loc for iframe embeds with no direct file", () => {
+    const loc = sitemapVideoLocs({
+      direct: "",
+      embed: "https://tv1.indoav.app/e/p8UssXZ8NqtZ",
+    });
+    assert.deepEqual(loc, { playerLoc: "https://tv1.indoav.app/e/p8UssXZ8NqtZ" });
   });
 });
 

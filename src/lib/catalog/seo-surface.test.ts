@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { blockedIdSet, isBlockedId } from "./catalog-block.js";
-import { acceptLandingCard } from "./landing.ts";
+import { acceptLandingCard, findLanding, successorLandingSlug } from "./landing.ts";
 import { categoryHref, cariHref, enHref, homeHref, landingPath, legacyPageRedirect, parseHalamanParam } from "./halaman.ts";
 
 test("halaman paths replace query pagination", () => {
@@ -33,6 +33,14 @@ test("halaman paths replace query pagination", () => {
   assert.equal(legacyPageRedirect("/en/kategori/videy", "?page=2"), "/en/kategori/videy/halaman/2");
   assert.equal(legacyPageRedirect("/ms", "?page=2"), "/ms/halaman/2");
   assert.equal(legacyPageRedirect("/ms/kategori/malaysia/halaman/2", ""), null);
+});
+
+
+test("retired /cari slugs 301 to a live landing", () => {
+  assert.equal(successorLandingSlug("bokep-indoav-userbokep"), "bokep-indoav-terbaru");
+  assert.ok(findLanding("bokep-indoav-terbaru"));
+  assert.equal(successorLandingSlug("bokep-indoav-terbaru"), undefined);
+  assert.equal(successorLandingSlug("unknown-slug"), undefined);
 });
 
 test("genre landings accept only IndoAV and UserBokep; Videy landing stays Videy", () => {

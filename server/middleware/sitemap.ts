@@ -16,7 +16,7 @@ import { STATIC_PAGE_LASTMOD } from "../../src/lib/catalog/lastmod.js";
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
 import { RANKINGS, RANK_PERIODS, rankPeriodAvailable } from "../../src/lib/catalog/rankings";
 import { SITE_ORIGIN, publicWatchDescription, structuredVideoName, seoVideoThumbnail } from "../../src/lib/seo";
-import { formatVideoSitemapXml, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
+import { formatVideoSitemapXml, sitemapVideoLocs, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
 
 interface SitemapEvent {
   url: URL;
@@ -163,17 +163,15 @@ function videoBlock(item: Awaited<ReturnType<typeof listSitemapWatchEntries>>[nu
   });
   const thumb = seoVideoThumbnail(item.id, item.thumbnail);
 
-  // File video langsung (Videy mp4, embed .mp4) → video:content_loc supaya Google bisa
-  // mengindeks file aslinya, bukan cuma halaman player iframe.
-  const fileRe = /\.(mp4|webm|mov|m4v)($|\?)/i;
-  const content = [item.direct, item.embed].find((u) => u && fileRe.test(u));
-  const player = item.embed && !fileRe.test(item.embed) ? item.embed : undefined;
+  // Videy: content_loc only (the mp4 on our <video>). Do not also list videy.co/v/?id= as
+  // player_loc — that player is not on our watch page, and GSC flags "video not on the page".
+  const { contentLoc, playerLoc } = sitemapVideoLocs({ direct: item.direct, embed: item.embed });
   return formatVideoSitemapXml({
     title,
     description: desc,
     thumbnail: thumb,
-    contentLoc: content,
-    playerLoc: player,
+    contentLoc,
+    playerLoc,
     duration: item.duration,
     published: item.published,
     views: item.views,
