@@ -1,0 +1,32 @@
+name: traffic-referrers
+
+# Manual, read-only D1: exact referrer, landing path and country per traffic source (first-touch per day).
+on:
+  workflow_dispatch:
+    inputs:
+      from_day: { description: "Dari (WIB, YYYY-MM-DD); kosong = 14 hari terakhir", default: "" }
+      to_day: { description: "Sampai (WIB); kosong = kemarin", default: "" }
+
+permissions:
+  contents: read
+
+jobs:
+  referrers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Referrer report
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FROM_DAY: ${{ inputs.from_day }}
+          TO_DAY: ${{ inputs.to_day }}
+        run: node scripts/traffic-referrers.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: traffic-referrers
+          path: data/traffic-referrers.json
