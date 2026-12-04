@@ -143,6 +143,24 @@ export async function listLatest(page = 1, limit = DEFAULT_PAGE_SIZE, _signal?: 
 }
 
 /**
+ * Homepage "N judul" and the meta "#": every public video on the whole site (all sources and
+ * categories). Hidden, locked, removed, frameless-Videy and merged duplicate copies already left
+ * `mainSorted` in buildIndexes; gone and withheld ids are dropped here like in the lists.
+ * Counted once per catalog build (WeakMap on the built list), so no per-request work.
+ */
+const publicTotals = new WeakMap<RawItem[], number>();
+export async function publicVideoTotal(): Promise<number> {
+  const { mainSorted } = await loadItems();
+  let total = publicTotals.get(mainSorted);
+  if (total === undefined) {
+    total = 0;
+    for (const x of mainSorted) if (!isGoneVideo(x.id) && !excludedFromOverview(x.id, x.title)) total++;
+    publicTotals.set(mainSorted, total);
+  }
+  return total;
+}
+
+/**
  * Every shown video, newest first, all sources (incl. Videy and Byse/Dood/Lulu, which are not in
  * Terbaru). Used by the Telegram share pool when no category is given.
  */

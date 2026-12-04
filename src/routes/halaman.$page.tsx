@@ -27,7 +27,7 @@ export const Route = createFileRoute("/halaman/$page")({
       return { meta: [{ name: "robots", content: "noindex,follow" }] };
     }
     const page = parseHalamanParam(params.page) || 2;
-    const listed = listingDocument(`/halaman/${page}`, "id", loaderData.latest.total);
+    const listed = listingDocument(`/halaman/${page}`, "id", loaderData.siteTotal ?? loaderData.latest.total);
     const title = listed?.title ?? `Bokep Indo Terbaru Halaman ${page} | Dr. Pinguin`;
     const description = listed?.description ?? `Halaman ${page}: bokep indo terbaru, update setiap hari, streaming tanpa VPN di koleksidrpinguin.com. Khusus 18+.`;
     const url = `${SITE_ORIGIN}${homeHref(page)}`;

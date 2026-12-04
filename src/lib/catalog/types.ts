@@ -91,6 +91,8 @@ export type PagedVideos = {
 export type CatalogSuccess =
   | ({ ok: true; type: "home"; featured: VideoCard[]; categories: CategoryInfo[] } & {
       latest: PagedVideos;
+      /** All public videos on the site (homepage count + meta). latest.total stays the grid size. */
+      siteTotal?: number;
     })
   | ({ ok: true; type: "latest" | "featured" | "category" | "search" | "related" | "landing" } & PagedVideos)
   | { ok: true; type: "detail"; item: VideoDetail; related: VideoCard[] }
