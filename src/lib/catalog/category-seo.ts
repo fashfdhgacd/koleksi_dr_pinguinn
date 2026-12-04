@@ -33,10 +33,12 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
   // AI Indo (2026-11-02): rising Google query "bokep indo ai". Only AI+ videos whose own title is
   // Indonesian (title-tags.ts isIndoAiTitle), so the page matches the query without invented content.
   "ai-indo": {
-    h1: "Bokep Indo AI Terbaru",
-    intro: "Kumpulan bokep indo AI: AI Drama dengan judul dan cerita Indonesia, semua pemeran dewasa buatan AI. Diurutkan dari yang baru masuk dan bisa langsung diputar di HP. Mau semua AI Drama? Buka kategori AI Drama di bawah.",
-    title: `Bokep Indo AI Terbaru ${YEAR} - Video AI Indonesia | ${TITLE_SUFFIX}`,
-    description: `Bokep indo AI terbaru ${YEAR}: video AI dengan cerita Indonesia, pemeran dewasa buatan AI, tonton langsung di HP tanpa download.`,
+    // 2026-12-04: GSC 90 days on this page: "kumpulan bokep ai indonesia" (18 impr, pos 20) and
+    // "kumpulan bokep ai indo" (18 impr, pos 27) are its top queries; "bokep indo ai" stays in the title.
+    h1: "Kumpulan Bokep AI Indonesia Terbaru",
+    intro: "Kumpulan bokep AI Indonesia dan bokep indo AI: AI Drama dengan judul dan cerita Indonesia, semua pemeran dewasa buatan AI. Video baru masuk setiap hari dan bisa langsung diputar di HP.",
+    title: `Kumpulan Bokep AI Indonesia Terbaru ${YEAR} - Bokep Indo AI | ${TITLE_SUFFIX}`,
+    description: `Kumpulan bokep AI Indonesia terbaru ${YEAR}: bokep indo AI dengan cerita Indonesia, pemeran dewasa buatan AI. Tonton langsung di HP tanpa download.`,
   },
   "ai-gay": {
     h1: "Video AI Gay Terbaru",
