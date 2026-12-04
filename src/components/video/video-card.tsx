@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePublicText } from "@/lib/public-ui";
-import { cleanDisplayTitle } from "@/lib/seo";
+import { cleanDisplayTitle, structuredVideoName } from "@/lib/seo";
 import { Link } from "@tanstack/react-router";
 import { Clock, Eye, Heart, Play } from "lucide-react";
 import type { VideoCard as VideoCardType } from "@/lib/catalog/types";
@@ -50,7 +50,7 @@ export function VideoCard({
       <div className={`relative overflow-hidden bg-surface-2 ${catalog ? "aspect-[16/10] rounded-none" : "aspect-video rounded-xl"}`}>
         <VideoThumb
           src={typeof video.thumbnail === "string" ? video.thumbnail : ""}
-          alt={video.title}
+          alt={structuredVideoName(video.title)}
           videoId={video.id}
           key={video.id}
           onFallbackChange={checkReview ? setFallback : undefined}
