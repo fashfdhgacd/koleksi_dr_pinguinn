@@ -17,17 +17,17 @@ export const SITE_LOGO = `${SITE_ORIGIN}/icon-512.png`;
 
 /** Snippet beranda: update harian + streaming tanpa VPN (pola growth, teks sendiri). */
 export const HOME_DESCRIPTION =
-  "Nonton bokep indo terbaru, update setiap hari, di koleksidrpinguin.com. Streaming lancar di HP tanpa VPN dan tanpa daftar akun. Khusus dewasa 18+.";
+  "Bokep Dr Pinguin: video bokep Indo, Videy Indo, JAV, AI drama, Malaysia dan hentai terbaru di koleksidrpinguin.com. Update setiap hari, khusus dewasa 18+.";
 
 /** Judul beranda. Brand di depan, frasa update harian, tetap di bawah 60 karakter. */
-export const HOME_TITLE = "Koleksi Dr. Pinguin - Bokep Indo Update Setiap Hari";
+export const HOME_TITLE = "Koleksi Dr. Pinguin: Bokep Indo, Videy, JAV & AI Terbaru";
 
 /** H1 beranda, selaras dengan judul tab. */
-export const HOME_H1 = "Bokep Indo Terbaru Update Setiap Hari";
+export const HOME_H1 = "Koleksi Dr. Pinguin: Bokep Indo, Videy, JAV & AI Terbaru";
 
 /** Kalimat pendek di bawah H1 beranda. */
 export const HOME_INTRO =
-  "Bokep indo terbaru di Koleksi Dr. Pinguin, ditambah setiap hari dari katalog sendiri. Putar langsung di HP tanpa VPN, tanpa aplikasi, dan tanpa login. Konten khusus 18+.";
+  "Bokep Dr Pinguin mengumpulkan bokep Indo, Videy Indo, JAV, bokep AI drama, Malaysia, dan hentai dalam satu katalog. Videonya berasal dari IndoAV, UserBokep, Videy, dan sumber lain. Judul baru masuk setiap hari dan bisa diputar langsung di HP. Khusus dewasa 18+.";
 
 function categoryLabel(slugOrLabel?: string | null): string {
   const key = (slugOrLabel || "").trim().toLowerCase();

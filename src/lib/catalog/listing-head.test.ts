@@ -55,9 +55,9 @@ describe("paginated listing head", () => {
     assert.equal(listingDocument("/", "ms", 6416)?.title, overviewCopy("/", "ms", 6416)?.title);
     assert.equal(listingDocument("/", "id", 6416)?.title, overviewCopy("/", "id", 6416)?.title);
     assert.equal(listingDocument("/", "en", 6416)?.title, overviewCopy("/", "en", 6416)?.title);
-    assert.match(listingDocument("/halaman/2", "id", 6416)!.title, /^Video Bokep Indo Terbaru – Halaman 2 \| Koleksi Dr\. Pinguin$/);
-    assert.match(listingDocument("/halaman/2", "ms", 6416)!.title, /^Video Indonesia Terkini – Halaman 2 \| Koleksi Dr\. Pinguin$/);
-    assert.match(listingDocument("/halaman/3", "en", 6416)!.title, /^Latest Indonesian Videos – Page 3 \| Koleksi Dr\. Pinguin$/);
+    assert.match(listingDocument("/halaman/2", "id", 6416)!.title, /^Koleksi Dr\. Pinguin: Bokep Indo, Videy, JAV & AI Terbaru – Halaman 2$/);
+    assert.match(listingDocument("/halaman/2", "ms", 6416)!.title, /^Koleksi Dr\. Pinguin: Video Indo, Melayu, JAV & AI – Halaman 2$/);
+    assert.match(listingDocument("/halaman/3", "en", 6416)!.title, /^Koleksi Dr\. Pinguin: Indo, Malay, JAV & AI Videos – Page 3$/);
   });
 
   it("uses the page-1 heading for categories without curated overview", () => {
