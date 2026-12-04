@@ -14,6 +14,7 @@ import {
 import { OwnerLoginForm } from "@/components/owner-login-form";
 import { OwnerOverview } from "@/components/owner-overview";
 import { OwnerTools } from "@/components/owner-tools";
+import { OwnerJustpaste } from "@/components/owner-justpaste";
 import { OwnerVideyUntitled } from "@/components/owner-videy-untitled";
 import { OwnerVideySuggest } from "@/components/owner-videy-suggest";
 import { OwnerKirimanVidey } from "@/components/owner-kiriman-videy";
@@ -556,6 +557,7 @@ export function OwnerDashboard() {
           {/* VIDEO */}
           {seen.video ? (
             <section className={`${show("video")} flex-col gap-4`}>
+              <OwnerJustpaste secret={secret} />
               <Group title="Kelola video">
                 <Collapse id="tools" title="Tambah video dan ambil link">
                   <OwnerTools secret={secret} />
