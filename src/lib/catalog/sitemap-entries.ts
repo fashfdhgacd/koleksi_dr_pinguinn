@@ -5,6 +5,20 @@ import { significantLastmod } from "./lastmod.js";
 import { readOwnerEditState } from "./owner-edit-store";
 import { isSeoBlockedId } from "./seo-block";
 import { isGoneVideo } from "./dead-ids";
+import bundledCatalog from "./videos.json";
+
+/**
+ * The bundled catalog (videos.json, ~6.1k IndoAV/UserBokep titles) carries no per-video date. Those
+ * titles were already live on the site when the file entered this repo (first commit ae0b8c0,
+ * 15 Sep 2026), so that commit time is a true "published here by" date. Without any date the watch
+ * page emits no VideoObject (uploadDate is required) and the video sitemap has no publication_date.
+ */
+export const BUNDLED_CATALOG_PUBLISHED = "2026-09-15T05:31:17+07:00";
+let bundledIds: Set<string> | undefined;
+function bundledFallbackDate(id: string): string | undefined {
+  bundledIds ??= new Set((bundledCatalog as Array<{ id?: string }>).map((it) => it?.id || "").filter(Boolean));
+  return bundledIds.has(id) ? publicationDate(BUNDLED_CATALOG_PUBLISHED) : undefined;
+}
 
 export type SitemapWatchEntry = {
   id: string;
@@ -89,7 +103,7 @@ async function listBaseEntries(): Promise<SitemapWatchEntry[]> {
     if (!it?.id || seen.has(it.id) || isSeoBlockedId(it.id) || isGoneVideo(it.id)) continue;
     seen.add(it.id);
     const lastmod = significantLastmod(it.createdAt ?? it.date, undefined) ?? toSitemapLastmod(it.createdAt ?? it.date);
-    const entry: SitemapWatchEntry = { id: it.id, published: publicationDate(it.createdAt) ?? publicationDate(it.date) };
+    const entry: SitemapWatchEntry = { id: it.id, published: publicationDate(it.createdAt) ?? publicationDate(it.date) ?? bundledFallbackDate(it.id) };
     if (lastmod) entry.lastmod = lastmod;
     const title = str(it.title);
     if (title) entry.title = title;
@@ -136,7 +150,7 @@ export async function uploadDateOf(id: string): Promise<string | number | undefi
     map = new Map();
     for (const it of items) {
       if (!it?.id || map.has(it.id)) continue;
-      const raw = publicationDate(it.createdAt) ?? publicationDate(it.date);
+      const raw = publicationDate(it.createdAt) ?? publicationDate(it.date) ?? bundledFallbackDate(it.id);
       if (typeof raw === "number" || (typeof raw === "string" && raw.trim())) map.set(it.id, raw);
     }
     dateMemo.set(items, map);

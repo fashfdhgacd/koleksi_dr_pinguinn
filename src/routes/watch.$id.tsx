@@ -12,6 +12,7 @@ import {
   generatedVideoSeo,
   publicWatchDescription,
   videoJsonLd,
+  structuredVideoName,
   videoSeoTitle,
   seoVideoThumbnail,
 } from "@/lib/seo";
@@ -127,7 +128,7 @@ export const Route = createFileRoute("/watch/$id")({
       ? videoJsonLd({
           id: item.id,
           pageUrl,
-          title: cleanDisplayTitle(item.title),
+          title: structuredVideoName(item.title),
           description,
           thumbnail: item.thumbnail,
           category: item.category,
