@@ -15,7 +15,7 @@ import { isSeoBlockedId } from "../../src/lib/catalog/seo-block";
 import { STATIC_PAGE_LASTMOD } from "../../src/lib/catalog/lastmod.js";
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
 import { RANKINGS, RANK_PERIODS, rankPeriodAvailable } from "../../src/lib/catalog/rankings";
-import { SITE_ORIGIN, cleanDisplayTitle, publicWatchDescription, seoVideoThumbnail } from "../../src/lib/seo";
+import { SITE_ORIGIN, publicWatchDescription, structuredVideoName, seoVideoThumbnail } from "../../src/lib/seo";
 import { formatVideoSitemapXml, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
 
 interface SitemapEvent {
@@ -150,7 +150,8 @@ function pageEntries(
 }
 
 function videoBlock(item: Awaited<ReturnType<typeof listSitemapWatchEntries>>[number]): string {
-  const title = cleanDisplayTitle(item.title || "") || "Video";
+  // No " - koleksidrpinguin.com" / "(Koleksi Dr. Pinguin …)" in video:title (same name as the VideoObject).
+  const title = structuredVideoName(item.title || "") || "Video";
   const desc = publicWatchDescription({
     id: item.id,
     title,

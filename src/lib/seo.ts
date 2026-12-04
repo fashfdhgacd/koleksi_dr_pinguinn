@@ -136,6 +136,17 @@ function seoBaseTitle(raw?: string | null): string {
   return withoutDomainSuffix(cleanDisplayTitle(withoutDomainSuffix(raw)));
 }
 
+/**
+ * Video name for VideoObject.name and video:title: the real title without the site brand stuck in it
+ * (" - koleksidrpinguin.com", "(Koleksi Dr. Pinguin Bokep, M.S.B.)" anywhere in the title). 12k
+ * sitemap titles carried the brand; repeating it in every video name reads as keyword stuffing.
+ */
+export function structuredVideoName(raw?: string | null): string {
+  const base = seoBaseTitle(raw);
+  const t = base.replace(/\s*[([]\s*(?:koleksi\s+)?dr\.?\s*pinguin[^)\]]*[)\]]/gi, " ").replace(/\s+/g, " ").trim();
+  return t || base;
+}
+
 export function videoSeoTitle(title: string, category?: string | null): string {
   const base = seoBaseTitle(title);
   const label = videoTextLabel(category);
