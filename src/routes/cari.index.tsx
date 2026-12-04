@@ -25,7 +25,7 @@ export const Route = createFileRoute("/cari/")({
         { property: "og:type", content: "website" },
         { property: "og:image", content: DEFAULT_OG },
         { name: "twitter:card", content: "summary_large_image" },
-        { name: "robots", content: "index,follow" },
+        { name: "robots", content: "index,follow,max-image-preview:large" },
       ],
       links: [{ rel: "canonical", href: url }, ...hreflangLinks("/cari", "/en", SITE_ORIGIN)],
       scripts: [

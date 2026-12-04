@@ -55,7 +55,7 @@ export function landingHead(slug: string, page: number, loaderData: unknown) {
       { property: "og:type", content: "website" },
       { property: "og:image", content: DEFAULT_OG },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: indexable ? "index,follow" : "noindex,follow" },
+      { name: "robots", content: indexable ? "index,follow,max-image-preview:large" : "noindex,follow" },
       ...(!indexable ? [{ name: "googlebot", content: "noindex,follow" }] : []),
     ],
     links: [{ rel: "canonical", href: url }, ...pageLinks, ...hreflang],

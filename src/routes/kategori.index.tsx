@@ -48,7 +48,7 @@ export const Route = createFileRoute("/kategori/")({
         { property: "og:description", content: description },
         { property: "og:url", content: url },
         { property: "og:type", content: "website" },
-        { name: "robots", content: "index,follow" },
+        { name: "robots", content: "index,follow,max-image-preview:large" },
       ],
       links: [{ rel: "canonical", href: url }],
       scripts: [
