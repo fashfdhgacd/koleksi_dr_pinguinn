@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { hostAlertText, isRepoActionsRequest, shareAlertText } from "@/lib/actions-auth";
 import { collectSharePool } from "@/lib/bot/share-pool";
+import { listAllNewest } from "@/lib/catalog/local";
+import { excludedFromOverview } from "@/lib/catalog/overview-exclusions";
+import { POOL_LIMIT } from "@/lib/justpaste-post";
 import { loadShareUsed, saveShareUsed } from "@/lib/bot/share-used";
 import { processUploadBatch } from "@/lib/bot/upload-handler.js";
 import {
@@ -276,6 +279,22 @@ const HOST = "https://koleksidrpinguin.com";
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: { "cache-control": "no-store" } });
+}
+
+
+async function handleJustpasteLatest(body: { limit?: number }) {
+  const limit = Math.min(POOL_LIMIT, Math.max(1, Math.floor(Number(body.limit) || POOL_LIMIT)));
+  const page = await listAllNewest(1, limit);
+  const items: { id: string; title: string }[] = [];
+  const seen = new Set<string>();
+  for (const it of page.items) {
+    const id = String(it?.id || "").trim();
+    if (!id || seen.has(id)) continue;
+    if (excludedFromOverview(id, it.title)) continue;
+    seen.add(id);
+    items.push({ id, title: String(it.title || id) });
+  }
+  return json({ ok: true, items, total: page.total, count: items.length });
 }
 
 async function handleShare(body: { count?: number; category?: string; source?: string }) {
@@ -1363,6 +1382,7 @@ export const Route = createFileRoute("/api/owner-tools")({
             return json({ ok: false, error: `Edit massal gagal: ${String((err as Error)?.message || err).slice(0, 160)}` }, 500);
           }
         }
+        if (body.action === "justpaste-latest") return handleJustpasteLatest(body);
         if (body.action === "share") return handleShare(body);
         if (body.action === "upload") return handleUpload(body);
         if (body.action === "poster-fill") {
