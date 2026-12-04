@@ -1,0 +1,51 @@
+# Telegraph (telegra.ph) auto-post: 1 halaman Inggris per hari (sekitar 16.20 WIB), berisi maksimal
+# 12 video publik baru (lolos blocklist situs + Bluesky + Inggris), link /en/watch/{id} + UTM
+# utm_source=telegraph. Teks dan link saja, tanpa thumbnail. Tanpa secret: author anonim dibuat
+# lewat API publik createAccount tiap run. State data/telegraph-posted.json di-commit pakai [skip ci].
+name: Telegraph post
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: tampilkan halaman yang akan dibuat, tanpa posting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegraph-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: ${{ github.ref == 'refs/heads/main' || inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Post one Telegraph page
+        run: node scripts/telegraph-post.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Commit state (only if changed)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/telegraph-posted.json
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "chore: Telegraph post state ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
