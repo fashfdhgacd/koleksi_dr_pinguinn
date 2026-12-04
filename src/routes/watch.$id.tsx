@@ -1,6 +1,7 @@
 import { curatedSeoTitle } from "@/lib/catalog/video-descriptions";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { categorySlugFor } from "@/lib/catalog/category-seo";
+import { findCategory } from "@/lib/catalog/categories";
 import { queryCatalog } from "@/lib/catalog/service";
 import { jsonLdString } from "@/lib/json-ld";
 import {
@@ -37,7 +38,8 @@ function ogImageType(url: string): string {
 function watchBreadcrumb(category: string | null | undefined, title: string, url: string) {
   const slug = categorySlugFor(category);
   const crumbs: Array<{ name: string; url: string }> = [{ name: "Beranda", url: SITE_ORIGIN }];
-  if (slug && category) crumbs.push({ name: String(category), url: `${SITE_ORIGIN}/kategori/${slug}` });
+  // Category label as on the category page ("Jilbab", not the raw slug "jilbab").
+  if (slug && category) crumbs.push({ name: findCategory(slug)?.label || String(category), url: `${SITE_ORIGIN}/kategori/${slug}` });
   crumbs.push({ name: title, url });
   return {
     "@context": "https://schema.org",
@@ -176,7 +178,7 @@ export const Route = createFileRoute("/watch/$id")({
             ...(jsonLd ? [{ type: "application/ld+json", children: jsonLdString(jsonLd) }] : []),
             {
               type: "application/ld+json",
-              children: jsonLdString(watchBreadcrumb(item.category, cleanDisplayTitle(item.title), url)),
+              children: jsonLdString(watchBreadcrumb(item.category, structuredVideoName(item.title), url)),
             },
             // Remembers a player tap made before hydration (early-play-tap.ts); no data inside.
             { children: EARLY_TAP_SCRIPT },
