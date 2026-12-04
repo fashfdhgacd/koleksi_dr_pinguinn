@@ -1,0 +1,55 @@
+# Nostr auto-post: tiap 8 jam, tepat 1 catatan per run (~3/hari). Nostr tidak butuh akun: identitas = keypair.
+# scripts/nostr-post.mjs pilih video baru yang publik (aturan sama dengan Bluesky: live di sitemap,
+# blocklist ketat, belum pernah diposting) dan kirim sebagai teks + link Inggris (utm_source=nostr)
+# dengan content-warning NSFW ke beberapa relay publik. Teks dan link saja, tanpa thumbnail.
+# State data/nostr-posted.json di-commit pakai [skip ci].
+# Secret: NOSTR_SECRET_KEY (hex 64 karakter). Kalau belum di-set, job exit 0 (skip).
+name: Nostr post
+
+on:
+  schedule:
+    - cron: "53 */8 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: tampilkan catatan yang akan dikirim, tanpa mengirim"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nostr-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: ${{ github.ref == 'refs/heads/main' || inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Post one note to Nostr relays
+        env:
+          NOSTR_SECRET_KEY: ${{ secrets.NOSTR_SECRET_KEY }}
+        run: node scripts/nostr-post.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Commit state (only if changed)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/nostr-posted.json
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "chore: Nostr post state ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
