@@ -1,17 +1,15 @@
 /**
  * Pure routing decisions for /watch/<id>, /v/<id>, and leaked router templates.
- * Hidden, blocked, or rejected videos are never resurrected: visitors are sent
- * into the site (302 + noindex) instead of a bare "Gone" body. Live or merged
- * ids still 301 to the public /watch page.
+ * Hidden, blocked, or rejected videos are never resurrected: the watch page
+ * already 404s them (queryCatalog returns not_found). Merged ids 301 to the
+ * public /watch page. Leaked /watch/$id and /kategori/$slug templates also
+ * fall through so the app can serve a clean 404 + noindex, not a 302 to home.
  */
 export const SITE_ORIGIN = "https://koleksidrpinguin.com";
 
-const PLACEHOLDER_RE = /^\/(watch|v)\/(\$id|%24id|:id|\{id\}|%7bid%7d)\/?$/i;
-const CAT_PLACEHOLDER_RE = /^\/kategori\/(\$slug|%24slug|:slug|\{slug\}|%7bslug%7d)\/?$/i;
 export const WATCH_ID_RE = /^\/(?:watch|v)\/([A-Za-z0-9_-]{3,64})\/?$/;
 
 const GONE_CACHE = "public, max-age=3600";
-const NOINDEX = "noindex, nofollow";
 
 export type WatchIdInfo = {
   /** True when the public target (merged main if any, else this id) is hidden or blocked. */
@@ -30,12 +28,6 @@ export function decideWatchPlaceholder(
   search = "",
   info?: WatchIdInfo | null,
 ): Decision {
-  if (PLACEHOLDER_RE.test(pathname)) {
-    return goneTo(`${SITE_ORIGIN}/`);
-  }
-  if (CAT_PLACEHOLDER_RE.test(pathname)) {
-    return goneTo(`${SITE_ORIGIN}/kategori`);
-  }
   if (
     pathname.length > 1 &&
     pathname.endsWith("/") &&
@@ -49,8 +41,10 @@ export function decideWatchPlaceholder(
   if (m && info) {
     const id = m[1];
     const main = info.main && info.main !== id ? info.main : null;
+    // Hidden / blocked / rejected: let /watch render its 404 + noindex page.
+    // A 302 to the homepage is a soft-404 and keeps the URL in GSC's error list.
     if (info.targetHidden) {
-      return goneTo(`${SITE_ORIGIN}/`);
+      return { type: "next" };
     }
     if (main) {
       return {
@@ -72,12 +66,3 @@ export function decisionResponse(decision: Decision): Response | null {
   return new Response(null, { status: decision.status, headers });
 }
 
-function goneTo(location: string): Decision {
-  return {
-    type: "redirect",
-    status: 302,
-    location,
-    robots: NOINDEX,
-    cacheControl: GONE_CACHE,
-  };
-}

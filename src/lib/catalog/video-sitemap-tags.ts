@@ -171,6 +171,26 @@ export function videoSitemapTags(input: { category?: string | null; title?: stri
   return tags.slice(0, MAX_VIDEO_TAGS);
 }
 
+
+const VIDEO_FILE_RE = /\.(mp4|webm|mov|m4v)($|\?)/i;
+
+/**
+ * Pick sitemap video URLs that actually appear on our watch page.
+ * A direct file (Videy mp4) is content_loc only — item.embed is often videy.co/v/?id= which
+ * we do not embed. Iframe hosts (IndoAV, Puterin, …) stay as player_loc.
+ */
+export function sitemapVideoLocs(input: { direct?: string | null; embed?: string | null }): {
+  contentLoc?: string;
+  playerLoc?: string;
+} {
+  const direct = String(input.direct || "").trim();
+  const embed = String(input.embed || "").trim();
+  const contentLoc = [direct, embed].find((u) => u && VIDEO_FILE_RE.test(u));
+  if (contentLoc) return { contentLoc };
+  if (embed && !VIDEO_FILE_RE.test(embed)) return { playerLoc: embed };
+  return {};
+}
+
 export function formatVideoSitemapXml(fields: {
   title: string;
   description: string;

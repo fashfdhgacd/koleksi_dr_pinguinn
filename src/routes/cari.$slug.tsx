@@ -1,7 +1,7 @@
 import { usePublicHref, usePublicLanguage, usePublicText } from "@/lib/public-ui";
 import { listingDocument, pageSuffix } from "@/lib/catalog/listing-head";
 import { collectionLabel } from "@/lib/page-copy";
-import { Outlet, createFileRoute, notFound, useMatches, useNavigate } from "@tanstack/react-router";
+import { Outlet, createFileRoute, notFound, redirect, useMatches, useNavigate } from "@tanstack/react-router";
 import { Shell } from "@/components/layout/shell";
 import { EmptyState, ErrorState } from "@/components/states/feed-states";
 import { SafeBoundary } from "@/components/safe-boundary";
@@ -10,7 +10,7 @@ import { VideoGrid } from "@/components/video/video-grid";
 import { findCategory } from "@/lib/catalog/categories";
 import { cariHref, enHref } from "@/lib/catalog/halaman";
 import { enSlugForId, hreflangLinks } from "@/lib/catalog/en-landing";
-import { LANDINGS, LANDING_INDEX_PAGES, LANDING_MIN_VIDEOS, LANDING_PAGE_SIZE, findLanding } from "@/lib/catalog/landing";
+import { LANDINGS, LANDING_INDEX_PAGES, LANDING_MIN_VIDEOS, LANDING_PAGE_SIZE, findLanding, successorLandingSlug } from "@/lib/catalog/landing";
 import { queryCatalog } from "@/lib/catalog/service";
 import type { CatalogResponse, VideoCard } from "@/lib/catalog/types";
 import { jsonLdString } from "@/lib/json-ld";
@@ -93,6 +93,8 @@ export function landingHead(slug: string, page: number, loaderData: unknown) {
 /** /cari/<slug>: keyword landings. Page 2+ lives at /cari/<slug>/halaman/N. */
 export const Route = createFileRoute("/cari/$slug")({
   beforeLoad: ({ params }) => {
+    const successor = successorLandingSlug(params.slug);
+    if (successor) throw redirect({ href: `${SITE_ORIGIN}${cariHref(successor, 1)}`, statusCode: 301 });
     if (!findLanding(params.slug)) throw notFound();
   },
   loader: ({ params }) => loadLanding(params.slug, 1),
