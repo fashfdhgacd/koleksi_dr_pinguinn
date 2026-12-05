@@ -6,7 +6,8 @@
 import { uploadModeration } from "../../src/lib/catalog/moderation.js";
 import { reviewPendingReason, titleReviewReason } from "../../src/lib/catalog/review-pending.js";
 import { titleHold } from "../../src/lib/bot/title-hold.js";
-import { cleanTitle, itemTheme } from "../../src/lib/justpaste-post.ts";
+import { FIXED_TAGS, cleanTitle, itemTheme } from "../../src/lib/justpaste-post.ts";
+export { FIXED_TAGS };
 
 export const ORIGIN = "https://koleksidrpinguin.com";
 
@@ -290,7 +291,7 @@ const STOP = new Set([
   "your", "more", "very", "into", "over", "after", "before", "only", "same", "also", "just", "than", "then", "them", "they", "were", "will",
 ]);
 const MONTHS = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember"];
-const TAG_OK = /^(?=.*[a-z])[a-z0-9_]{2,60}$/;
+const TAG_OK = /^(?=.*[A-Za-z])[A-Za-z0-9_]{2,128}$/;
 
 export function validTag(tag) {
   return TAG_OK.test(String(tag || ""));
@@ -303,26 +304,26 @@ export function titleWords(title) {
 }
 
 /**
- * Up to MAX_TAGS tags: a date tag, one keyword from the post's own titles, theme tags from the
- * categories in the post, then random ones from TAG_POOL. All one-word (underscore) tags.
+ * Tags for a post: Doni's 6 fixed tags first (exact capitalization and order), then — only if
+ * MAX_TAGS is ever raised above 6 — rotating tags from the post's themes and TAG_POOL.
  */
 export function buildTags(items, { now = Date.now(), random = Math.random, max = MAX_TAGS } = {}) {
   const tags = [];
-  const add = (t) => {
-    const tag = String(t || "").toLowerCase();
-    if (validTag(tag) && !tags.includes(tag) && tags.length < max) tags.push(tag);
+  const seen = new Set();
+  const add = (raw, keepCase = false) => {
+    const tag = keepCase ? String(raw || "").trim() : String(raw || "").trim().toLowerCase();
+    const key = tag.toLowerCase();
+    if (!validTag(tag) || seen.has(key) || tags.length >= max) return;
+    seen.add(key);
+    tags.push(tag);
   };
-  const d = new Date(now + 7 * 3600_000);
-  add(`bokep_terbaru_${d.getUTCDate()}_${MONTHS[d.getUTCMonth()]}_${d.getUTCFullYear()}`);
+  for (const t of FIXED_TAGS) add(t, true);
+  if (tags.length >= max) return tags;
 
-  const words = [...new Set(items.slice(0, 8).flatMap((it) => titleWords(it.title)))];
-  if (words.length) {
-    const w = words[Math.floor(random() * words.length)];
-    add(`bokep_${w}`);
-  }
-
+  const words = [...new Set((items || []).slice(0, 8).flatMap((it) => titleWords(it.title)))];
+  if (words.length) add(`bokep_${words[Math.floor(random() * words.length)]}`);
   const counts = new Map();
-  for (const it of items) {
+  for (const it of items || []) {
     const th = itemTheme(it);
     counts.set(th, (counts.get(th) || 0) + 1);
   }

@@ -6,11 +6,13 @@ import { ownerToast } from "@/components/owner-dashboard-shared";
 import {
   COUNTS,
   DEFAULT_COUNT,
+  FIXED_TAGS,
   IMAGE_CAP,
   JUSTPASTE_IMAGE_LIMIT,
   JUSTPASTE_ORIGIN,
   POOL_LIMIT,
   USED_STORAGE_KEY,
+  formatFixedTags,
   buildPostHtml,
   buildPostPlain,
   htmlLooksSafe,
@@ -169,6 +171,12 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
     setNote(ok ? "Judul tersalin." : "Gagal salin judul. Blok judul bisa dipilih manual.");
   }
 
+  async function copyTags() {
+    const text = formatFixedTags();
+    const ok = await copyText(text);
+    setNote(ok ? "Enam tag tersalin, dalam urutan wajib." : "Gagal salin tag. Salin manual dari daftar di bawah.");
+  }
+
   function nextVariation() {
     setVariation((n) => n + 1);
     setNote("Teks pembuka diganti. Daftar videonya tetap.");
@@ -273,6 +281,14 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
         <p className="mt-1 text-sm text-zinc-100">{copy.title}</p>
       </div>
 
+      <div className="mt-3">
+        <p className="text-[11px] uppercase tracking-wide text-zinc-500">Tag usulan (wajib, urutan ini)</p>
+        <p className="mt-1 text-sm text-zinc-100">{formatFixedTags()}</p>
+        <p className="mt-1 text-xs text-zinc-500">
+          {FIXED_TAGS.length} tag, batas justpaste. Tempel di kolom tag saat membuat catatan.
+        </p>
+      </div>
+
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" size="sm" disabled={!html} onClick={() => void copyHtml()}>
           Salin HTML
@@ -282,6 +298,9 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
         </Button>
         <Button type="button" variant="outline" size="sm" disabled={!copy.title} onClick={() => void copyTitle()}>
           Salin judul
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void copyTags()}>
+          Salin tag
         </Button>
       </div>
       {note ? <p className="mt-2 text-xs text-zinc-400">{note}</p> : null}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JustpasteClient, JustpasteError } from "./lib/justpaste-client.mjs";
 import {
-  MAX_TAGS, POPULAR_COOLDOWN_DAYS, POSTS_PER_DAY, SLOTS_WIB, TAG_POOL, VIDEOS_PER_POST,
+  FIXED_TAGS, MAX_TAGS, POPULAR_COOLDOWN_DAYS, POSTS_PER_DAY, SLOTS_WIB, TAG_POOL, VIDEOS_PER_POST,
   activeBlock, blockReason, buildTags, emptyState, interleave, normalizeState, parseWatchSitemap, pickBatch,
   postsLast24h, recordPost, slotDoneToday, slotFor, utmContent, validTag, wibParts,
 } from "./lib/justpaste-post-lib.mjs";
@@ -138,23 +138,28 @@ test("interleave keeps first and spreads popular evenly", () => {
   assert.ok(out.indexOf("p0") >= 2 && out.indexOf("p1") <= 10);
 });
 
-test("buildTags: at most 6 valid unique one-word tags with date, title keyword and theme", () => {
+test("buildTags: always Doni's 6 fixed tags, exact order and capitalization", () => {
   const items = [
     { id: "1", title: "Meli 3gp Kelas bintang", category: "Kelas Bintang" },
     { id: "2", title: "Tante Sisca staycation", category: "Tante" },
     { id: "3", title: "Ukhti hijab di mobil", category: "Jilbab" },
   ];
-  const seenSets = new Set();
-  for (let i = 1; i <= 20; i++) {
+  const expected = ["Doodstream", "bokep", "bokepindo", "Video", "porn", "viral"];
+  assert.deepEqual([...FIXED_TAGS], expected);
+  assert.equal(MAX_TAGS, 6);
+  for (let i = 1; i <= 10; i++) {
     const tags = buildTags(items, { now: NOW, random: seeded(i) });
-    assert.equal(tags.length, MAX_TAGS);
-    assert.equal(new Set(tags).size, tags.length);
-    assert.ok(tags.every(validTag), tags.join());
-    assert.equal(tags[0], "bokep_terbaru_5_desember_2026");
-    assert.ok(tags.some((t) => /^bokep_(meli|kelas|bintang|tante|sisca|staycation|ukhti|hijab|mobil)$/.test(t)), tags.join());
-    seenSets.add(tags.join("|"));
+    assert.deepEqual(tags, expected);
   }
-  assert.ok(seenSets.size > 10, "tag mixes differ between posts");
+  assert.deepEqual(buildTags([], { now: NOW, random: seeded(99) }), expected);
+  // If the cap is ever raised, fixed tags stay first and extras fill the rest.
+  const extra = buildTags(items, { now: NOW, random: seeded(3), max: 8 });
+  assert.deepEqual(extra.slice(0, 6), expected);
+  assert.equal(extra.length, 8);
+  assert.equal(new Set(extra.map((t) => t.toLowerCase())).size, 8);
+  assert.ok(extra.slice(6).every((t) => validTag(t) && t === t.toLowerCase()));
+  assert.equal(validTag("Doodstream"), true);
+  assert.equal(validTag("Video"), true);
   assert.equal(validTag("bokep indo"), false);
   assert.equal(validTag("123"), false);
 });

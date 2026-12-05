@@ -17,6 +17,18 @@ export const USED_IDS_CAP = 5000;
 export const JUSTPASTE_IMAGE_LIMIT = 40;
 export const IMAGE_CAP = 36;
 
+/**
+ * Tags every Justpaste post must carry, in this order, with this capitalization.
+ * Justpaste still allows at most 6 tags even on Premium (official Premium list does not raise
+ * the tag cap; the live editor still says "Too many tags (max 6 allowed)").
+ */
+export const FIXED_TAGS = ["Doodstream", "bokep", "bokepindo", "Video", "porn", "viral"] as const;
+
+/** Comma-separated list for the /pemilik "Salin tag" button. */
+export function formatFixedTags(tags: readonly string[] = FIXED_TAGS): string {
+  return tags.join(", ");
+}
+
 export type JustpasteItem = { id: string; title: string; category?: string };
 
 export type JustpasteCopy = {
