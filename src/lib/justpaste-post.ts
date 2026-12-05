@@ -25,14 +25,17 @@ export type JustpasteCopy = {
   closing: string;
   firstHeading: string;
   variation: number;
+  /** Index of the title pattern used (0-based), for utm_content like s20-t07. */
+  titleIndex: number;
 };
 
-export function justpasteWatchUrl(id: string): string {
+export function justpasteWatchUrl(id: string, content = ""): string {
   const q = new URLSearchParams({
     utm_source: "justpaste",
     utm_medium: "paste",
     utm_campaign: "organic",
   });
+  if (content) q.set("utm_content", content);
   return `${SITE_ORIGIN}/watch/${encodeURIComponent(id)}?${q}`;
 }
 
@@ -40,12 +43,13 @@ export function justpasteThumbUrl(id: string): string {
   return `${SITE_ORIGIN}/thumb/${encodeURIComponent(id)}`;
 }
 
-export function justpasteHomeUrl(): string {
+export function justpasteHomeUrl(content = ""): string {
   const q = new URLSearchParams({
     utm_source: "justpaste",
     utm_medium: "paste",
     utm_campaign: "organic",
   });
+  if (content) q.set("utm_content", content);
   return `${SITE_ORIGIN}/?${q}`;
 }
 
@@ -113,6 +117,8 @@ export function hookPhrase(value: string, max = 42): string {
     const cut = t.slice(0, max);
     const sp = cut.lastIndexOf(" ");
     t = (sp > 16 ? cut.slice(0, sp) : cut).replace(/[-–—,:]+$/, "").trim();
+    // Never end on a dangling connector ("... Dapur Sambil").
+    t = t.replace(/(?:\s+(?:sambil|di|ke|yang|dan|sama|dengan|untuk|pada|lagi|jadi|dari|buat|si|ada|saat|sedang|with|and|the|of|in|on))+$/i, "").trim();
   }
   return t;
 }
@@ -360,7 +366,8 @@ export function pickCopy(opts: {
   const n = items.length || opts.count;
   const ctx = copyContext(items, n, opts.date);
   const v = opts.variation;
-  const title = fill(TITLE_PATTERNS[mod(v, TITLE_PATTERNS.length)], ctx);
+  const titleIndex = mod(v, TITLE_PATTERNS.length);
+  const title = fill(TITLE_PATTERNS[titleIndex], ctx);
   return {
     title,
     heading: title,
@@ -368,6 +375,7 @@ export function pickCopy(opts: {
     closing: fill(CLOSING_PATTERNS[mod(v, CLOSING_PATTERNS.length)], ctx),
     firstHeading: fill(FIRST_HEADINGS[mod(v, FIRST_HEADINGS.length)], ctx),
     variation: v,
+    titleIndex,
   };
 }
 
@@ -389,8 +397,8 @@ export function allPoolStrings(): string[] {
   return [...TITLE_PATTERNS, ...INTRO_PATTERNS, ...CLOSING_PATTERNS, ...FIRST_HEADINGS, ...THEME_HEADINGS];
 }
 
-function itemHtml(item: JustpasteItem, index: number, withImage: boolean): string {
-  const href = escapeHtml(justpasteWatchUrl(item.id));
+function itemHtml(item: JustpasteItem, index: number, withImage: boolean, content = ""): string {
+  const href = escapeHtml(justpasteWatchUrl(item.id, content));
   const title = escapeHtml(cleanTitle(item.title || item.id));
   const label = `${index}. ${title}`;
   const head = `<p><strong><a href="${href}">${label}</a></strong>`;
@@ -415,17 +423,25 @@ export function plusMentions(text: string): number {
   return (folded.match(/18\s*\+|\bdewasa\b/gi) || []).length;
 }
 
+export type BuildOptions = {
+  /** Videos that get an image (default IMAGE_CAP; Premium accounts allow up to 100 per note). */
+  imageCap?: number;
+  /** utm_content added to every link (e.g. "s20-t07"). */
+  utmContent?: string;
+};
+
 /** Clean, self-contained HTML fragment. No scripts. Number and title stay on one line. */
-export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy): string {
+export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy, opts: BuildOptions = {}): string {
   const title = escapeHtml(copy.heading || copy.title);
   const intro = escapeHtml(copy.intro);
-  const home = justpasteHomeUrl();
-  const thumbCount = Math.min(IMAGE_CAP, items.length);
+  const utm = opts.utmContent || "";
+  const home = justpasteHomeUrl(utm);
+  const thumbCount = Math.min(opts.imageCap ?? IMAGE_CAP, items.length);
   const rest = items.slice(thumbCount);
   const parts = [`<h2>${title}</h2>`, `<p>${intro}</p>`];
   if (thumbCount) {
     parts.push(`<h3>${escapeHtml(copy.firstHeading)}</h3>`);
-    for (let i = 0; i < thumbCount; i++) parts.push(itemHtml(items[i], i + 1, true));
+    for (let i = 0; i < thumbCount; i++) parts.push(itemHtml(items[i], i + 1, true, utm));
   }
   if (rest.length) {
     const groups = groupByTheme(rest);
@@ -435,7 +451,7 @@ export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy): stri
       parts.push(`<h3>${escapeHtml(heading)}</h3>`);
       for (const it of g.items) {
         n += 1;
-        parts.push(itemHtml(it, n, false));
+        parts.push(itemHtml(it, n, false, utm));
       }
     });
   }
@@ -443,15 +459,16 @@ export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy): stri
   return parts.join("\n");
 }
 
-export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy): string {
-  const thumbCount = Math.min(IMAGE_CAP, items.length);
+export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy, opts: BuildOptions = {}): string {
+  const utm = opts.utmContent || "";
+  const thumbCount = Math.min(opts.imageCap ?? IMAGE_CAP, items.length);
   const rest = items.slice(thumbCount);
-  const home = justpasteHomeUrl();
+  const home = justpasteHomeUrl(utm);
   const lines = [copy.title, "", copy.intro, "", copy.firstHeading, ""];
   for (let i = 0; i < thumbCount; i++) {
     const it = items[i];
     lines.push(`${i + 1}. ${cleanTitle(it.title || it.id)}`);
-    lines.push(justpasteWatchUrl(it.id));
+    lines.push(justpasteWatchUrl(it.id, utm));
     lines.push("");
   }
   if (rest.length) {
@@ -463,7 +480,7 @@ export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy): str
       for (const it of g.items) {
         n += 1;
         lines.push(`${n}. ${cleanTitle(it.title || it.id)}`);
-        lines.push(justpasteWatchUrl(it.id));
+        lines.push(justpasteWatchUrl(it.id, utm));
         lines.push("");
       }
     });
@@ -545,5 +562,5 @@ export function countImages(html: string): number {
 }
 
 export function htmlLooksSafe(html: string): boolean {
-  return !/<\/?script\b|javascript:|on\w+\s*=|<iframe\b|<object\b|<embed\b/i.test(html);
+  return !/<\/?script\b|javascript:|<[^>]*\son[a-z]+\s*=|<iframe\b|<object\b|<embed\b/i.test(html);
 }

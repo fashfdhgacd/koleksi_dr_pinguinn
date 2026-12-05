@@ -1,0 +1,97 @@
+# justpaste.it auto-post: 5 catatan publik per hari, tiap catatan 50 video (kebanyakan terbaru yang
+# belum pernah diposting + sekitar 12 populer), semua pakai gambar, maksimal 6 tag, link pakai UTM
+# utm_source=justpaste&utm_medium=paste&utm_campaign=organic&utm_content=sHH-tNN.
+# Jadwal WIB 07, 12, 17, 20, 23 = cron 00, 05, 10, 13, 16 UTC, ditambah jitter acak 0-20 menit.
+# Naik ke 8/hari nanti: tambah cron 02, 08, 18 UTC (09.00, 15.00, 01.00 WIB) + SLOTS_WIB dan
+# POSTS_PER_DAY di scripts/lib/justpaste-post-lib.mjs. Jangan diubah sekarang.
+# justpaste.it tidak punya API resmi: scripts/lib/justpaste-client.mjs meniru panggilan JSON situsnya
+# (login, new-article, save-article), sama seperti library JustPaste.py.
+# Secret: JUSTPASTE_EMAIL, JUSTPASTE_PASSWORD (tidak pernah dicetak). Tanpa secret job hanya SKIP.
+# Posting nyata baru jalan kalau "enabled": true di data/justpaste-posted.json (default false) dan akun
+# Premium aktif; kalau login ditolak / captcha muncul job berhenti, tulis block ke state, tidak mengulang.
+# State data/justpaste-posted.json (id yang sudah diposting, URL, tag) di-commit pakai [skip ci].
+name: Justpaste post
+
+on:
+  schedule:
+    - cron: "0 0,5,10,13,16 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: susun postingan (HTML jadi artifact), tanpa login dan tanpa posting"
+        type: boolean
+        default: true
+      check_login:
+        description: "Cek login saja (tanpa posting): tampilkan premiumLevel akun"
+        type: boolean
+        default: false
+      ignore_premium_check:
+        description: "Tetap coba posting walau akun belum terdeteksi Premium"
+        type: boolean
+        default: false
+      reset_block:
+        description: "Hapus block (login ditolak / captcha) yang tersimpan di state"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: justpaste-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Jitter acak 0-20 menit (hanya jadwal otomatis)
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          s=$((RANDOM % 1201))
+          echo "Tunggu ${s} detik sebelum posting."
+          sleep "$s"
+
+      - name: Post to justpaste.it
+        env:
+          JUSTPASTE_EMAIL: ${{ secrets.JUSTPASTE_EMAIL }}
+          JUSTPASTE_PASSWORD: ${{ secrets.JUSTPASTE_PASSWORD }}
+          JUSTPASTE_IGNORE_PREMIUM: ${{ inputs.ignore_premium_check && '1' || '' }}
+          JUSTPASTE_RESET_BLOCK: ${{ inputs.reset_block && '1' || '' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+          CHECK_LOGIN: ${{ github.event_name == 'workflow_dispatch' && inputs.check_login && '1' || '' }}
+        run: |
+          flags=""
+          [ -n "$DRY_RUN" ] && flags="--dry-run"
+          [ -n "$CHECK_LOGIN" ] && flags="--check-login"
+          node --experimental-strip-types --no-warnings scripts/justpaste-post.mjs $flags
+
+      - name: Upload dry-run output
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: justpaste-dry-run
+          path: justpaste-dry-run/
+          if-no-files-found: ignore
+
+      - name: Commit state (only if changed)
+        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && (inputs.dry_run || inputs.check_login)) }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/justpaste-posted.json
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "chore: Justpaste post state ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
