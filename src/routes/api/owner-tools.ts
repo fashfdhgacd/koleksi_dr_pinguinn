@@ -285,14 +285,19 @@ function json(data: unknown, status = 200): Response {
 async function handleJustpasteLatest(body: { limit?: number }) {
   const limit = Math.min(POOL_LIMIT, Math.max(1, Math.floor(Number(body.limit) || POOL_LIMIT)));
   const page = await listAllNewest(1, limit);
-  const items: { id: string; title: string }[] = [];
+  const items: { id: string; title: string; category: string }[] = [];
   const seen = new Set<string>();
   for (const it of page.items) {
     const id = String(it?.id || "").trim();
     if (!id || seen.has(id)) continue;
     if (excludedFromOverview(id, it.title)) continue;
     seen.add(id);
-    items.push({ id, title: String(it.title || id) });
+    const slug = String(it.category || "").trim();
+    items.push({
+      id,
+      title: String(it.title || id),
+      category: findCategory(slug)?.label || slug,
+    });
   }
   return json({ ok: true, items, total: page.total, count: items.length });
 }

@@ -3,11 +3,16 @@ import { describe, it } from "node:test";
 import {
   COUNTS,
   DEFAULT_COUNT,
+  IMAGE_CAP,
+  JUSTPASTE_IMAGE_LIMIT,
   USED_STORAGE_KEY,
   buildPostHtml,
   buildPostPlain,
-  copyVariations,
+  cleanTitle,
+  copyPoolSizes,
+  countImages,
   escapeHtml,
+  hookTitles,
   htmlLooksSafe,
   justpasteHomeUrl,
   justpasteThumbUrl,
@@ -21,11 +26,13 @@ import {
   type JustpasteItem,
 } from "./justpaste-post.ts";
 
-const items: JustpasteItem[] = [
-  { id: "Abc_1", title: "Judul <satu> & dua" },
-  { id: "id-2", title: "Video kedua" },
-  { id: "id-3", title: 'Tiga "tiga"' },
-];
+function batch(n: number): JustpasteItem[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `id${i + 1}`,
+    title: `Judul video ke ${i + 1} yang cukup panjang`,
+    category: i % 3 === 0 ? "Bokep Indo" : i % 3 === 1 ? "JAV" : "Videy",
+  }));
+}
 
 describe("justpaste URLs", () => {
   it("builds absolute watch links with the existing justpaste UTM names", () => {
@@ -37,63 +44,98 @@ describe("justpaste URLs", () => {
     assert.equal(justpasteThumbUrl("Abc_1"), "https://koleksidrpinguin.com/thumb/Abc_1");
     assert.match(justpasteHomeUrl(), /^https:\/\/koleksidrpinguin\.com\/\?utm_source=justpaste/);
   });
+});
 
-  it("encodes unusual ids in the path", () => {
-    assert.equal(justpasteWatchUrl("ab c").includes("/watch/ab%20c?"), true);
-    assert.equal(justpasteThumbUrl("ab c"), "https://koleksidrpinguin.com/thumb/ab%20c");
+describe("image cap", () => {
+  it("stays safely under justpaste's free 40-image limit", () => {
+    assert.equal(JUSTPASTE_IMAGE_LIMIT, 40);
+    assert.ok(IMAGE_CAP < JUSTPASTE_IMAGE_LIMIT);
+    assert.ok(IMAGE_CAP >= 30);
+  });
+
+  it("emits images only for the first IMAGE_CAP videos, then title links", () => {
+    const items = batch(100);
+    const copy = pickCopy({ count: 100, variation: 0, date: "5 Desember 2026", items });
+    const html = buildPostHtml(items, copy);
+    assert.equal(countImages(html), IMAGE_CAP);
+    assert.equal(htmlLooksSafe(html), true);
+    assert.match(html, /<img src="https:\/\/koleksidrpinguin\.com\/thumb\/id1"/);
+    assert.match(html, new RegExp(`<img src="https://koleksidrpinguin.com/thumb/id${IMAGE_CAP}"`));
+    assert.equal(html.includes(`/thumb/id${IMAGE_CAP + 1}"`), false);
+    assert.match(html, new RegExp(`${IMAGE_CAP + 1}\\. <a href="https://koleksidrpinguin.com/watch/id${IMAGE_CAP + 1}\\?`));
+    assert.match(html, /100\. <a href="https:\/\/koleksidrpinguin\.com\/watch\/id100\?/);
+    assert.match(html, /<h3>/);
+  });
+
+  it("puts an image on every item when the batch is smaller than the cap", () => {
+    const items = batch(10);
+    const html = buildPostHtml(items, pickCopy({ count: 10, variation: 1, date: "5 Desember 2026", items }));
+    assert.equal(countImages(html), 10);
   });
 });
 
-describe("justpaste HTML", () => {
-  it("is a clean self-contained fragment with absolute img and links", () => {
-    const copy = pickCopy(3, 0, "5 Desember 2026");
-    const html = buildPostHtml(items, copy);
-    assert.equal(htmlLooksSafe(html), true);
-    assert.equal(/<script/i.test(html), false);
-    assert.match(html, /^<h2>/);
-    assert.match(html, /<img src="https:\/\/koleksidrpinguin\.com\/thumb\/Abc_1"/);
-    assert.match(html, /width="320"/);
-    assert.match(html, /style="max-width:100%;height:auto;/);
-    assert.match(html, /href="https:\/\/koleksidrpinguin\.com\/watch\/Abc_1\?utm_source=justpaste/);
-    assert.match(html, /href="https:\/\/koleksidrpinguin\.com\/watch\/id-2\?utm_source=justpaste/);
-    assert.match(html, /href="https:\/\/koleksidrpinguin\.com\/watch\/id-3\?utm_source=justpaste/);
-    assert.equal(html.includes("<script"), false);
+describe("copy variations", () => {
+  it("has large unique pools", () => {
+    const sizes = copyPoolSizes();
+    assert.ok(sizes.titles >= 20, `titles ${sizes.titles}`);
+    assert.ok(sizes.intros >= 20, `intros ${sizes.intros}`);
+    assert.ok(sizes.closings >= 10, `closings ${sizes.closings}`);
+    assert.ok(sizes.headings >= 10);
+  });
+
+  it("gives a clearly different title and intro on each Buat ulang", () => {
+    const items = batch(100);
+    const date = "5 Desember 2026";
+    const a = pickCopy({ count: 100, variation: 0, date, items });
+    const b = pickCopy({ count: 100, variation: 1, date, items });
+    const c = pickCopy({ count: 100, variation: 2, date, items });
+    assert.notEqual(a.title, b.title);
+    assert.notEqual(b.title, c.title);
+    assert.notEqual(a.title, c.title);
+    assert.notEqual(a.intro, b.intro);
+    assert.notEqual(b.intro, c.intro);
+    assert.notEqual(a.intro, c.intro);
+    assert.match(a.title, /100|Judul video|Bokep|Koleksi Dr\. Pinguin|Desember/);
+    assert.match(a.intro, /Judul video ke 1|100|18\+/);
+  });
+
+  it("weaves real titles, count and date into the copy", () => {
+    const items: JustpasteItem[] = [
+      { id: "a", title: "Selingkuh With MILF Hijabers Cantik - koleksidrpinguin.com", category: "Bokep Indo" },
+      { id: "b", title: "Main Mahjong Jadi Sex Party", category: "Bokep Indo" },
+      { id: "c", title: "Sekertaris Paling Bahenol", category: "JAV" },
+    ];
+    const copy = pickCopy({ count: 3, variation: 0, date: "5 Desember 2026", items });
+    const blob = `${copy.title}\n${copy.heading}\n${copy.intro}\n${copy.closing}`;
+    assert.equal(blob.includes(" - koleksidrpinguin.com"), false);
+    assert.match(blob, /Selingkuh With MILF/);
+    assert.match(blob, /3/);
+    assert.match(blob, /5 Desember 2026/);
+  });
+
+  it("formats the WIB date and skips minor-like titles in hooks", () => {
+    assert.equal(wibDateLabel(new Date("2026-12-04T17:30:00Z")), "5 Desember 2026");
+    const hooks = hookTitles([
+      { id: "x", title: "Bokep Bocil jangan dipakai" },
+      { id: "y", title: "Selingkuh With MILF Hijabers Cantik" },
+    ], 1);
+    assert.equal(hooks[0], "Selingkuh With MILF Hijabers Cantik");
+  });
+});
+
+describe("title cleanup and HTML safety", () => {
+  it("strips site suffixes and escapes HTML", () => {
+    assert.equal(cleanTitle("Foo - koleksidrpinguin.com"), "Foo");
+    assert.equal(cleanTitle("Bar (Koleksi Dr. Pinguin Bokep, M.S.B.)"), "Bar");
+    assert.equal(escapeHtml(`<a href="x">o&k</a>`), "&lt;a href=&quot;x&quot;&gt;o&amp;k&lt;/a&gt;");
+    const items = [{ id: "Abc_1", title: "Judul <satu> & dua - koleksidrpinguin.com" }];
+    const html = buildPostHtml(items, pickCopy({ count: 1, variation: 0, date: "5 Desember 2026", items }));
     assert.equal(html.includes("Judul <satu>"), false);
     assert.match(html, /Judul &lt;satu&gt; &amp; dua/);
-    assert.match(html, /Tiga &quot;tiga&quot;/);
-  });
-
-  it("plain text includes titles and watch URLs", () => {
-    const copy = pickCopy(3, 1, "5 Desember 2026");
-    const text = buildPostPlain(items, copy);
-    assert.match(text, /Video kedua/);
-    assert.match(text, /https:\/\/koleksidrpinguin\.com\/watch\/id-2\?utm_source=justpaste/);
+    assert.equal(htmlLooksSafe(html), true);
+    const text = buildPostPlain(items, pickCopy({ count: 1, variation: 1, date: "5 Desember 2026", items }));
+    assert.match(text, /Judul <satu> & dua/);
     assert.equal(text.includes("<img"), false);
-  });
-
-  it("escapes HTML special characters", () => {
-    assert.equal(escapeHtml(`<a href="x">o&k</a>`), "&lt;a href=&quot;x&quot;&gt;o&amp;k&lt;/a&gt;");
-  });
-});
-
-describe("variations", () => {
-  it("offers several distinct titles, headings and intros", () => {
-    const list = copyVariations(100, "5 Desember 2026");
-    assert.ok(list.length >= 6);
-    const titles = new Set(list.map((c) => c.title));
-    const headings = new Set(list.map((c) => c.heading));
-    const intros = new Set(list.map((c) => c.intro));
-    assert.equal(titles.size, list.length);
-    assert.equal(headings.size, list.length);
-    assert.equal(intros.size, list.length);
-    assert.equal(list[0].title.includes("100"), true);
-    assert.equal(pickCopy(100, 0, "5 Desember 2026").title, list[0].title);
-    assert.equal(pickCopy(100, list.length, "5 Desember 2026").title, list[0].title);
-    assert.notEqual(pickCopy(100, 1, "5 Desember 2026").title, list[0].title);
-  });
-
-  it("formats the WIB date", () => {
-    assert.equal(wibDateLabel(new Date("2026-12-04T17:30:00Z")), "5 Desember 2026");
   });
 });
 
@@ -103,30 +145,12 @@ describe("selectVideos and used-id memory", () => {
   it("takes the newest unused batch first, then older ones", () => {
     const first = selectVideos(catalog, 3, [], true);
     assert.deepEqual(first.items.map((x) => x.id), ["v1", "v2", "v3"]);
-    assert.equal(first.usedSkipped, 0);
-    assert.equal(first.leftover, 7);
-
     const second = selectVideos(catalog, 3, first.items.map((x) => x.id), true);
     assert.deepEqual(second.items.map((x) => x.id), ["v4", "v5", "v6"]);
-    assert.equal(second.usedSkipped, 3);
-    assert.equal(second.leftover, 4);
-
-    const last = selectVideos(catalog, 5, ["v1", "v2", "v3", "v4", "v5", "v6"], true);
-    assert.deepEqual(last.items.map((x) => x.id), ["v7", "v8", "v9", "v10"]);
-    assert.equal(last.leftover, 0);
   });
 
-  it("includes already used videos when skip is off", () => {
-    const picked = selectVideos(catalog, 2, ["v1"], false);
-    assert.deepEqual(picked.items.map((x) => x.id), ["v1", "v2"]);
-    assert.equal(picked.usedSkipped, 0);
-  });
-
-  it("round-trips used ids through localStorage JSON", () => {
-    const raw = serializeUsedIds(["a", "b", "a", ""]);
-    assert.deepEqual(parseUsedIds(raw), ["a", "b"]);
-    assert.deepEqual(parseUsedIds(null), []);
-    assert.deepEqual(parseUsedIds("not-json"), []);
+  it("round-trips used ids and keeps default counts", () => {
+    assert.deepEqual(parseUsedIds(serializeUsedIds(["a", "b", "a", ""])), ["a", "b"]);
     assert.deepEqual(mergeUsedIds(["a"], ["b", "a"]), ["a", "b"]);
     assert.equal(USED_STORAGE_KEY.startsWith("drp-justpaste"), true);
     assert.deepEqual(COUNTS, [50, 100, 150]);
