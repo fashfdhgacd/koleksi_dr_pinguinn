@@ -285,3 +285,35 @@ describe("selectVideos and used-id memory", () => {
     assert.equal(DEFAULT_COUNT, 100);
   });
 });
+
+describe("auto-poster options", () => {
+  it("adds utm_content to every link and honours imageCap 100 for a 50-video post", () => {
+    const items = batch(50);
+    const copy = pickCopy({ count: 50, variation: 7, date: "5 Desember 2026", items });
+    const html = buildPostHtml(items, copy, { imageCap: 100, utmContent: "s20-t07" });
+    assert.equal(countImages(html), 50);
+    assert.equal(htmlLooksSafe(html), true);
+    const links = html.match(/https:\/\/koleksidrpinguin\.com\/(?:watch\/[^"]+|\?[^"]+)/g) || [];
+    assert.ok(links.length >= 101);
+    for (const l of links) assert.match(l, /utm_content=s20-t07/);
+    const text = buildPostPlain(items, copy, { imageCap: 100, utmContent: "s20-t07" });
+    assert.match(text, /watch\/id1\?utm_source=justpaste&utm_medium=paste&utm_campaign=organic&utm_content=s20-t07/);
+    assert.equal(copy.titleIndex >= 0 && copy.titleIndex < copyPoolSizes().titles, true);
+    assert.equal(justpasteWatchUrl("a"), "https://koleksidrpinguin.com/watch/a?utm_source=justpaste&utm_medium=paste&utm_campaign=organic");
+  });
+
+  it("htmlLooksSafe does not trip on utm_content but still catches real handlers", () => {
+    assert.equal(htmlLooksSafe('<a href="https://x.test/?utm_content=s17-t01">x</a>'), true);
+    assert.equal(htmlLooksSafe('<img src="x" onerror="alert(1)">'), false);
+    assert.equal(htmlLooksSafe("<script>1</script>"), false);
+  });
+});
+
+describe("hook phrases", () => {
+  it("never cut a title off on a dangling connector", async () => {
+    const { hookPhrase } = await import("./justpaste-post.ts");
+    const out = hookPhrase("Live Sama Cewek Cantik Di Dapur Sambil Masak Nasi Goreng Enak", 40);
+    assert.equal(/\b(sambil|di|dan|yang|sama)$/i.test(out), false, out);
+    assert.ok(out.length <= 40);
+  });
+});
