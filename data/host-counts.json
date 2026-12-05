@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-03",
+  "date": "2026-12-05",
   "counts": {
+    "LuluStream": 1587,
+    "Byse": 1085,
+    "Vidara": 419,
     "Videy": 746,
-    "Byse": 1006,
-    "Vidara": 358,
-    "LuluStream": 1516,
     "MXDrop": 310,
     "IndoAV": 6152,
     "Streamtape": 1062,
@@ -13,12 +13,14 @@
     "Putarin": 1706
   },
   "recent3d": {
-    "Videy": 107
+    "LuluStream": 71,
+    "Byse": 79,
+    "Vidara": 61,
+    "Videy": 78
   },
   "topHosts": {
-    "Videy": [
-      "videy.co",
-      "cdn2.aceimg.com"
+    "LuluStream": [
+      "lplaygo.com"
     ],
     "Byse": [
       "bysejikuar.com"
@@ -26,8 +28,9 @@
     "Vidara": [
       "vidara.to"
     ],
-    "LuluStream": [
-      "lplaygo.com"
+    "Videy": [
+      "videy.co",
+      "cdn2.aceimg.com"
     ],
     "MXDrop": [
       "mxdrop.sx"
