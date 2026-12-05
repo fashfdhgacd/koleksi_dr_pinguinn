@@ -6,6 +6,8 @@ import { ownerToast } from "@/components/owner-dashboard-shared";
 import {
   COUNTS,
   DEFAULT_COUNT,
+  IMAGE_CAP,
+  JUSTPASTE_IMAGE_LIMIT,
   JUSTPASTE_ORIGIN,
   POOL_LIMIT,
   USED_STORAGE_KEY,
@@ -123,7 +125,10 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
     () => selectVideos(catalog, count, usedIds, skipUsed),
     [catalog, count, usedIds, skipUsed],
   );
-  const copy = useMemo(() => pickCopy(picked.items.length || count, variation, date), [picked.items.length, count, variation, date]);
+  const copy = useMemo(
+    () => pickCopy({ count: picked.items.length || count, variation, date, items: picked.items }),
+    [picked.items, count, variation, date],
+  );
   const html = useMemo(() => (picked.items.length ? buildPostHtml(picked.items, copy) : ""), [picked.items, copy]);
   const plain = useMemo(() => (picked.items.length ? buildPostPlain(picked.items, copy) : ""), [picked.items, copy]);
 
@@ -196,7 +201,9 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
     <section className="rounded-xl border border-white/[0.07] border-t-[#2dd4bf]/35 bg-[#121215] p-4 min-w-0">
       <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2dd4bf]">Posting Justpaste</h2>
       <p className="mt-1 text-xs text-zinc-500">
-        Siapkan HTML untuk ditempel di justpaste.it. Tidak dikirim otomatis; kamu yang terbitkan di akunmu.
+        Siapkan HTML untuk ditempel di justpaste.it. Tidak dikirim otomatis; kamu yang terbitkan di akunmu. Gambar hanya
+        untuk {IMAGE_CAP} video pertama (batas akun biasa di justpaste adalah {JUSTPASTE_IMAGE_LIMIT} gambar per catatan);
+        sisanya judul dan tautan. Tekan Buat ulang kalau mau judul dan pembuka yang lain.
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -253,6 +260,8 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
             : empty
               ? "Semua video di daftar terbaru sudah pernah dipakai. Reset daftar, atau matikan lewati."
               : `${picked.items.length} video siap${short ? ` (kurang dari ${count}, daftar terbaru hampir habis)` : ""}${
+                  picked.items.length > IMAGE_CAP ? ` · ${IMAGE_CAP} pakai gambar, sisanya tautan` : ""
+                }${
                   skipUsed && usedIds.length ? ` · ${usedIds.length} sudah dipakai di browser ini` : ""
                 }${picked.leftover ? ` · sisa ${picked.leftover} belum dipakai` : ""}${
                   poolTotal ? ` · dari ${Math.min(catalog.length, poolTotal)} judul terbaru` : ""
@@ -293,7 +302,7 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
         <div className="mt-4">
           <p className="text-[11px] uppercase tracking-wide text-zinc-500">Pratinjau</p>
           <div
-            className="mt-2 max-h-64 overflow-auto rounded-lg border border-white/[0.08] bg-[#0f0f11] p-3 text-sm text-zinc-200 [&_a]:text-[#2dd4bf] [&_a]:underline [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_img]:mb-1 [&_img]:max-w-[320px] [&_p]:mb-3"
+            className="mt-2 max-h-64 overflow-auto rounded-lg border border-white/[0.08] bg-[#0f0f11] p-3 text-sm text-zinc-200 [&_a]:text-[#2dd4bf] [&_a]:underline [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-3 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-zinc-300 [&_img]:mb-1 [&_img]:max-w-[320px] [&_p]:mb-3"
             dangerouslySetInnerHTML={{ __html: htmlLooksSafe(html) ? html : "" }}
           />
         </div>
