@@ -317,3 +317,52 @@ describe("hook phrases", () => {
     assert.ok(out.length <= 40);
   });
 });
+
+describe("promo channels", () => {
+  it("lists only verified official channels, with promo UTM on our own sites only", async () => {
+    const { PROMO_LINKS, promoHref } = await import("./justpaste-post.ts");
+    const ids = PROMO_LINKS.map((l) => l.id);
+    assert.deepEqual(ids, ["videyy", "videqsss", "telegram", "bluesky", "myvidster"]);
+    const by = Object.fromEntries(PROMO_LINKS.map((l) => [l.id, l]));
+    assert.equal(by.videyy.href, "https://videyy.icu/");
+    assert.equal(by.videqsss.href, "https://videqsss.icu/");
+    assert.equal(by.telegram.href, "https://t.me/kododks");
+    assert.equal(by.bluesky.href, "https://bsky.app/profile/koleksidrpinguin1.bsky.social");
+    assert.equal(by.myvidster.href, "https://www.myvidster.com/profile/readmi559");
+    assert.match(promoHref(by.videyy), /utm_source=justpaste&utm_medium=paste&utm_campaign=promo/);
+    assert.match(promoHref(by.videqsss), /utm_source=justpaste&utm_medium=paste&utm_campaign=promo/);
+    assert.equal(promoHref(by.telegram), "https://t.me/kododks");
+    assert.equal(promoHref(by.telegram).includes("utm_"), false);
+    assert.equal(promoHref(by.bluesky).includes("utm_"), false);
+    assert.equal(promoHref(by.myvidster).includes("utm_"), false);
+  });
+
+  it("puts a short promo line after the intro and a promo block in the closing, rotating the wording", () => {
+    const items = batch(8);
+    const seenTop = new Set();
+    const seenClose = new Set();
+    for (let v = 0; v < 12; v++) {
+      const copy = pickCopy({ count: 8, variation: v, date: "5 Desember 2026", items });
+      const html = buildPostHtml(items, copy);
+      const text = buildPostPlain(items, copy);
+      const blob = `${copy.promoTop}\n${copy.promoClosing}\n${html}\n${text}`;
+      assert.match(html, /<p>.*<a href="https:\/\/videyy\.icu\/\?utm_source=justpaste&amp;utm_medium=paste&amp;utm_campaign=promo">videyy\.icu<\/a>/);
+      assert.match(html, /<a href="https:\/\/videqsss\.icu\/\?utm_source=justpaste&amp;utm_medium=paste&amp;utm_campaign=promo">videqsss\.icu<\/a>/);
+      assert.match(html, /<a href="https:\/\/t\.me\/kododks">t\.me\/kododks<\/a>/);
+      assert.match(html, /<a href="https:\/\/bsky\.app\/profile\/koleksidrpinguin1\.bsky\.social">@koleksidrpinguin1<\/a>/);
+      assert.match(html, /<a href="https:\/\/www\.myvidster\.com\/profile\/readmi559">readmi559<\/a>/);
+      assert.equal(html.includes("utm_campaign=promo") && /t\.me\/kododks\?/.test(html), false);
+      assert.match(text, /videyy\.icu \(https:\/\/videyy\.icu\/\?utm_source=justpaste&utm_medium=paste&utm_campaign=promo\)/);
+      assert.match(text, /https:\/\/t\.me\/kododks/);
+      assert.equal(/t\.me\/kododks\?/.test(text), false);
+      assert.equal(/pornwhitelist|thepornlist|fivestarpornsites|nichepornsites|theninjarank|adultlist|pornfreesites|biglistofporn/i.test(blob), false);
+      assert.equal(/[\u{1F300}-\u{1FAFF}]/u.test(blob), false);
+      seenTop.add(copy.promoTop);
+      seenClose.add(copy.promoClosing);
+    }
+    assert.ok(seenTop.size >= 5, `top variants ${seenTop.size}`);
+    assert.ok(seenClose.size >= 5, `closing variants ${seenClose.size}`);
+    assert.ok((copyPoolSizes().promoTops || 0) >= 6);
+    assert.ok((copyPoolSizes().promoClosings || 0) >= 6);
+  });
+});

@@ -2,7 +2,8 @@
  * Justpaste.it post builder for the /pemilik panel.
  * Pure helpers: no network, no KV, no secrets, no runtime AI. Used IDs stay in localStorage.
  *
- * Links: utm_source=justpaste&utm_medium=paste&utm_campaign=organic
+ * Watch links: utm_source=justpaste&utm_medium=paste&utm_campaign=organic
+ * Promo links on our own sites (videyy.icu, videqsss.icu): utm_campaign=promo.
  * Images: only the first IMAGE_CAP videos (Justpaste free/registered cap is 40).
  */
 
@@ -27,6 +28,10 @@ export type JustpasteCopy = {
   variation: number;
   /** Index of the title pattern used (0-based), for utm_content like s20-t07. */
   titleIndex: number;
+  /** Short line under the intro; placeholders like {videyy} are filled at build time. */
+  promoTop: string;
+  /** Short promo block after the closing CTA. */
+  promoClosing: string;
 };
 
 export function justpasteWatchUrl(id: string, content = ""): string {
@@ -51,6 +56,81 @@ export function justpasteHomeUrl(content = ""): string {
   });
   if (content) q.set("utm_content", content);
   return `${SITE_ORIGIN}/?${q}`;
+}
+
+
+/** UTM on promo links that point at our own sites (never on t.me). */
+export const PROMO_UTM = {
+  utm_source: "justpaste",
+  utm_medium: "paste",
+  utm_campaign: "promo",
+} as const;
+
+export type PromoLink = {
+  id: "videyy" | "videqsss" | "telegram" | "bluesky" | "myvidster";
+  label: string;
+  href: string;
+  /** True only for sites we operate; those get PROMO_UTM. */
+  ownSite: boolean;
+};
+
+/**
+ * Official channels verified in the repo or on the live site.
+ * - videyy.icu / videqsss.icu: satellite sites, listed on /teman as situs saudara.
+ * - Telegram https://t.me/kododks: public channel titled koleksidrpinguin.com.
+ * - Bluesky: the auto-poster account koleksidrpinguin1.bsky.social.
+ * - MyVidster: the auto-bookmark account readmi559.
+ * Partner directories on /teman are third-party listings, not ours, so they stay out.
+ */
+export const PROMO_LINKS: readonly PromoLink[] = [
+  { id: "videyy", label: "videyy.icu", href: "https://videyy.icu/", ownSite: true },
+  { id: "videqsss", label: "videqsss.icu", href: "https://videqsss.icu/", ownSite: true },
+  { id: "telegram", label: "t.me/kododks", href: "https://t.me/kododks", ownSite: false },
+  { id: "bluesky", label: "@koleksidrpinguin1", href: "https://bsky.app/profile/koleksidrpinguin1.bsky.social", ownSite: false },
+  { id: "myvidster", label: "readmi559", href: "https://www.myvidster.com/profile/readmi559", ownSite: false },
+];
+
+export function promoHref(link: PromoLink): string {
+  if (!link.ownSite) return link.href;
+  const url = new URL(link.href);
+  url.searchParams.set("utm_source", PROMO_UTM.utm_source);
+  url.searchParams.set("utm_medium", PROMO_UTM.utm_medium);
+  url.searchParams.set("utm_campaign", PROMO_UTM.utm_campaign);
+  return url.toString();
+}
+
+export function promoById(id: PromoLink["id"]): PromoLink {
+  const found = PROMO_LINKS.find((l) => l.id === id);
+  if (!found) throw new Error(`unknown promo id ${id}`);
+  return found;
+}
+
+const PROMO_TOP_PATTERNS = [
+  "Mirror: {videyy} \u00b7 {videqsss}. Telegram: {telegram}.",
+  "Situs lain: {videyy} dan {videqsss}. Channel Telegram: {telegram}.",
+  "Juga ada di {videyy}, {videqsss}, dan Telegram {telegram}.",
+  "Mirror & Telegram: {videyy} \u00b7 {videqsss} \u00b7 {telegram}.",
+  "Saluran lain: {telegram}, plus mirror {videyy} dan {videqsss}.",
+  "Videy: {videyy} \u00b7 Indo: {videqsss} \u00b7 Telegram: {telegram}.",
+];
+
+const PROMO_CLOSING_PATTERNS = [
+  "Situs saudara: {videyy} dan {videqsss}. Channel Telegram: {telegram}. Bluesky: {bluesky}. MyVidster: {myvidster}.",
+  "Kalau mau yang lebih banyak: {videyy}, {videqsss}, atau channel Telegram {telegram}. Ada juga di Bluesky ({bluesky}) dan MyVidster ({myvidster}).",
+  "Telegram: {telegram}. Mirror: {videyy} \u00b7 {videqsss}. Akun resmi: {bluesky} dan {myvidster}.",
+  "Ikut update di Telegram {telegram}. Mirror: {videyy} dan {videqsss}. Bluesky {bluesky}, MyVidster {myvidster}.",
+  "Channel resmi: {telegram}. Situs lain: {videyy}, {videqsss}. Bluesky: {bluesky}. MyVidster: {myvidster}.",
+  "Mirror {videyy} dan {videqsss}, channel Telegram {telegram}, plus Bluesky {bluesky} dan MyVidster {myvidster}.",
+];
+
+/** Fill {videyy}/{telegram}/\u2026 with HTML anchors or plain "label (url)" text. */
+export function fillPromo(template: string, mode: "html" | "plain"): string {
+  return String(template || "").replace(/\{(videyy|videqsss|telegram|bluesky|myvidster)\}/g, (_, id: PromoLink["id"]) => {
+    const link = promoById(id);
+    const href = promoHref(link);
+    if (mode === "html") return `<a href="${escapeHtml(href)}">${escapeHtml(link.label)}</a>`;
+    return link.ownSite ? `${link.label} (${href})` : href;
+  });
 }
 
 export function wibDateLabel(now = new Date()): string {
@@ -374,6 +454,8 @@ export function pickCopy(opts: {
     intro: fill(INTRO_PATTERNS[mod(v, INTRO_PATTERNS.length)], ctx),
     closing: fill(CLOSING_PATTERNS[mod(v, CLOSING_PATTERNS.length)], ctx),
     firstHeading: fill(FIRST_HEADINGS[mod(v, FIRST_HEADINGS.length)], ctx),
+    promoTop: PROMO_TOP_PATTERNS[mod(v, PROMO_TOP_PATTERNS.length)],
+    promoClosing: PROMO_CLOSING_PATTERNS[mod(v, PROMO_CLOSING_PATTERNS.length)],
     variation: v,
     titleIndex,
   };
@@ -384,17 +466,19 @@ export function themeHeading(theme: string, variation: number, offset = 0): stri
   return tmpl.replace(/\{theme\}/g, theme);
 }
 
-export function copyPoolSizes(): { titles: number; intros: number; closings: number; firstHeadings: number } {
+export function copyPoolSizes(): { titles: number; intros: number; closings: number; firstHeadings: number; promoTops: number; promoClosings: number } {
   return {
     titles: TITLE_PATTERNS.length,
     intros: INTRO_PATTERNS.length,
     closings: CLOSING_PATTERNS.length,
     firstHeadings: FIRST_HEADINGS.length,
+    promoTops: PROMO_TOP_PATTERNS.length,
+    promoClosings: PROMO_CLOSING_PATTERNS.length,
   };
 }
 
 export function allPoolStrings(): string[] {
-  return [...TITLE_PATTERNS, ...INTRO_PATTERNS, ...CLOSING_PATTERNS, ...FIRST_HEADINGS, ...THEME_HEADINGS];
+  return [...TITLE_PATTERNS, ...INTRO_PATTERNS, ...CLOSING_PATTERNS, ...FIRST_HEADINGS, ...THEME_HEADINGS, ...PROMO_TOP_PATTERNS, ...PROMO_CLOSING_PATTERNS];
 }
 
 function itemHtml(item: JustpasteItem, index: number, withImage: boolean, content = ""): string {
@@ -438,7 +522,7 @@ export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy, opts:
   const home = justpasteHomeUrl(utm);
   const thumbCount = Math.min(opts.imageCap ?? IMAGE_CAP, items.length);
   const rest = items.slice(thumbCount);
-  const parts = [`<h2>${title}</h2>`, `<p>${intro}</p>`];
+  const parts = [`<h2>${title}</h2>`, `<p>${intro}</p>`, `<p>${fillPromo(copy.promoTop, "html")}</p>`];
   if (thumbCount) {
     parts.push(`<h3>${escapeHtml(copy.firstHeading)}</h3>`);
     for (let i = 0; i < thumbCount; i++) parts.push(itemHtml(items[i], i + 1, true, utm));
@@ -456,6 +540,7 @@ export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy, opts:
     });
   }
   parts.push(`<p>${linkClosing(copy.closing, home)}</p>`);
+  parts.push(`<p>${fillPromo(copy.promoClosing, "html")}</p>`);
   return parts.join("\n");
 }
 
@@ -464,7 +549,7 @@ export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy, opts
   const thumbCount = Math.min(opts.imageCap ?? IMAGE_CAP, items.length);
   const rest = items.slice(thumbCount);
   const home = justpasteHomeUrl(utm);
-  const lines = [copy.title, "", copy.intro, "", copy.firstHeading, ""];
+  const lines = [copy.title, "", copy.intro, "", fillPromo(copy.promoTop, "plain"), "", copy.firstHeading, ""];
   for (let i = 0; i < thumbCount; i++) {
     const it = items[i];
     lines.push(`${i + 1}. ${cleanTitle(it.title || it.id)}`);
@@ -486,6 +571,8 @@ export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy, opts
     });
   }
   lines.push(plainClosing(copy.closing, home));
+  lines.push("");
+  lines.push(fillPromo(copy.promoClosing, "plain"));
   return lines.join("\n").trim() + "\n";
 }
 
