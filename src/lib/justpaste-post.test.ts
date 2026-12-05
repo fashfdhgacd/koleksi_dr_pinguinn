@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import {
   COUNTS,
   DEFAULT_COUNT,
+  FIXED_TAGS,
+  formatFixedTags,
   IMAGE_CAP,
   JUSTPASTE_IMAGE_LIMIT,
   LEAK_RE,
@@ -364,5 +366,12 @@ describe("promo channels", () => {
     assert.ok(seenClose.size >= 5, `closing variants ${seenClose.size}`);
     assert.ok((copyPoolSizes().promoTops || 0) >= 6);
     assert.ok((copyPoolSizes().promoClosings || 0) >= 6);
+  });
+});
+
+describe("fixed Justpaste tags", () => {
+  it("keeps Doni's six tags in the required order and capitalization", () => {
+    assert.deepEqual([...FIXED_TAGS], ["Doodstream", "bokep", "bokepindo", "Video", "porn", "viral"]);
+    assert.equal(formatFixedTags(), "Doodstream, bokep, bokepindo, Video, porn, viral");
   });
 });
