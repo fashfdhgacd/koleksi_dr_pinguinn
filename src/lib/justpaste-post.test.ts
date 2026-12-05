@@ -5,7 +5,9 @@ import {
   DEFAULT_COUNT,
   IMAGE_CAP,
   JUSTPASTE_IMAGE_LIMIT,
+  LEAK_RE,
   USED_STORAGE_KEY,
+  allPoolStrings,
   buildPostHtml,
   buildPostPlain,
   cleanTitle,
@@ -14,12 +16,14 @@ import {
   escapeHtml,
   hookTitles,
   htmlLooksSafe,
+  itemTheme,
   justpasteHomeUrl,
   justpasteThumbUrl,
   justpasteWatchUrl,
   mergeUsedIds,
   parseUsedIds,
   pickCopy,
+  plusMentions,
   selectVideos,
   serializeUsedIds,
   wibDateLabel,
@@ -32,6 +36,32 @@ function batch(n: number): JustpasteItem[] {
     title: `Judul video ke ${i + 1} yang cukup panjang`,
     category: i % 3 === 0 ? "Bokep Indo" : i % 3 === 1 ? "JAV" : "Videy",
   }));
+}
+
+/** Titles from Doni's #329 paste, used as cleanup fixtures. */
+const MESSY: JustpasteItem[] = [
+  { id: "Mn8zryiBB7on", title: "Kelas bintang TANTE SISCA STAYCATION", category: "Kelas Bintang" },
+  { id: "Zn29rfR5agQ2", title: "Bokep malaysia ngewe dimobil", category: "Malaysia" },
+  { id: "fppX66ORE4du", title: "Meli 3gp Kelas bintang (720)", category: "Kelas Bintang" },
+  { id: "a1", title: "Bokep IndoTante sekar vs 5 berondong 2", category: "Tante" },
+  { id: "a2", title: "Cici RealGod Ini Sange Pengen di Entod MEMEK PINK - koleksidrpinguin.com", category: "Viral" },
+  { id: "a3", title: "Brother musang challenge (480)", category: "Viral" },
+  { id: "a4", title: "Sophie Rain Genjot Habis Habisan Crot di Muka Samapai Luber (Dibuat Oleh AI)", category: "AI Drama" },
+  { id: "a5", title: "Bokepindo Felicia Chindo Sextape", category: "Chindo" },
+  { id: "a6", title: "Candu banget percakapannya (Koleksi Pencolikiawan)", category: "Percakapan" },
+  { id: "a7", title: "Bokep Indo Adik Tocil di Entod Abang Bejat (Koleksi Dr. Pinguin Bokep, M.S.B.) Part 4", category: "Bokep" },
+];
+
+function messyBatch(n: number): JustpasteItem[] {
+  const extra: JustpasteItem[] = Array.from({ length: Math.max(0, n - MESSY.length) }, (_, i) => {
+    const cats = ["Jilbab", "Tante", "Viral", "Jav", "AI Drama", "Malaysia", "TikTok", "Videy"];
+    return {
+      id: `x${i + 1}`,
+      title: `Judul cadangan ke ${i + 1}`,
+      category: cats[i % cats.length],
+    };
+  });
+  return [...MESSY, ...extra].slice(0, n);
 }
 
 describe("justpaste URLs", () => {
@@ -62,8 +92,9 @@ describe("image cap", () => {
     assert.match(html, /<img src="https:\/\/koleksidrpinguin\.com\/thumb\/id1"/);
     assert.match(html, new RegExp(`<img src="https://koleksidrpinguin.com/thumb/id${IMAGE_CAP}"`));
     assert.equal(html.includes(`/thumb/id${IMAGE_CAP + 1}"`), false);
-    assert.match(html, new RegExp(`${IMAGE_CAP + 1}\\. <a href="https://koleksidrpinguin.com/watch/id${IMAGE_CAP + 1}\\?`));
-    assert.match(html, /100\. <a href="https:\/\/koleksidrpinguin\.com\/watch\/id100\?/);
+    assert.match(html, new RegExp(`/watch/id${IMAGE_CAP + 1}\\?`));
+    assert.match(html, /\/watch\/id100\?/);
+    assert.equal((html.match(/<strong><a href="https:\/\/koleksidrpinguin\.com\/watch\/id\d+/g) || []).length, 100);
     assert.match(html, /<h3>/);
   });
 
@@ -74,16 +105,32 @@ describe("image cap", () => {
   });
 });
 
+describe("item layout", () => {
+  it("keeps the number and title on one line, with the image under the title", () => {
+    const items = batch(2);
+    const html = buildPostHtml(items, pickCopy({ count: 2, variation: 0, date: "5 Desember 2026", items }));
+    assert.match(
+      html,
+      /<p><strong><a href="https:\/\/koleksidrpinguin\.com\/watch\/id1\?[^"]*">1\. Judul video ke 1 yang cukup panjang<\/a><\/strong><br><a href="https:\/\/koleksidrpinguin\.com\/watch\/id1\?[^"]*"><img /,
+    );
+    const text = buildPostPlain(items, pickCopy({ count: 2, variation: 0, date: "5 Desember 2026", items }));
+    assert.match(text, /^1\. Judul video ke 1 yang cukup panjang$/m);
+    assert.equal(/^\d+\.\s*$/m.test(text), false);
+  });
+});
+
 describe("copy variations", () => {
   it("has large unique pools", () => {
     const sizes = copyPoolSizes();
     assert.ok(sizes.titles >= 20, `titles ${sizes.titles}`);
     assert.ok(sizes.intros >= 20, `intros ${sizes.intros}`);
     assert.ok(sizes.closings >= 10, `closings ${sizes.closings}`);
-    assert.ok(sizes.headings >= 10);
+    assert.ok(sizes.firstHeadings >= 6, `firstHeadings ${sizes.firstHeadings}`);
+    const pools = allPoolStrings();
+    assert.equal(new Set(pools).size, pools.length);
   });
 
-  it("gives a clearly different title and intro on each Buat ulang", () => {
+  it("gives a clearly different title and intro on each Buat ulang, and heading matches title", () => {
     const items = batch(100);
     const date = "5 Desember 2026";
     const a = pickCopy({ count: 100, variation: 0, date, items });
@@ -95,47 +142,128 @@ describe("copy variations", () => {
     assert.notEqual(a.intro, b.intro);
     assert.notEqual(b.intro, c.intro);
     assert.notEqual(a.intro, c.intro);
-    assert.match(a.title, /100|Judul video|Bokep|Koleksi Dr\. Pinguin|Desember/);
+    assert.equal(a.heading, a.title);
+    assert.equal(b.heading, b.title);
+    assert.match(a.title, /Bokep/i);
+    assert.match(a.title, /100|2026|5 Desember 2026/);
     assert.match(a.intro, /Judul video ke 1|100|18\+/);
   });
 
   it("weaves real titles, count and date into the copy", () => {
     const items: JustpasteItem[] = [
-      { id: "a", title: "Selingkuh With MILF Hijabers Cantik - koleksidrpinguin.com", category: "Bokep Indo" },
+      { id: "a", title: "Selingkuh With MILF Hijabers Cantik - koleksidrpinguin.com", category: "Jilbab" },
       { id: "b", title: "Main Mahjong Jadi Sex Party", category: "Bokep Indo" },
-      { id: "c", title: "Sekertaris Paling Bahenol", category: "JAV" },
+      { id: "c", title: "Sekertaris Paling Bahenol", category: "Jav" },
     ];
     const copy = pickCopy({ count: 3, variation: 0, date: "5 Desember 2026", items });
     const blob = `${copy.title}\n${copy.heading}\n${copy.intro}\n${copy.closing}`;
     assert.equal(blob.includes(" - koleksidrpinguin.com"), false);
     assert.match(blob, /Selingkuh With MILF/);
     assert.match(blob, /3/);
-    assert.match(blob, /5 Desember 2026/);
+    assert.match(blob, /5 Desember 2026|2026/);
+  });
+
+  it("keeps every title keyword-rich with a year or date", () => {
+    const items = messyBatch(50);
+    for (let v = 0; v < copyPoolSizes().titles; v++) {
+      const copy = pickCopy({ count: 50, variation: v, date: "5 Desember 2026", items });
+      assert.match(copy.title, /Bokep/i, copy.title);
+      assert.match(copy.title, /2026|5 Desember 2026/, copy.title);
+      assert.equal(copy.heading, copy.title);
+    }
+  });
+
+  it("does not leak template labels or layout notes", () => {
+    for (const raw of allPoolStrings()) {
+      assert.equal(LEAK_RE.test(raw), false, raw);
+    }
+    const items = messyBatch(50);
+    for (let v = 0; v < 24; v++) {
+      const copy = pickCopy({ count: 50, variation: v, date: "5 Desember 2026", items });
+      const html = buildPostHtml(items, copy);
+      const text = buildPostPlain(items, copy);
+      const blob = `${copy.title}\n${copy.heading}\n${copy.intro}\n${copy.closing}\n${copy.firstHeading}\n${html}\n${text}`;
+      assert.equal(LEAK_RE.test(blob), false, `variation ${v}: ${blob.match(LEAK_RE)}`);
+    }
   });
 
   it("formats the WIB date and skips minor-like titles in hooks", () => {
     assert.equal(wibDateLabel(new Date("2026-12-04T17:30:00Z")), "5 Desember 2026");
-    const hooks = hookTitles([
-      { id: "x", title: "Bokep Bocil jangan dipakai" },
-      { id: "y", title: "Selingkuh With MILF Hijabers Cantik" },
-    ], 1);
+    const hooks = hookTitles(
+      [
+        { id: "x", title: "Bokep Bocil jangan dipakai" },
+        { id: "y", title: "Selingkuh With MILF Hijabers Cantik" },
+      ],
+      1,
+    );
     assert.equal(hooks[0], "Selingkuh With MILF Hijabers Cantik");
   });
 });
 
-describe("title cleanup and HTML safety", () => {
-  it("strips site suffixes and escapes HTML", () => {
+describe("title cleanup", () => {
+  it("strips site suffixes, resolution tags, collector credits, and glued words", () => {
     assert.equal(cleanTitle("Foo - koleksidrpinguin.com"), "Foo");
     assert.equal(cleanTitle("Bar (Koleksi Dr. Pinguin Bokep, M.S.B.)"), "Bar");
+    assert.equal(cleanTitle("Meli 3gp Kelas bintang (720)"), "Meli 3gp Kelas bintang");
+    assert.equal(cleanTitle("Brother musang challenge (480)"), "Brother musang challenge");
+    assert.equal(cleanTitle("Bokep IndoTante sekar vs 5 berondong 2"), "Bokep Indo Tante sekar vs 5 berondong 2");
+    assert.equal(cleanTitle("Bokepindo Felicia Chindo Sextape"), "Bokep Indo Felicia Chindo Sextape");
+    assert.equal(cleanTitle("Candu banget percakapannya (Koleksi Pencolikiawan)"), "Candu banget percakapannya");
+    assert.equal(
+      cleanTitle("Cici RealGod Ini Sange Pengen di Entod MEMEK PINK - koleksidrpinguin.com"),
+      "Cici RealGod Ini Sange Pengen di Entod MEMEK PINK",
+    );
+    assert.equal(
+      cleanTitle("Sophie Rain Genjot Habis Habisan Crot di Muka Samapai Luber (Dibuat Oleh AI)"),
+      "Sophie Rain Genjot Habis Habisan Crot di Muka Samapai Luber AI",
+    );
+    assert.equal(
+      cleanTitle("Bokep Indo Adik Tocil di Entod Abang Bejat (Koleksi Dr. Pinguin Bokep, M.S.B.) Part 4"),
+      "Bokep Indo Adik Tocil di Entod Abang Bejat Part 4",
+    );
+  });
+
+  it("escapes HTML and never writes messy suffixes into the post", () => {
     assert.equal(escapeHtml(`<a href="x">o&k</a>`), "&lt;a href=&quot;x&quot;&gt;o&amp;k&lt;/a&gt;");
-    const items = [{ id: "Abc_1", title: "Judul <satu> & dua - koleksidrpinguin.com" }];
-    const html = buildPostHtml(items, pickCopy({ count: 1, variation: 0, date: "5 Desember 2026", items }));
+    const items = messyBatch(12);
+    items[0] = { id: "Abc_1", title: "Judul <satu> & dua - koleksidrpinguin.com (720)" };
+    const html = buildPostHtml(items, pickCopy({ count: items.length, variation: 0, date: "5 Desember 2026", items }));
     assert.equal(html.includes("Judul <satu>"), false);
     assert.match(html, /Judul &lt;satu&gt; &amp; dua/);
+    assert.equal(html.includes("(720)"), false);
+    assert.equal(html.includes(" - koleksidrpinguin.com"), false);
     assert.equal(htmlLooksSafe(html), true);
-    const text = buildPostPlain(items, pickCopy({ count: 1, variation: 1, date: "5 Desember 2026", items }));
+    const text = buildPostPlain(items, pickCopy({ count: items.length, variation: 1, date: "5 Desember 2026", items }));
     assert.match(text, /Judul <satu> & dua/);
+    assert.equal(text.includes("(720)"), false);
+    assert.equal(text.includes(" - koleksidrpinguin.com"), false);
     assert.equal(text.includes("<img"), false);
+  });
+});
+
+describe("theme subheadings and closing", () => {
+  it("groups remainder videos by category-like themes, not a generic tanpa-gambar heading", () => {
+    const items = messyBatch(50);
+    assert.equal(itemTheme({ id: "1", title: "x", category: "Jilbab" }), "Hijab");
+    assert.equal(itemTheme({ id: "1", title: "Ukhti di mobil", category: "Lainnya" }), "Hijab");
+    const html = buildPostHtml(items, pickCopy({ count: 50, variation: 3, date: "5 Desember 2026", items }));
+    const text = buildPostPlain(items, pickCopy({ count: 50, variation: 3, date: "5 Desember 2026", items }));
+    assert.equal(/tanpa gambar|dengan gambar|dengan thumbnail/i.test(html + text), false);
+    assert.match(html, /<h3>(Lanjutan |Kumpulan |Judul |Masih ada |Bokep ).{0,40}(Hijab|Tante|Viral|JAV|AI|Malaysia|TikTok|Videy|Indo)/);
+  });
+
+  it("uses a single closing with one site CTA and at most one 18+ note in the intro and one in the closing", () => {
+    const items = messyBatch(10);
+    for (let v = 0; v < 12; v++) {
+      const copy = pickCopy({ count: 10, variation: v, date: "5 Desember 2026", items });
+      assert.ok(plusMentions(copy.intro) <= 1, copy.intro);
+      assert.ok(plusMentions(copy.closing) <= 1, copy.closing);
+      assert.match(copy.closing, /koleksidrpinguin\.com/);
+      const html = buildPostHtml(items, copy);
+      const ctas = html.match(/<a href="https:\/\/koleksidrpinguin\.com\/\?[^"]*">koleksidrpinguin\.com<\/a>/g) || [];
+      assert.equal(ctas.length, 1, `variation ${v} ctas ${ctas.length}`);
+      assert.equal((html.match(/lihat koleksi lengkap/gi) || []).length, 0);
+    }
   });
 });
 
