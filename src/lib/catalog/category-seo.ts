@@ -48,9 +48,9 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
   },
   jilbab: {
     h1: "Bokep Jilbab Indo Viral",
-    intro: "Video jilbab dan hijab indo yang lagi banyak dicari, dari rekaman pasangan sampai yang sempat viral di media sosial. Semua pemeran dewasa, langsung putar di HP.",
+    intro: "Kumpulan video jilbab dan hijab Indo terbaru, termasuk yang viral. Semua pemeran dewasa. Khusus 18+.",
     title: `Bokep Jilbab Indo Viral ${YEAR} - Video Hijab Terbaru | ${TITLE_SUFFIX}`,
-    description: `Bokep jilbab indo viral ${YEAR}: video hijab terbaru yang lagi banyak dicari, pemeran dewasa, tonton langsung di HP tanpa download.`,
+    description: `Bokep jilbab indo viral ${YEAR}: kumpulan video hijab terbaru dan jilbab viral, pemeran dewasa, di Koleksi Dr. Pinguin. 18+.`,
   },
   tante: {
     h1: "Bokep Tante Indo Viral",
@@ -120,11 +120,11 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
   },
   malaysia: {
     h1: "Bokep Malaysia & Melayu Viral",
-    intro: "Video Malaysia dan melayu yang lagi viral, termasuk rekaman bertudung dan amatir dari negeri jiran. Bahasanya dekat dengan bahasa kita, jadi tetap enak ditonton.",
+    intro: "Video Malaysia dan Melayu, termasuk awek bertudung, rempit, dan yang sedang viral. Katalog diperbarui setiap hari. Khusus dewasa 18+.",
     title: `Bokep Malaysia Viral Terbaru ${YEAR} - Video Melayu & Tudung | ${TITLE_SUFFIX}`,
     // Description only (title/h1 FROZEN). CTR experiment 2026-11-02: GSC queries "bokep cewek malaysia",
     // "bokep malay rempit", "tudung mesum" (pos 8-14, CTR <5%); all three exist in this category's titles.
-    description: `Bokep Malaysia viral terbaru ${YEAR}: cewek Malaysia dan awek melayu, video tudung mesum sampai awek rempit, amatir asli negeri jiran. Langsung putar di HP.`,
+    description: `Bokep Malaysia viral terbaru ${YEAR}: cewek Malaysia dan awek Melayu, video tudung mesum sampai awek rempit, di Koleksi Dr. Pinguin. 18+.`,
   },
   chindo: {
     h1: "Bokep Chindo Viral Terbaru",

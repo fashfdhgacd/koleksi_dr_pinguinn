@@ -244,6 +244,9 @@ export function HomeExperience({
                 <a href={publicHref("/kategori/malaysia")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
                   {localText("Video Malaysia dan Melayu →")}
                 </a>
+                <a href={publicHref("/kategori/jilbab")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                  {localText("Video jilbab dan hijab →")}
+                </a>
                 <a href={publicHref("/kategori/ai-indo")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
                   {localText("Koleksi AI Drama Indonesia →")}
                 </a>

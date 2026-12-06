@@ -33,7 +33,7 @@ describe("paginated listing head", () => {
       assert.doesNotMatch(later.title, / · Halaman| · Page/);
     }
     assert.match(listingDocument("/kategori/malaysia/halaman/5", "id", 241)!.title, / – Halaman 5 \| Koleksi Dr\. Pinguin$/);
-    assert.match(listingDocument("/kategori/malaysia/halaman/2", "ms", 241)!.title, /^Video Melayu Malaysia Terkini – Halaman 2 \| Koleksi Dr\. Pinguin$/);
+    assert.match(listingDocument("/kategori/malaysia/halaman/2", "ms", 241)!.title, /^Video Melayu, Tudung & Rempit Terkini – Halaman 2 \| Koleksi Dr\. Pinguin$/);
     const videyId = listingDocument("/kategori/videy", "id", 630)!;
     const videyMs = listingDocument("/kategori/videy", "ms", 630)!;
     const videyEn = listingDocument("/kategori/videy", "en", 630)!;
@@ -70,6 +70,27 @@ describe("paginated listing head", () => {
     assert.equal(ms?.description, "Terokai koleksi Wanita bertudung dan pilih video untuk ditonton. Untuk penonton 18 tahun ke atas.");
     assert.equal(en?.title, "Hijab videos – Page 2 | Koleksi Dr. Pinguin");
     assert.equal(listingDocument("/kategori/jilbab", "id"), null);
+  });
+
+  it("uses curated Malay and Indonesian jilbab copy when the catalog total is known", () => {
+    const id = listingDocument("/kategori/jilbab", "id", 400)!;
+    const ms = listingDocument("/kategori/jilbab", "ms", 400)!;
+    const later = listingDocument("/kategori/jilbab/halaman/2", "ms", 400)!;
+    assert.equal(id.heading, "Bokep Jilbab Indo Viral");
+    assert.equal(id.title, "Bokep Jilbab Indo Viral 2026 - Video Hijab Terbaru | Koleksi Dr. Pinguin");
+    assert.match(id.description, /400/);
+    assert.doesNotMatch(id.intro, /pilih video|kartu|download/i);
+    assert.equal(ms.heading, "Video Jilbab dan Hijab Terkini");
+    assert.equal(ms.title, "Video Jilbab dan Hijab Terkini | Koleksi Dr. Pinguin");
+    assert.equal(ms.title.length <= 60, true);
+    assert.match(ms.description, /400/);
+    assert.doesNotMatch(ms.intro, /Semak tajuk|selak halaman|pilih video/i);
+    assert.equal(later.heading, "Video Jilbab dan Hijab Terkini – Halaman 2");
+    const malaysiaMs = listingDocument("/kategori/malaysia", "ms", 241)!;
+    assert.equal(malaysiaMs.title, "Video Melayu, Tudung & Rempit Terkini | Koleksi Dr. Pinguin");
+    assert.equal(malaysiaMs.title.length <= 60, true);
+    assert.match(malaysiaMs.intro, /tudung|rempit/i);
+    assert.doesNotMatch(malaysiaMs.intro, /Semak tajuk|selak halaman/i);
   });
 
   it("paginates English and Indonesian keyword listings from their page-1 title", () => {
