@@ -1,0 +1,222 @@
+/**
+ * Antrean Videy storage in D1 (ANALYTICS_DB, existing binding; no new env vars, no KV).
+ * Writes happen only when the collector bot runs (a few times a day) or when the owner acts.
+ *
+ *  videy_seen     every Videy id the bot ever handled, forever: queued / approved / rejected / dead /
+ *                 site (already in the catalog) / blocked (hard minor words). Checked before any insert.
+ *                 `queued` = 1 when it entered the review queue (counts toward the daily cap).
+ *  videy_queue    only items waiting for review (deleted on approve / reject / dead).
+ *  videy_channel  per Telegram channel: newest + oldest post read, last run result.
+ *  videy_setting  owner settings ("daily_cap").
+ */
+import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
+import { VIDEY_ANTREAN, clampDailyCap } from "@/lib/videy-antrean/config.js";
+import { utcDayStart } from "@/lib/videy-antrean/core.js";
+
+const SCHEMA = [
+  `create table if not exists videy_seen (
+     id_lc text primary key,
+     id text not null,
+     status text not null,
+     channel text,
+     queued integer not null default 0,
+     reason text,
+     video_id text,
+     first_at integer not null,
+     updated_at integer not null
+   )`,
+  `create index if not exists videy_seen_queued_first on videy_seen (queued, first_at)`,
+  `create table if not exists videy_queue (
+     id text primary key,
+     id_lc text not null unique,
+     num integer not null,
+     title text not null,
+     caption text,
+     channel text,
+     post_id integer,
+     posted_at integer,
+     added_at integer not null,
+     category text,
+     flagged integer not null default 0,
+     reason text
+   )`,
+  `create index if not exists videy_queue_added on videy_queue (added_at)`,
+  `create table if not exists videy_channel (
+     name text primary key,
+     newest integer,
+     oldest integer,
+     last_run integer,
+     last_ok integer,
+     last_error text,
+     added_total integer not null default 0
+   )`,
+  `create table if not exists videy_setting (key text primary key, value text not null)`,
+];
+
+let schemaReady: Promise<void> | null = null;
+
+export async function antreanDb(): Promise<D1DatabaseLike | null> {
+  const db = await getD1();
+  if (!db) return null;
+  if (!schemaReady) {
+    schemaReady = db
+      .batch(SCHEMA.map((sql) => db.prepare(sql)))
+      .then(() => undefined)
+      .catch((err) => {
+        schemaReady = null;
+        throw err;
+      });
+  }
+  await schemaReady;
+  return db;
+}
+
+export type QueueRow = {
+  id: string;
+  num: number;
+  title: string;
+  caption: string;
+  channel: string;
+  post_id: number;
+  posted_at: number;
+  added_at: number;
+  category: string;
+  flagged: number;
+  reason: string;
+};
+
+export async function getDailyCap(db: D1DatabaseLike): Promise<number> {
+  const row = await db.prepare("select value from videy_setting where key = 'daily_cap'").first<{ value: string }>();
+  return row ? clampDailyCap(row.value) : VIDEY_ANTREAN.dailyCapDefault;
+}
+
+export async function setDailyCap(db: D1DatabaseLike, value: unknown): Promise<number> {
+  const cap = clampDailyCap(value);
+  await db
+    .prepare("insert into videy_setting (key, value) values ('daily_cap', ?) on conflict(key) do update set value = excluded.value")
+    .bind(String(cap))
+    .run();
+  return cap;
+}
+
+export async function counts(db: D1DatabaseLike, now = Date.now()) {
+  const day = utcDayStart(now);
+  const [p, t, a] = await Promise.all([
+    db.prepare("select count(*) as n, sum(flagged) as f from videy_queue").first<{ n: number; f: number | null }>(),
+    db.prepare("select count(*) as n from videy_seen where queued = 1 and first_at >= ?").bind(day).first<{ n: number }>(),
+    db.prepare("select count(*) as n from videy_seen where status = 'approved' and updated_at >= ?").bind(day).first<{ n: number }>(),
+  ]);
+  return {
+    pending: Number(p?.n) || 0,
+    flagged: Number(p?.f) || 0,
+    today: Number(t?.n) || 0,
+    approvedToday: Number(a?.n) || 0,
+    dayStart: day,
+  };
+}
+
+/** Which of `ids` were never seen before (case-insensitive). */
+export async function unseenIds(db: D1DatabaseLike, ids: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const uniq = [...new Map(ids.map((id) => [id.toLowerCase(), id])).values()];
+  for (let i = 0; i < uniq.length; i += 80) {
+    const chunk = uniq.slice(i, i + 80);
+    const res = await db
+      .prepare(`select id_lc from videy_seen where id_lc in (${chunk.map(() => "?").join(",")})`)
+      .bind(...chunk.map((id) => id.toLowerCase()))
+      .all<{ id_lc: string }>();
+    const known = new Set((res.results || []).map((r) => r.id_lc));
+    for (const id of chunk) if (!known.has(id.toLowerCase())) out.add(id);
+  }
+  return out;
+}
+
+export function seenInsert(db: D1DatabaseLike, id: string, status: string, opts: { channel?: string; queued?: boolean; reason?: string; now?: number } = {}) {
+  const now = opts.now ?? Date.now();
+  return db
+    .prepare(
+      `insert into videy_seen (id_lc, id, status, channel, queued, reason, first_at, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id_lc) do nothing`,
+    )
+    .bind(id.toLowerCase(), id, status, opts.channel || null, opts.queued ? 1 : 0, opts.reason || null, now, now);
+}
+
+export function seenUpdate(db: D1DatabaseLike, id: string, status: string, opts: { reason?: string; videoId?: string; now?: number } = {}) {
+  return db
+    .prepare("update videy_seen set status = ?, reason = coalesce(?, reason), video_id = coalesce(?, video_id), updated_at = ? where id_lc = ?")
+    .bind(status, opts.reason || null, opts.videoId || null, opts.now ?? Date.now(), id.toLowerCase());
+}
+
+export function queueDelete(db: D1DatabaseLike, id: string) {
+  return db.prepare("delete from videy_queue where id_lc = ?").bind(id.toLowerCase());
+}
+
+export async function nextNum(db: D1DatabaseLike): Promise<number> {
+  const row = await db.prepare("select value from videy_setting where key = 'num'").first<{ value: string }>();
+  return Math.max(0, Number(row?.value) || 0);
+}
+
+export function setNum(db: D1DatabaseLike, n: number) {
+  return db
+    .prepare("insert into videy_setting (key, value) values ('num', ?) on conflict(key) do update set value = excluded.value")
+    .bind(String(n));
+}
+
+export async function queueIds(db: D1DatabaseLike): Promise<string[]> {
+  const res = await db.prepare("select id from videy_queue order by added_at asc limit 5000").all<{ id: string }>();
+  return (res.results || []).map((r) => r.id);
+}
+
+export async function queueRows(db: D1DatabaseLike, offset: number, limit: number): Promise<QueueRow[]> {
+  const res = await db
+    .prepare(
+      `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
+       from videy_queue order by added_at asc, num asc limit ? offset ?`,
+    )
+    .bind(limit, offset)
+    .all<QueueRow>();
+  return res.results || [];
+}
+
+export async function queueGet(db: D1DatabaseLike, ids: string[]): Promise<QueueRow[]> {
+  if (!ids.length) return [];
+  const res = await db
+    .prepare(
+      `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
+       from videy_queue where id_lc in (${ids.map(() => "?").join(",")})`,
+    )
+    .bind(...ids.map((id) => id.toLowerCase()))
+    .all<QueueRow>();
+  return res.results || [];
+}
+
+export type ChannelRow = { name: string; newest: number | null; oldest: number | null; last_run: number | null; last_ok: number | null; last_error: string | null; added_total: number };
+
+export async function channelRows(db: D1DatabaseLike): Promise<ChannelRow[]> {
+  const res = await db.prepare("select * from videy_channel").all<ChannelRow>();
+  return res.results || [];
+}
+
+export function channelUpsert(
+  db: D1DatabaseLike,
+  name: string,
+  v: { newest?: number | null; oldest?: number | null; ok?: boolean; error?: string; added?: number; now?: number },
+) {
+  const now = v.now ?? Date.now();
+  return db
+    .prepare(
+      `insert into videy_channel (name, newest, oldest, last_run, last_ok, last_error, added_total) values (?, ?, ?, ?, ?, ?, ?)
+       on conflict(name) do update set
+         newest = coalesce(max(coalesce(videy_channel.newest, 0), coalesce(excluded.newest, 0)), videy_channel.newest),
+         oldest = case when excluded.oldest is null then videy_channel.oldest
+                       when videy_channel.oldest is null then excluded.oldest
+                       else min(videy_channel.oldest, excluded.oldest) end,
+         last_run = excluded.last_run,
+         last_ok = case when excluded.last_ok is null then videy_channel.last_ok else excluded.last_ok end,
+         last_error = excluded.last_error,
+         added_total = videy_channel.added_total + excluded.added_total`,
+    )
+    .bind(name, v.newest ?? null, v.oldest ?? null, now, v.ok ? now : null, v.error ? v.error.slice(0, 200) : null, Math.max(0, v.added || 0));
+}

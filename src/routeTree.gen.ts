@@ -26,6 +26,7 @@ import { Route as TemanRouteImport } from './routes/teman'
 import { Route as TentangRouteImport } from './routes/tentang'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAdLogRouteImport } from './routes/api/ad-log'
+import { Route as ApiAntreanVideyRouteImport } from './routes/api/antrean-videy'
 import { Route as ApiCommentsRouteImport } from './routes/api/comments'
 import { Route as ApiCommentsAdminRouteImport } from './routes/api/comments-admin'
 import { Route as ApiDataRouteImport } from './routes/api/data'
@@ -161,6 +162,11 @@ const TermsRoute = TermsRouteImport.update({
 const ApiAdLogRoute = ApiAdLogRouteImport.update({
   id: '/api/ad-log',
   path: '/api/ad-log',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAntreanVideyRoute = ApiAntreanVideyRouteImport.update({
+  id: '/api/antrean-videy',
+  path: '/api/antrean-videy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCommentsRoute = ApiCommentsRouteImport.update({
@@ -439,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/tentang': typeof TentangRoute
   '/terms': typeof TermsRoute
   '/api/ad-log': typeof ApiAdLogRoute
+  '/api/antrean-videy': typeof ApiAntreanVideyRoute
   '/api/comments': typeof ApiCommentsRoute
   '/api/comments-admin': typeof ApiCommentsAdminRoute
   '/api/data': typeof ApiDataRoute
@@ -507,6 +514,7 @@ export interface FileRoutesByTo {
   '/tentang': typeof TentangRoute
   '/terms': typeof TermsRoute
   '/api/ad-log': typeof ApiAdLogRoute
+  '/api/antrean-videy': typeof ApiAntreanVideyRoute
   '/api/comments': typeof ApiCommentsRoute
   '/api/comments-admin': typeof ApiCommentsAdminRoute
   '/api/data': typeof ApiDataRoute
@@ -578,6 +586,7 @@ export interface FileRoutesById {
   '/tentang': typeof TentangRoute
   '/terms': typeof TermsRoute
   '/api/ad-log': typeof ApiAdLogRoute
+  '/api/antrean-videy': typeof ApiAntreanVideyRoute
   '/api/comments': typeof ApiCommentsRoute
   '/api/comments-admin': typeof ApiCommentsAdminRoute
   '/api/data': typeof ApiDataRoute
@@ -650,6 +659,7 @@ export interface FileRouteTypes {
     | '/tentang'
     | '/terms'
     | '/api/ad-log'
+    | '/api/antrean-videy'
     | '/api/comments'
     | '/api/comments-admin'
     | '/api/data'
@@ -718,6 +728,7 @@ export interface FileRouteTypes {
     | '/tentang'
     | '/terms'
     | '/api/ad-log'
+    | '/api/antrean-videy'
     | '/api/comments'
     | '/api/comments-admin'
     | '/api/data'
@@ -788,6 +799,7 @@ export interface FileRouteTypes {
     | '/tentang'
     | '/terms'
     | '/api/ad-log'
+    | '/api/antrean-videy'
     | '/api/comments'
     | '/api/comments-admin'
     | '/api/data'
@@ -859,6 +871,7 @@ export interface RootRouteChildren {
   TentangRoute: typeof TentangRoute
   TermsRoute: typeof TermsRoute
   ApiAdLogRoute: typeof ApiAdLogRoute
+  ApiAntreanVideyRoute: typeof ApiAntreanVideyRoute
   ApiCommentsRoute: typeof ApiCommentsRoute
   ApiCommentsAdminRoute: typeof ApiCommentsAdminRoute
   ApiDataRoute: typeof ApiDataRoute
@@ -1024,6 +1037,13 @@ declare module '@tanstack/react-router' {
       path: '/api/ad-log'
       fullPath: '/api/ad-log'
       preLoaderRoute: typeof ApiAdLogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/antrean-videy': {
+      id: '/api/antrean-videy'
+      path: '/api/antrean-videy'
+      fullPath: '/api/antrean-videy'
+      preLoaderRoute: typeof ApiAntreanVideyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/comments': {
@@ -1465,6 +1485,7 @@ const rootRouteChildren: RootRouteChildren = {
   TentangRoute: TentangRoute,
   TermsRoute: TermsRoute,
   ApiAdLogRoute: ApiAdLogRoute,
+  ApiAntreanVideyRoute: ApiAntreanVideyRoute,
   ApiCommentsRoute: ApiCommentsRoute,
   ApiCommentsAdminRoute: ApiCommentsAdminRoute,
   ApiDataRoute: ApiDataRoute,
