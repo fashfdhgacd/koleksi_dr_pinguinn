@@ -1,4 +1,4 @@
-/** @ts-nocheck */
+// @ts-nocheck
 /**
  * Parsers for non-Telegram free sources (Bluesky public AppView, Reddit public search JSON).
  * Pure: no network, no "@/" imports. The collector fetches; these only read the JSON.
@@ -65,6 +65,70 @@ export function parseRedditListing(json, wrapperHosts = []) {
       if (seen.has(l.id.toLowerCase())) continue;
       seen.add(l.id.toLowerCase());
       items.push({ id: l.id, caption: cap || l.caption, channel: `reddit/${sub}`, at, source: "reddit" });
+    }
+  }
+  return { items };
+}
+
+/**
+ * Lemmy /api/v3/search JSON (type_=All): post titles are real titles, comments carry a plain text caption.
+ * @param {unknown} json
+ * @param {string[]} [wrapperHosts]
+ * @returns {{items: {id: string, caption: string, channel: string, at: number, source: string}[]}}
+ */
+export function parseLemmySearch(json, wrapperHosts = []) {
+  const root = json && typeof json === "object" ? json : {};
+  /** @type {{id: string, caption: string, channel: string, at: number, source: string}[]} */
+  const items = [];
+  const seen = new Set();
+  for (const pv of Array.isArray(root.posts) ? root.posts : []) {
+    const post = (pv && pv.post) || {};
+    const comm = String((pv && pv.community && pv.community.name) || "unknown").slice(0, 40);
+    const title = String(post.name || "");
+    const blob = [title, String(post.url || ""), String(post.body || "")].join("\n");
+    const at = Date.parse(String(post.published || "")) || 0;
+    const cap = isUsableTitle(cleanCaption(title)) ? cleanCaption(title) : "";
+    for (const l of linksWithCaptions(blob, wrapperHosts)) {
+      if (seen.has(l.id.toLowerCase())) continue;
+      seen.add(l.id.toLowerCase());
+      items.push({ id: l.id, caption: cap || l.caption, channel: `lemmy/${comm}`, at, source: "lemmy" });
+    }
+  }
+  for (const cv of Array.isArray(root.comments) ? root.comments : []) {
+    const c = (cv && cv.comment) || {};
+    const comm = String((cv && cv.community && cv.community.name) || "unknown").slice(0, 40);
+    const text = String(c.content || "");
+    const at = Date.parse(String(c.published || "")) || 0;
+    for (const l of linksWithCaptions(text, wrapperHosts)) {
+      if (seen.has(l.id.toLowerCase())) continue;
+      seen.add(l.id.toLowerCase());
+      items.push({ id: l.id, caption: l.caption, channel: `lemmy/${comm}`, at, source: "lemmy" });
+    }
+  }
+  return { items };
+}
+
+/**
+ * Nostr kind-1 events (NIP-50 search relay). The note text is the caption.
+ * @param {unknown[]} events
+ * @param {string[]} [wrapperHosts]
+ * @returns {{items: {id: string, caption: string, channel: string, at: number, source: string}[]}}
+ */
+export function parseNostrEvents(events, wrapperHosts = []) {
+  /** @type {{id: string, caption: string, channel: string, at: number, source: string}[]} */
+  const items = [];
+  const seen = new Set();
+  for (const e of Array.isArray(events) ? events : []) {
+    const ev = e && typeof e === "object" ? e : {};
+    const text = String(ev.content || "");
+    const at = Math.max(0, Math.floor(Number(ev.created_at) || 0) * 1000);
+    const who = String(ev.pubkey || "unknown").slice(0, 8);
+    const cleaned = cleanCaption(text);
+    const cap = isUsableTitle(cleaned) ? cleaned : "";
+    for (const l of linksWithCaptions(text, wrapperHosts)) {
+      if (seen.has(l.id.toLowerCase())) continue;
+      seen.add(l.id.toLowerCase());
+      items.push({ id: l.id, caption: cap || l.caption, channel: `nostr/${who}`, at, source: "nostr" });
     }
   }
   return { items };

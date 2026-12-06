@@ -48,6 +48,18 @@ type Mark = "mati" | "gagal";
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2dd4bf]";
 const CATEGORY_NAME: Record<string, string> = { videy: "Videy", jilbab: "Jilbab", ojol: "Ojol", hotel: "Hotel", selingkuh: "Selingkuh" };
 
+const WEB_SOURCE: Record<string, string> = { bsky: "Bluesky", reddit: "Reddit", lemmy: "Lemmy", nostr: "Nostr" };
+/** Plain label for where a link came from: t.me/<channel> for Telegram, "Bluesky · handle" for the others. */
+function sourceLabel(channel: string): string {
+  const [head, ...rest] = String(channel || "").split("/");
+  const name = WEB_SOURCE[head];
+  if (!name) return channel ? `t.me/${channel}` : "";
+  return rest.length ? `${name} · ${rest.join("/")}` : name;
+}
+function isWebSource(channel: string): boolean {
+  return Boolean(WEB_SOURCE[String(channel || "").split("/")[0]]);
+}
+
 async function call<T>(secret: string, body: Record<string, unknown>): Promise<T | null> {
   try {
     const res = await fetch("/api/antrean-videy", {
@@ -290,7 +302,7 @@ function HistoryPanel({ secret }: { secret: string }) {
     if (!window.confirm(`Kembalikan "${row.title || row.id}" ke antrean?`)) return;
     setBusy(row.id);
     setNote("");
-    const d = await call<{ ok?: boolean; results?: { id: string; status: "ok" | "mati" | "gagal" }[] }>(secret, {
+    const d = await call<{ ok?: boolean; results?: { id: string; status: "ok" | "mati" | "gagal"; hint?: string }[] }>(secret, {
       action: "restore",
       ids: [row.id],
     });
@@ -306,8 +318,9 @@ function HistoryPanel({ secret }: { secret: string }) {
         const next = { ...c, [row.status]: { total: Math.max(0, c[row.status].total - 1), today: Math.max(0, c[row.status].today - 1) } };
         return next;
       });
-      setNote("Kembali ke antrean.");
-      ownerToast("Kembali ke antrean.", "ok");
+      const msg = r.hint === "alive" ? "Kembali ke antrean (file hidup)." : "Kembali ke antrean, belum bisa dipastikan hidup. Cek pratinjaunya di antrean.";
+      setNote(msg);
+      ownerToast(msg, "ok");
     } else {
       setError("Gagal mengembalikan, coba lagi nanti.");
     }
@@ -368,7 +381,7 @@ function HistoryPanel({ secret }: { secret: string }) {
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <HistoryBadge status={r.status} />
                     <span className="text-[12px] leading-snug text-zinc-500">
-                      {r.channel ? `t.me/${r.channel}` : "—"}
+                      {r.channel ? sourceLabel(r.channel) : "—"}
                       {r.at ? ` · ${timeWib(r.at)}` : ""}
                     </span>
                   </div>
@@ -728,15 +741,21 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                 {it.flagged ? <p className="text-[11px] leading-snug text-amber-200/90">Cek dulu: judul mengandung kata sensitif ({it.reason})</p> : null}
                 {mark === "gagal" ? <p className="text-[11px] text-red-300">{itemReasons[it.id] || "Belum bisa dipastikan, coba lagi"}</p> : null}
                 <div className="flex items-center justify-between gap-2">
-                  <a
-                    href={it.post ? `https://t.me/${it.channel}/${it.post}` : `https://t.me/s/${it.channel}`}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="min-w-0 truncate text-[11px] text-zinc-500 hover:text-zinc-300"
-                    title={it.at ? wibDateTime(it.at) : ""}
-                  >
-                    t.me/{it.channel} · {ago(it.at)}
-                  </a>
+                  {isWebSource(it.channel) ? (
+                    <span className="min-w-0 truncate text-[11px] text-zinc-500" title={it.at ? wibDateTime(it.at) : ""}>
+                      {sourceLabel(it.channel)} · {ago(it.at)}
+                    </span>
+                  ) : (
+                    <a
+                      href={it.post ? `https://t.me/${it.channel}/${it.post}` : `https://t.me/s/${it.channel}`}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="min-w-0 truncate text-[11px] text-zinc-500 hover:text-zinc-300"
+                      title={it.at ? wibDateTime(it.at) : ""}
+                    >
+                      t.me/{it.channel} · {ago(it.at)}
+                    </a>
+                  )}
                   <span className="shrink-0 rounded-full bg-[#2dd4bf]/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#5eead4] ring-1 ring-[#2dd4bf]/30">
                     {CATEGORY_NAME[it.category] || it.category || "Videy"}
                   </span>
@@ -780,7 +799,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
             <ul className="mt-1.5 flex flex-col gap-1">
               {data.channels.map((c) => (
                 <li key={c.name} className="flex flex-wrap justify-between gap-2">
-                  <span>t.me/{c.name}</span>
+                  <span>{sourceLabel(c.name)}</span>
                   <span className={c.error ? "text-amber-300" : ""}>
                     {c.error ? "gagal dibaca terakhir" : `oke ${c.lastOk ? ago(c.lastOk) : ""}`} · total {fmt(c.added)}
                   </span>

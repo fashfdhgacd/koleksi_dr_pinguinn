@@ -26,7 +26,7 @@ import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
 import { isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
-import { parseBskySearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
+import { parseBskySearch, parseLemmySearch, parseNostrEvents, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
 const DRY = process.env.DRY_RUN === "1";
@@ -220,8 +220,17 @@ async function readBsky(cfg) {
         url.searchParams.set("limit", "100");
         url.searchParams.set("sort", "latest");
         if (cursor) url.searchParams.set("cursor", cursor);
-        const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        if (p) await sleep(1200);
+        let resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        if (resp.status === 403 || resp.status === 429) {
+          await sleep(5000);
+          resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        }
+        if (!resp.ok) {
+          // Rate-limited on a later page: keep what we already have, only a first-page failure is an error.
+          if (res.items.length) break;
+          throw new Error(`HTTP ${resp.status}`);
+        }
         const parsed = parseBskySearch(await resp.json(), VIDEY_ANTREAN.idWrapperHosts);
         res.items.push(...parsed.items);
         if (parsed.newest > res.newest) res.newest = parsed.newest;
@@ -232,6 +241,105 @@ async function readBsky(cfg) {
   } catch (err) {
     res.error = String(err?.message || err);
     warn(`Source bsky: ${res.error}`);
+  }
+  return res;
+}
+
+/** Lemmy: public search JSON on a few instances; the first instance that answers per query wins. */
+async function readLemmy(cfg) {
+  const res = { name: cfg.id, items: [], error: "" };
+  let ok = false;
+  let lastErr = "";
+  for (const q of cfg.queries || ["videy.co"]) {
+    for (const host of cfg.instances || ["lemmy.world"]) {
+      try {
+        const url = `https://${host}/api/v3/search?q=${encodeURIComponent(q)}&type_=All&sort=New&limit=50`;
+        const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        if (!resp.ok) {
+          lastErr = `${host} HTTP ${resp.status}`;
+          continue;
+        }
+        res.items.push(...parseLemmySearch(await resp.json(), VIDEY_ANTREAN.idWrapperHosts).items);
+        ok = true;
+        break;
+      } catch (err) {
+        lastErr = `${host} ${String(err?.message || err)}`;
+      }
+    }
+  }
+  const seen = new Set();
+  res.items = res.items.filter((i) => !seen.has(i.id.toLowerCase()) && seen.add(i.id.toLowerCase()));
+  if (!ok) {
+    res.error = lastErr || "no instance answered";
+    warn(`Source lemmy: ${res.error}`);
+  }
+  return res;
+}
+
+function nostrQuery(relay, filter, ms = 15_000) {
+  return new Promise((resolve) => {
+    const out = [];
+    let ws;
+    let done = false;
+    const finish = (err = "") => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        ws?.close();
+      } catch {
+        /* ignore */
+      }
+      resolve({ out, err });
+    };
+    const timer = setTimeout(() => finish(out.length ? "" : "timeout"), ms);
+    try {
+      ws = new WebSocket(relay);
+    } catch (err) {
+      return finish(String(err?.message || err));
+    }
+    ws.onopen = () => ws.send(JSON.stringify(["REQ", "videy", filter]));
+    ws.onmessage = (m) => {
+      try {
+        const d = JSON.parse(String(m.data));
+        if (d[0] === "EVENT") out.push(d[2]);
+        else if (d[0] === "EOSE") finish();
+        else if (d[0] === "CLOSED") finish(String(d[2] || "closed"));
+      } catch {
+        /* ignore */
+      }
+    };
+    ws.onerror = () => finish("socket error");
+  });
+}
+
+/** Nostr: NIP-50 search on public relays (free, no key). A relay that fails is skipped. */
+async function readNostr(cfg) {
+  const res = { name: cfg.id, items: [], error: "" };
+  if (typeof WebSocket === "undefined") {
+    res.error = "no WebSocket in this Node";
+    warn(`Source nostr: ${res.error}`);
+    return res;
+  }
+  let ok = false;
+  let lastErr = "";
+  const events = [];
+  for (const relay of cfg.relays || []) {
+    for (const q of cfg.queries || ["videy.co"]) {
+      const r = await nostrQuery(relay, { kinds: [1], search: q, limit: 200 });
+      if (r.err && !r.out.length) {
+        lastErr = `${relay} ${r.err}`;
+        continue;
+      }
+      ok = true;
+      events.push(...r.out);
+    }
+  }
+  const uniq = new Map(events.map((e) => [e.id, e]));
+  res.items = parseNostrEvents([...uniq.values()], VIDEY_ANTREAN.idWrapperHosts).items;
+  if (!ok) {
+    res.error = lastErr || "no relay answered";
+    warn(`Source nostr: ${res.error}`);
   }
   return res;
 }
@@ -305,7 +413,7 @@ async function main() {
 
   // 2) Read sources in rotated order (one failing source never stops the run).
   const sources = rotateSources(VIDEY_ANTREAN.sources);
-  const { budget } = sourceBudgets({
+  const { budget, ceiling } = sourceBudgets({
     dailyCap: state.dailyCap,
     todayBySource: state.todayBySource || {},
     runAllowed: allowed,
@@ -332,6 +440,16 @@ async function main() {
       otherItems.push(...r.items);
       stats.posts += r.items.length;
       channelOut.reddit = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+    } else if (cfg.kind === "lemmy") {
+      const r = await readLemmy(cfg);
+      otherItems.push(...r.items);
+      stats.posts += r.items.length;
+      channelOut.lemmy = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+    } else if (cfg.kind === "nostr") {
+      const r = await readNostr(cfg);
+      otherItems.push(...r.items);
+      stats.posts += r.items.length;
+      channelOut.nostr = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
     }
   }
   const useCaption = new Map(VIDEY_ANTREAN.sources.map((c) => [c.id, c.useCaptions !== false]));
@@ -389,15 +507,31 @@ async function main() {
   for (const it of otherItems) {
     pushCand(it.id, it.caption, it.channel, 0, it.at, true, sourceGroup(it.channel) || it.source);
   }
-  candidates.sort((a, b) => {
-    const ac = a.useCaption && isRealCaption(a.caption, a.id) ? 1 : 0;
-    const bc = b.useCaption && isRealCaption(b.caption, b.id) ? 1 : 0;
-    return bc - ac;
-  });
+  // Check order: captioned first, then caption-less; inside each tier take one link per source in
+  // turn (round-robin over the rotated source order) so a big archive cannot use up the whole
+  // check budget before the small sources get looked at.
+  const isCap = (c) => c.useCaption && isRealCaption(c.caption, c.id);
+  const interleave = (list) => {
+    const by = new Map(sources.map((s) => [s.id, []]));
+    for (const c of list) {
+      if (!by.has(c.source)) by.set(c.source, []);
+      by.get(c.source).push(c);
+    }
+    const out = [];
+    for (let r = 0; out.length < list.length; r++) {
+      let any = false;
+      for (const q of by.values()) if (r < q.length) { out.push(q[r]); any = true; }
+      if (!any) break;
+    }
+    return out;
+  };
+  const ordered = [...interleave(candidates.filter(isCap)), ...interleave(candidates.filter((c) => !isCap(c)))];
+  candidates.length = 0;
+  candidates.push(...ordered);
 
   const dead = [];
   const checked = new Map();
-  const checkBudget = Math.max(0, Math.min(candidates.length, VIDEY_ANTREAN.checksPerRunMax));
+  const checkBudget = Math.max(0, Math.min(candidates.length, VIDEY_ANTREAN.checksPerRunMax, Math.max(60, allowed * 3)));
   const toCheck = candidates.slice(0, checkBudget);
   const checkRes = await pool(toCheck, 6, (it) => checkOne(it.id));
   const aliveItems = [];
@@ -419,7 +553,7 @@ async function main() {
 
   const picked = pickForQuota(
     aliveItems.map((it) => ({ ...it, caption: it.useCaption ? it.caption : "" })),
-    { allowance: allowed, budget, order: sources.map((s) => s.id) },
+    { allowance: allowed, budget, order: sources.map((s) => s.id), ceilingLeft: Object.fromEntries(sources.map((s) => [s.id, ceiling - (Number(state.todayBySource?.[s.id]) || 0)])) },
   );
   const items = picked.map((it) => ({
     id: it.id,
@@ -430,6 +564,21 @@ async function main() {
     useCaption: it.useCaption !== false,
   }));
   console.log(`  picked ${items.length}/${allowed} (captioned first: ${items.filter((i) => isRealCaption(i.caption, i.id)).length})`);
+  // Per-source summary: links found, new to check, alive, picked, and how many have a real caption.
+  const rows = [];
+  for (const cfg of sources) {
+    const sid = cfg.id;
+    const inSrc = (x) => (sourceGroup(x.channel) || x.source) === sid;
+    const found = filterItems.filter((x) => (sourceGroup(x.channel) || x.channel) === sid).length;
+    const cand = candidates.filter(inSrc);
+    const aliveS = aliveItems.filter(inSrc);
+    const pickS = items.filter(inSrc);
+    const capOf = (arr) => arr.filter((x) => (x.useCaption !== false) && isRealCaption(x.caption, x.id)).length;
+    rows.push({ id: sid, found, fresh: cand.length, alive: aliveS.length, picked: pickS.length, captioned: capOf(pickS), capAliveRate: aliveS.length ? Math.round((capOf(aliveS) / aliveS.length) * 100) : 0, error: channelOut[sid]?.error || "" });
+  }
+  stats.perSource = rows;
+  console.log("  per source (found / new / alive / picked / captioned of picked):");
+  for (const r of rows) console.log(`    ${r.id.padEnd(15)} ${String(r.found).padStart(4)} ${String(r.fresh).padStart(4)} ${String(r.alive).padStart(4)} ${String(r.picked).padStart(4)} ${String(r.captioned).padStart(4)}${r.error ? `  [${r.error}]` : ""}`);
 
   // Advance Telegram cursors only past posts whose new links were fully checked.
   for (const r of reads) {
@@ -487,6 +636,9 @@ function finish(stats, state, items = []) {
         .map(([k, v]) => `${k} ${v}`)
         .join(", ") || "0"
     }`,
+    ...(Array.isArray(stats.perSource)
+      ? ["- Sumber (ditemukan / baru / hidup / masuk / pakai judul):", ...stats.perSource.map((r) => `  - ${r.id}: ${r.found} / ${r.fresh} / ${r.alive} / ${r.picked} / ${r.captioned}${r.error ? ` (gagal: ${r.error})` : ""}`)]
+      : []),
   ].filter(Boolean);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);

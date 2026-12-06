@@ -22,6 +22,8 @@ export const VIDEY_ANTREAN = {
     { id: "cdn_video", kind: "telegram", name: "cdn_video", note: "arsip" },
     { id: "bsky", kind: "bsky", queries: ["videy.co", "cdn.videy.co"], pages: 4, note: "pencarian publik Bluesky, gratis" },
     { id: "reddit", kind: "reddit", queries: ["videy.co", "url:videy.co"], note: "pencarian publik Reddit, gratis, tanpa kunci API" },
+    { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian publik forum Lemmy, gratis, judul post asli" },
+    { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian NIP-50 relay Nostr publik, gratis" },
   ],
   /** No single source may take more than this fraction of the daily cap (even leftover). */
   sourceCeiling: 0.4,
@@ -77,6 +79,8 @@ export function sourceGroup(channel) {
   const s = String(channel || "");
   if (s === "bsky" || s.startsWith("bsky/")) return "bsky";
   if (s === "reddit" || s.startsWith("reddit/")) return "reddit";
+  if (s === "lemmy" || s.startsWith("lemmy/")) return "lemmy";
+  if (s === "nostr" || s.startsWith("nostr/")) return "nostr";
   return s;
 }
 

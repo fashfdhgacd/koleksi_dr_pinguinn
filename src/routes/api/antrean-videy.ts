@@ -679,14 +679,19 @@ async function ownerRestore(body: Record<string, unknown>) {
   if (!rows.length) return json({ ok: true, results: [] });
   const already = await queueGet(db, rows.map((r) => r.id));
   const inQueue = new Set(already.map((r) => r.id.toLowerCase()));
-  const results: { id: string; status: "ok" | "mati" | "gagal" }[] = [];
+  // Liveness check first. It is a hint only (the Worker can be blocked by the CDN), so a file that
+  // does not answer still goes back to the queue, flagged "unverified": the card preview and the
+  // collector's two-check rule then decide.
+  const hints = await Promise.all(rows.map((r) => videyFileState(r.id)));
+  const hintOf = new Map(rows.map((r, i) => [r.id.toLowerCase(), workerHint(hints[i])]));
+  const results: { id: string; status: "ok" | "mati" | "gagal"; hint?: string }[] = [];
   const stmts: ReturnType<typeof queueDelete>[] = [];
   let num = await nextNum(db);
   const now = Date.now();
   for (const row of rows) {
     if (inQueue.has(row.id.toLowerCase())) {
       stmts.push(seenRestoreToQueue(db, row.id, { title: row.title, postId: row.post_id, now }));
-      results.push({ id: row.id, status: "ok" });
+      results.push({ id: row.id, status: "ok", hint: hintOf.get(row.id.toLowerCase()) });
       continue;
     }
     num += 1;
@@ -702,7 +707,7 @@ async function ownerRestore(body: Record<string, unknown>) {
       }),
       seenRestoreToQueue(db, row.id, { title, postId: row.post_id, now }),
     );
-    results.push({ id: row.id, status: "ok" });
+    results.push({ id: row.id, status: "ok", hint: hintOf.get(row.id.toLowerCase()) });
   }
   stmts.push(setNum(db, num));
   for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
