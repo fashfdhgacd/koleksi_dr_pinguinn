@@ -443,6 +443,12 @@ function PlainCategoryPage({
               {localText("Lihat Videy Indo paling ditonton →")}
             </a>
           ) : null}
+          {cat.slug === "videy" ? (
+            // GSC 6 Nov–5 Dec 2026: "videyindo colmek" 25 impressions at position 8, landing on /cari/videy-indo-colmek.
+            <a href={publicHref("/cari/videy-indo-colmek")} className="ml-4 mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2">
+              {localText("Videyindo colmek →")}
+            </a>
+          ) : null}
           {categoryRelated(cat.slug).length ? (
             <nav className="mt-3 flex flex-wrap gap-2" aria-label={localText("Kategori terkait")}>
               {categoryRelated(cat.slug).map((c) => (
