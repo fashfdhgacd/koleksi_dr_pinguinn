@@ -198,6 +198,32 @@ export function seenUpdate(db: D1DatabaseLike, id: string, status: string, opts:
     .bind(status, opts.reason || null, opts.videoId || null, opts.title || null, opts.postId ?? null, opts.now ?? Date.now(), id.toLowerCase());
 }
 
+/** Recent Mati rows so the collector can re-check (and rescue) false deads. Seen-ID is kept. */
+export async function recentDead(db: D1DatabaseLike, limit = 200): Promise<HistoryRow[]> {
+  const res = await db
+    .prepare(
+      `select id, coalesce(title,'') as title, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
+              status, coalesce(reason,'') as reason, coalesce(video_id,'') as video_id,
+              first_at, updated_at
+       from videy_seen where status = 'dead' order by updated_at desc limit ?`,
+    )
+    .bind(Math.max(1, Math.min(500, Math.floor(Number(limit) || 200))))
+    .all<HistoryRow>();
+  return res.results || [];
+}
+
+/** Put a dead (or rejected) id back in the pending queue. queued=1 so it stays remembered; first_at is unchanged. */
+export function seenRestoreToQueue(db: D1DatabaseLike, id: string, opts: SeenOpts = {}) {
+  return db
+    .prepare(
+      `update videy_seen set status = 'queued', queued = 1, reason = coalesce(?, reason),
+              title = coalesce(?, title), post_id = coalesce(?, post_id), updated_at = ?
+       where id_lc = ?`,
+    )
+    .bind(opts.reason || null, opts.title || null, opts.postId ?? null, opts.now ?? Date.now(), id.toLowerCase());
+}
+
+
 export function queueDelete(db: D1DatabaseLike, id: string) {
   return db.prepare("delete from videy_queue where id_lc = ?").bind(id.toLowerCase());
 }
@@ -223,7 +249,15 @@ export async function queueRows(db: D1DatabaseLike, offset: number, limit: numbe
     .prepare(
       `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
               coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
-       from videy_queue order by added_at asc, num asc limit ? offset ?`,
+       from videy_queue
+       order by case
+         when title not like 'Bokep Videy Indo %'
+          and lower(trim(title)) != lower(id)
+          and instr(trim(title), ' ') > 0
+          and length(trim(title)) >= 6
+         then 0 else 1 end,
+         added_at asc, num asc
+       limit ? offset ?`,
     )
     .bind(limit, offset)
     .all<QueueRow>();

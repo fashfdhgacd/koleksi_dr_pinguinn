@@ -1,0 +1,186 @@
+/**
+ * Pure rules for Antrean Videy (no I/O). Used by the collector, the /pemilik API, and tests.
+ */
+import { fallbackTitle, isUsableTitle } from "./core.js";
+
+/** Client and server approve at most this many items per HTTP call so a Worker request stays short. */
+export const APPROVE_CHUNK = 5;
+
+/** Fallback pattern: "Bokep Videy Indo 0123". */
+export const FALLBACK_TITLE_RE = /^Bokep Videy Indo \d{4}$/i;
+
+/** @param {unknown} title */
+export function isFallbackTitle(title) {
+  return FALLBACK_TITLE_RE.test(String(title || "").trim());
+}
+
+/**
+ * True when the text is a real caption/title, not empty, not the raw id, not the numbered fallback.
+ * @param {unknown} title
+ * @param {unknown} [id]
+ */
+export function isRealCaption(title, id = "") {
+  const t = String(title || "").trim();
+  if (!t || isFallbackTitle(t)) return false;
+  if (id && t.toLowerCase() === String(id).toLowerCase()) return false;
+  return isUsableTitle(t);
+}
+
+/**
+ * Title shown on a card or history row. Never the raw Videy id — that stays a grey subtitle.
+ * @param {unknown} title
+ * @param {unknown} id
+ * @param {number} [num]
+ */
+export function displayTitle(title, id, num = 0) {
+  const t = String(title || "").trim();
+  if (isRealCaption(t, id)) return t;
+  return fallbackTitle(num || 0);
+}
+
+/**
+ * A Cloudflare Worker fetch of cdn.videy.co is not trusted to declare a file dead
+ * (the CDN often blocks or 404s Range requests from Workers while browsers can play the file).
+ * @param {"alive" | "dead" | "unknown" | string} state
+ * @returns {"alive" | "unverified"}
+ */
+export function workerHint(state) {
+  return state === "alive" ? "alive" : "unverified";
+}
+
+/**
+ * When an item may be marked Mati and dropped from the queue.
+ * Browser onerror / a successful panel frame decode is authoritative for "alive".
+ * A Worker check alone is never enough. The GitHub Actions collector may mark dead only when
+ * BOTH its HTTP check and the ffmpeg frame fail (two independent checks from the same run).
+ *
+ * @param {{browser?: "ok" | "fail" | "" | null, worker?: string, collectorHttp?: "alive" | "dead" | "unknown" | "", ffmpeg?: "ok" | "fail" | ""}} ev
+ */
+export function shouldMarkMati(ev = {}) {
+  if (ev.browser === "ok") return false;
+  if (ev.browser === "fail") return true;
+  if (ev.collectorHttp === "dead" && ev.ffmpeg === "fail") return true;
+  return false;
+}
+
+/**
+ * What approve should do for one id, so a retry or double-click cannot create a duplicate.
+ * @param {{inQueue: boolean, seenStatus?: string, inCatalog: boolean}} s
+ * @returns {"upload" | "exists" | "republish" | "rejected" | "missing"}
+ */
+export function approveDecision(s) {
+  if (s.inCatalog) return "exists";
+  if (s.seenStatus === "rejected") return "rejected";
+  if (s.inQueue) return "upload";
+  if (s.seenStatus === "approved") return "republish";
+  return "missing";
+}
+
+/**
+ * Split a list into chunks of `size` (default APPROVE_CHUNK).
+ * @template T
+ * @param {T[]} items
+ * @param {number} [size]
+ * @returns {T[][]}
+ */
+export function chunkItems(items, size = APPROVE_CHUNK) {
+  const n = Math.max(1, Math.floor(Number(size) || APPROVE_CHUNK));
+  const list = Array.isArray(items) ? items : [];
+  const out = [];
+  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+  return out;
+}
+
+/**
+ * Fill a run's allowance with real-caption items first (all sources), then caption-less ones.
+ * Within each tier, walk sources in the given order and respect leftover per-source budgets.
+ *
+ * @param {{id: string, caption?: string, title?: string, source: string}[]} items
+ * @param {{allowance: number, budget: Record<string, number>, order: string[]}} caps
+ * @returns {{id: string, caption?: string, title?: string, source: string}[]}
+ */
+export function pickForQuota(items, caps) {
+  const allowance = Math.max(0, Math.floor(Number(caps.allowance) || 0));
+  const budget = { ...(caps.budget || {}) };
+  /** @type {Record<string, number>} */
+  const taken = {};
+  const order = Array.isArray(caps.order) && caps.order.length ? caps.order : [...new Set(items.map((i) => i.source))];
+  /** @type {Map<string, typeof items>} */
+  const bySource = new Map();
+  for (const s of order) bySource.set(s, []);
+  for (const it of items) {
+    const s = it.source || "";
+    if (!bySource.has(s)) bySource.set(s, []);
+    (bySource.get(s) || []).push(it);
+  }
+  /** @type {typeof items} */
+  const out = [];
+  const seen = new Set();
+  /** @param {boolean} wantCaption */
+  function takeTier(wantCaption) {
+    for (const s of bySource.keys()) {
+      for (const it of bySource.get(s) || []) {
+        if (out.length >= allowance) return;
+        const id = String(it.id || "").toLowerCase();
+        if (!id || seen.has(id)) continue;
+        if (isRealCaption(it.caption || it.title, it.id) !== wantCaption) continue;
+        const room = Math.max(0, Math.floor(Number(budget[s]) || 0) - (taken[s] || 0));
+        // Caption-first may still use leftover budget from another source's unused share
+        // only after this tier has walked every source; for now stay within the source cap
+        // in the first walk, then a leftover pass below.
+        if (room <= 0) continue;
+        seen.add(id);
+        taken[s] = (taken[s] || 0) + 1;
+        out.push(it);
+      }
+    }
+  }
+  /** @param {boolean} wantCaption */
+  function leftover(wantCaption) {
+    let left = allowance - out.length;
+    if (left <= 0) return;
+    // Unused per-source room, plus any global leftover, still caption-first.
+    for (const s of bySource.keys()) {
+      for (const it of bySource.get(s) || []) {
+        if (left <= 0) return;
+        const id = String(it.id || "").toLowerCase();
+        if (!id || seen.has(id)) continue;
+        if (isRealCaption(it.caption || it.title, it.id) !== wantCaption) continue;
+        seen.add(id);
+        taken[s] = (taken[s] || 0) + 1;
+        out.push(it);
+        left -= 1;
+      }
+    }
+  }
+  takeTier(true);
+  leftover(true);
+  takeTier(false);
+  leftover(false);
+  return out;
+}
+
+/**
+ * Indonesian per-item reason for the owner panel. Keep it short and plain.
+ * @param {"ok" | "exists" | "mati" | "retry" | "gagal" | "rejected" | "missing" | string} status
+ * @param {string} [text]
+ */
+export function approveReasonId(status, text = "") {
+  if (text && (status === "gagal" || status === "retry")) return text;
+  switch (status) {
+    case "ok":
+      return "Masuk katalog";
+    case "exists":
+      return "Sudah ada di katalog";
+    case "mati":
+      return "Mati";
+    case "retry":
+      return "Belum bisa dipastikan, coba lagi";
+    case "rejected":
+      return "Sudah ditolak";
+    case "missing":
+      return "Tidak ada di antrean";
+    default:
+      return text || "Gagal, coba lagi";
+  }
+}

@@ -6,13 +6,15 @@
  * Nothing goes live here: the owner approves in /pemilik.
  *
  * Per run:
- *  1. Re-check every queued file; drop the ones that died while waiting.
+ *  0. Re-check recent Mati ids (false-deads from a Worker/Range-only 404) and restore live ones.
+ *  1. Re-check every queued file; drop only those that fail two independent checks (HTTP + ffmpeg).
  *  2. Stop when today's cap (Batas per hari, reset 07.00 WIB) or the backlog limit is reached.
  *  3. Read sources in rotated order (Telegram previews, Bluesky, Reddit). A failing source only warns.
  *  4. Skip ids seen before (queued/approved/rejected/dead/site/blocked, kept forever in D1).
- *  5. Strict file check: cdn.videy.co answers 200/206 with a video type and size, on retries, AND
- *     ffmpeg decodes a frame (proves the file really plays). Cards preview the file straight from videy.
- *  6. Send live items + dead ids + channel cursors in one ingest call.
+ *  5. File check: try Range then a normal GET, then ffmpeg. A file is queued if either HTTP or
+ *     ffmpeg succeeds. It is marked dead only when BOTH fail. Cards preview the file straight from videy.
+ *  6. Fill the daily quota with real-caption items first, across all sources, then caption-less ones.
+ *  7. Send live items + confirmed-dead ids + channel cursors in one ingest call.
  * One bad channel / timeout only logs a warning. Secrets: the workflow GITHUB_TOKEN only.
  *
  * Env: SITE_BASE (default https://koleksidrpinguin.com), DRY_RUN=1 (read + check, write nothing).
@@ -22,7 +24,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
-import { isUsableTitle, linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
+import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
+import { isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
@@ -79,27 +82,42 @@ async function telegramPage(channel, before = 0) {
   throw new Error(`${channel}${before ? ` before ${before}` : ""}: ${last}`);
 }
 
-/** cdn.videy.co answer: alive (video bytes) / dead (404/410 on every try) / unknown. */
+/** cdn.videy.co answer: alive (video bytes) / dead (404/410 on every try) / unknown.
+ *  Range requests are tried first; the last try is a normal GET because some edges 404 Range only.
+ */
 export async function fileState(id, tries = 3) {
   let gone = 0;
   for (let t = 0; t < tries; t++) {
     if (t) await sleep(1500 * t);
     try {
+      const headers = { "user-agent": UA };
+      if (t < tries - 1) headers.Range = "bytes=0-1023";
       const res = await fetch(`${videyFileUrl(id)}?cb=${Date.now()}${t}`, {
-        headers: { Range: "bytes=0-1023", "user-agent": UA },
+        headers,
         redirect: "follow",
         signal: AbortSignal.timeout(15_000),
       });
       const type = String(res.headers.get("content-type") || "").toLowerCase();
       const total = Number(String(res.headers.get("content-range") || "").split("/")[1]) || Number(res.headers.get("content-length")) || 0;
       await res.body?.cancel().catch(() => {});
-      if ((res.status === 200 || res.status === 206) && (type.startsWith("video/") || type === "application/octet-stream") && total > 50_000) return "alive";
+      const sized = !total || total > 50_000;
+      if ((res.status === 200 || res.status === 206) && (type.startsWith("video/") || type === "application/octet-stream") && sized) return "alive";
       if (res.status === 404 || res.status === 410) gone += 1;
     } catch {
       /* retry */
     }
   }
   return gone === tries ? "dead" : "unknown";
+}
+
+/** Alive if HTTP or ffmpeg succeeds. Dead only when both fail. */
+async function checkOne(id) {
+  const http = await fileState(id);
+  const frame = await grabFrame(id);
+  if (frame) return "alive";
+  if (http === "alive") return "alive";
+  if (http === "dead") return "dead";
+  return "unknown";
 }
 
 function runFfmpeg(args, ms) {
@@ -253,18 +271,31 @@ async function readReddit(cfg) {
 
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
-  const stats = { pendingChecked: 0, pendingDead: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
+  const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
   const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, pending: 0, todayBySource: {}, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
-  // 1) Re-check queued files.
+  // 0) Re-check recent Mati rows (Range-only 404s were often false deads) and restore live ones.
+  const deadList = Array.isArray(state.deadIds) ? state.deadIds : [];
+  if (deadList.length) {
+    const rescueRes = await pool(deadList, 6, (row) => checkOne(row.id || row));
+    const aliveRescue = deadList.filter((_, i) => rescueRes[i] === "alive").map((row) => (typeof row === "string" ? { id: row } : row));
+    stats.rescued = aliveRescue.length;
+    if (aliveRescue.length && !DRY) {
+      const r = await api("bot-rescue", { items: aliveRescue });
+      stats.rescued = r.restored ?? aliveRescue.length;
+    }
+    console.log(`Rescue: ${deadList.length} marked-dead re-checked, ${stats.rescued} restored to the queue.`);
+  }
+
+  // 1) Re-check queued files. Drop only when HTTP and ffmpeg both fail.
   const pendingIds = (state.pendingIds || []).slice(0, 2000);
-  const pendingStates = await pool(pendingIds, 8, (id) => fileState(id));
+  const pendingStates = await pool(pendingIds, 8, (id) => checkOne(id));
   const deadNow = pendingIds.filter((_, i) => pendingStates[i] === "dead");
   stats.pendingChecked = pendingIds.length;
   stats.pendingDead = deadNow.length;
-  if (deadNow.length && !DRY) await api("bot-dead", { ids: deadNow });
-  console.log(`Queue re-check: ${pendingIds.length} checked, ${deadNow.length} dead removed.`);
+  if (deadNow.length && !DRY) await api("bot-dead", { ids: deadNow, confirmed: true });
+  console.log(`Queue re-check: ${pendingIds.length} checked, ${deadNow.length} confirmed-dead removed.`);
 
   let allowed = Number(state.allowance?.allowed) || 0;
   if (!allowed) {
@@ -333,116 +364,92 @@ async function main() {
   }
   console.log(`Read ${stats.posts} posts, ${stats.links} links, ${unknown.size} new to check (site ${stats.site}, blocked ${stats.blocked}, seen before ${stats.known}).`);
 
-  // 3) Check in order: new posts first (oldest new first), then backlog. Links are checked in
-  //    parallel windows; cursors move only past posts that were fully handled, so a capped run
-  //    continues next time.
-  const items = [];
+  // 3) Gather every new candidate, check captioned links first (so the check budget is
+  //    spent on titled posts), then pick the daily quota caption-first across all sources.
+  const candidates = [];
+  const candSeen = new Set();
+  const pushCand = (id, caption, channel, post, at, useCap, source) => {
+    const k = String(id || "").toLowerCase();
+    if (!id || !unknown.has(id) || candSeen.has(k)) return;
+    candSeen.add(k);
+    candidates.push({
+      id,
+      caption: caption || "",
+      channel,
+      post: post || 0,
+      at: at || 0,
+      useCaption: useCap !== false,
+      source: source || sourceGroup(channel) || channel,
+    });
+  };
+  for (const r of reads) {
+    for (const p of r.fresh) for (const l of postLinks(p)) pushCand(l.id, l.caption, r.name, p.post, p.at, useCaption.get(r.name) !== false, r.name);
+    for (const p of r.back) for (const l of postLinks(p)) pushCand(l.id, l.caption, r.name, p.post, p.at, useCaption.get(r.name) !== false, r.name);
+  }
+  for (const it of otherItems) {
+    pushCand(it.id, it.caption, it.channel, 0, it.at, true, sourceGroup(it.channel) || it.source);
+  }
+  candidates.sort((a, b) => {
+    const ac = a.useCaption && isRealCaption(a.caption, a.id) ? 1 : 0;
+    const bc = b.useCaption && isRealCaption(b.caption, b.id) ? 1 : 0;
+    return bc - ac;
+  });
+
   const dead = [];
-  const taken = Object.fromEntries(Object.keys(budget).map((k) => [k, 0]));
-  const canTake = (source) => items.length < allowed && (taken[source] || 0) < (budget[source] || 0);
-  const ordered = [];
-  for (const r of reads) for (const p of r.fresh) ordered.push({ r, p, side: "new" });
-  for (const r of reads) for (const p of r.back) ordered.push({ r, p, side: "back" });
-  const done = new Set();
   const checked = new Map();
-  async function checkOne(id) {
-    const st = await fileState(id);
-    if (st !== "alive") return st;
-    const frame = await grabFrame(id);
-    if (!frame) return "broken";
-    return "alive";
-  }
-  let k = 0;
-  let full = false;
-  while (k < ordered.length && !full) {
-    // Window: next posts until ~16 unchecked links.
-    const win = [];
-    let n = 0;
-    while (k < ordered.length && n < 16) {
-      const e = ordered[k++];
-      e.links = postLinks(e.p).filter((l) => unknown.has(l.id));
-      win.push(e);
-      n += e.links.filter((l) => !checked.has(l.id)).length;
-    }
-    const todo = [...new Set(win.flatMap((e) => e.links.map((l) => l.id)))].filter((id) => !checked.has(id));
-    const budget = Math.max(0, VIDEY_ANTREAN.checksPerRunMax - stats.checked);
-    const now = todo.slice(0, budget);
-    const res = await pool(now, 6, (id) => checkOne(id));
-    now.forEach((id, i) => checked.set(id, res[i]));
-    stats.checked += now.length;
-    if (now.length) console.log(`  checked ${stats.checked} (queue so far ${items.length}/${allowed})`);
-    for (const e of win) {
-      let complete = true;
-      for (const l of e.links) {
-        if (done.has(l.id)) continue;
-        const st = checked.get(l.id);
-        if (!st || (st === "alive" && !canTake(e.r.name))) {
-          complete = false;
-          break;
-        }
-        done.add(l.id);
-        if (st === "alive") {
-          stats.alive += 1;
-          taken[e.r.name] = (taken[e.r.name] || 0) + 1;
-          items.push({ id: l.id, caption: l.caption, channel: e.r.name, post: e.p.post, at: e.p.at, useCaption: useCaption.get(e.r.name) !== false });
-        } else if (st === "dead" || st === "broken") {
-          stats[st] += 1;
-          dead.push({ id: l.id, channel: e.r.name });
-        } else stats.unknown += 1;
-      }
-      if (!complete) {
-        full = true;
-        break;
-      }
-      const out = channelOut[e.r.name];
-      if (e.side === "new") out.newest = Math.max(out.newest, e.p.post);
-      else out.oldest = out.oldest ? Math.min(out.oldest, e.p.post) : e.p.post;
-    }
-    if (stats.checked >= VIDEY_ANTREAN.checksPerRunMax) full = true;
-  }
+  const checkBudget = Math.max(0, Math.min(candidates.length, VIDEY_ANTREAN.checksPerRunMax));
+  const toCheck = candidates.slice(0, checkBudget);
+  const checkRes = await pool(toCheck, 6, (it) => checkOne(it.id));
+  const aliveItems = [];
+  toCheck.forEach((it, i) => {
+    const st = checkRes[i];
+    checked.set(it.id, st);
+    stats.checked += 1;
+    if (st === "alive") {
+      stats.alive += 1;
+      aliveItems.push(it);
+    } else if (st === "dead") {
+      stats.dead += 1;
+      dead.push({ id: it.id, channel: it.channel, confirmed: true, http: "dead", ffmpeg: "fail" });
+    } else if (st === "broken") {
+      stats.broken += 1;
+    } else stats.unknown += 1;
+  });
+  if (toCheck.length) console.log(`  checked ${stats.checked} (alive ${stats.alive}, captioned among alive ${aliveItems.filter((i) => i.useCaption && isRealCaption(i.caption, i.id)).length})`);
+
+  const picked = pickForQuota(
+    aliveItems.map((it) => ({ ...it, caption: it.useCaption ? it.caption : "" })),
+    { allowance: allowed, budget, order: sources.map((s) => s.id) },
+  );
+  const items = picked.map((it) => ({
+    id: it.id,
+    caption: it.caption,
+    channel: it.channel,
+    post: it.post,
+    at: it.at,
+    useCaption: it.useCaption !== false,
+  }));
+  console.log(`  picked ${items.length}/${allowed} (captioned first: ${items.filter((i) => isRealCaption(i.caption, i.id)).length})`);
+
+  // Advance Telegram cursors only past posts whose new links were fully checked.
   for (const r of reads) {
     const out = channelOut[r.name];
-    // Every new post handled: jump the cursor to the newest post we saw.
-    if (!full && r.newestSeen) out.newest = Math.max(out.newest, r.newestSeen);
-    // First run of a channel: the backlog starts below the first page we saw.
-    if (!out.oldest && r.oldestStart && !(cursors.get(r.name)?.oldest)) out.oldest = r.oldestStart;
-  }
-
-
-  // Non-Telegram sources: captioned links first, then the rest, still under per-source budgets.
-  const extras = otherItems
-    .filter((it) => unknown.has(it.id) && !checked.has(it.id))
-    .sort((a, b) => Number(isUsableTitle(b.caption)) - Number(isUsableTitle(a.caption)) || (b.at || 0) - (a.at || 0));
-  const extraTodo = [];
-  const seenExtra = new Set();
-  for (const it of extras) {
-    const src = sourceGroup(it.channel) || it.source;
-    if (seenExtra.has(it.id.toLowerCase())) continue;
-    if ((taken[src] || 0) + extraTodo.filter((x) => (sourceGroup(x.channel) || x.source) === src).length >= (budget[src] || 0)) continue;
-    if (items.length + extraTodo.length >= allowed) break;
-    seenExtra.add(it.id.toLowerCase());
-    extraTodo.push(it);
-  }
-  const extraBudget = Math.max(0, VIDEY_ANTREAN.checksPerRunMax - stats.checked);
-  const extraNow = extraTodo.slice(0, extraBudget);
-  if (extraNow.length) {
-    const extraRes = await pool(extraNow.map((it) => it.id), 6, (id) => checkOne(id));
-    extraNow.forEach((it, i) => {
-      const st = extraRes[i];
-      checked.set(it.id, st);
-      stats.checked += 1;
-      const src = sourceGroup(it.channel) || it.source;
-      if (st === "alive") {
-        if (!canTake(src)) return;
-        stats.alive += 1;
-        taken[src] = (taken[src] || 0) + 1;
-        items.push({ id: it.id, caption: it.caption, channel: it.channel, post: 0, at: it.at, useCaption: true });
-      } else if (st === "dead" || st === "broken") {
-        stats[st] += 1;
-        dead.push({ id: it.id, channel: it.channel });
-      } else stats.unknown += 1;
-    });
-    console.log(`  checked ${stats.checked} (queue so far ${items.length}/${allowed}) [bsky/reddit]`);
+    let freshIncomplete = false;
+    for (const p of r.fresh) {
+      const need = postLinks(p).filter((l) => unknown.has(l.id));
+      if (need.some((l) => !checked.has(l.id))) {
+        freshIncomplete = true;
+        break;
+      }
+      out.newest = Math.max(out.newest, p.post);
+    }
+    if (!freshIncomplete && r.newestSeen) out.newest = Math.max(out.newest, r.newestSeen);
+    for (const p of r.back) {
+      const need = postLinks(p).filter((l) => unknown.has(l.id));
+      if (need.some((l) => !checked.has(l.id))) break;
+      out.oldest = out.oldest ? Math.min(out.oldest, p.post) : p.post;
+    }
+    if (!out.oldest && r.oldestStart && !cursors.get(r.name)?.oldest) out.oldest = r.oldestStart;
   }
 
   if (DRY) {
@@ -465,6 +472,7 @@ function finish(stats, state, items = []) {
     "## Antrean Videy",
     `- Antrean menunggu (awal run): ${state.pending}, hari ini sudah masuk: ${state.today} dari ${state.dailyCap}`,
     `- Cek ulang antrean: ${stats.pendingChecked} dicek, ${stats.pendingDead} mati dibuang`,
+    `- Rescue Mati: ${stats.rescued} dikembalikan ke antrean`,
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,
     `- Hidup: ${stats.alive}, mati: ${stats.dead}, rusak (tidak bisa diputar): ${stats.broken}, tidak menjawab: ${stats.unknown} (link mati ${deadRate}%)`,
     `- Masuk antrean: ${stats.queued} (tanda kuning ${stats.flagged}), diblokir kata minor: ${stats.blocked}, sudah di situs: ${stats.site}`,
