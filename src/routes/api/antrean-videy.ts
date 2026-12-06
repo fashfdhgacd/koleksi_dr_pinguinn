@@ -24,6 +24,7 @@ import {
   seenUpdate,
   setDailyCap,
   setNum,
+  todayBySource,
   unseenIds,
   type HistoryStatus,
 } from "@/lib/videy-antrean/store";
@@ -105,9 +106,9 @@ async function videyFileState(id: string): Promise<"alive" | "dead" | "unknown">
 async function botState() {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
-  const [c, cap, channels, pendingIds] = await Promise.all([counts(db), getDailyCap(db), channelRows(db), queueIds(db)]);
+  const [c, cap, channels, pendingIds, bySource] = await Promise.all([counts(db), getDailyCap(db), channelRows(db), queueIds(db), todayBySource(db)]);
   const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending });
-  return json({ ok: true, dailyCap: cap, today: c.today, pending: c.pending, allowance, channels, pendingIds });
+  return json({ ok: true, dailyCap: cap, today: c.today, pending: c.pending, todayBySource: bySource, allowance, channels, pendingIds });
 }
 
 async function botFilter(body: Record<string, unknown>) {

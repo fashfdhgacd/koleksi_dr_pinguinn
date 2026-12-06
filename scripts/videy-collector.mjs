@@ -8,7 +8,7 @@
  * Per run:
  *  1. Re-check every queued file; drop the ones that died while waiting.
  *  2. Stop when today's cap (Batas per hari, reset 07.00 WIB) or the backlog limit is reached.
- *  3. Read new posts per channel (after the saved cursor), then a few older pages (backlog).
+ *  3. Read sources in rotated order (Telegram previews, Bluesky, Reddit). A failing source only warns.
  *  4. Skip ids seen before (queued/approved/rejected/dead/site/blocked, kept forever in D1).
  *  5. Strict file check: cdn.videy.co answers 200/206 with a video type and size, on retries, AND
  *     ffmpeg decodes a frame (proves the file really plays). Cards preview the file straight from videy.
@@ -21,8 +21,9 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { VIDEY_ANTREAN } from "../src/lib/videy-antrean/config.js";
-import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
+import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
+import { isUsableTitle, linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
+import { parseBskySearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
 const DRY = process.env.DRY_RUN === "1";
@@ -189,10 +190,71 @@ async function readChannel(cfg, cursor) {
   return res;
 }
 
+
+async function readBsky(cfg) {
+  const res = { name: cfg.id, items: [], error: "", newest: 0 };
+  try {
+    for (const q of cfg.queries || ["videy.co"]) {
+      let cursor = "";
+      for (let p = 0; p < (cfg.pages || 4); p++) {
+        const url = new URL("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts");
+        url.searchParams.set("q", q);
+        url.searchParams.set("limit", "100");
+        url.searchParams.set("sort", "latest");
+        if (cursor) url.searchParams.set("cursor", cursor);
+        const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const parsed = parseBskySearch(await resp.json(), VIDEY_ANTREAN.idWrapperHosts);
+        res.items.push(...parsed.items);
+        if (parsed.newest > res.newest) res.newest = parsed.newest;
+        cursor = parsed.cursor;
+        if (!cursor) break;
+      }
+    }
+  } catch (err) {
+    res.error = String(err?.message || err);
+    warn(`Source bsky: ${res.error}`);
+  }
+  return res;
+}
+
+async function readReddit(cfg) {
+  const res = { name: cfg.id, items: [], error: "" };
+  const bases = ["https://old.reddit.com/search.json", "https://www.reddit.com/search.json"];
+  try {
+    let ok = false;
+    let lastErr = "";
+    for (const q of cfg.queries || ["videy.co"]) {
+      for (const base of bases) {
+        try {
+          const url = `${base}?q=${encodeURIComponent(q)}&sort=new&limit=100&raw_json=1`;
+          const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+          const type = String(resp.headers.get("content-type") || "");
+          if (!resp.ok || !type.includes("json")) {
+            lastErr = `HTTP ${resp.status}`;
+            continue;
+          }
+          const parsed = parseRedditListing(await resp.json(), VIDEY_ANTREAN.idWrapperHosts);
+          res.items.push(...parsed.items);
+          ok = true;
+          break;
+        } catch (err) {
+          lastErr = String(err?.message || err);
+        }
+      }
+    }
+    if (!ok) throw new Error(lastErr || "no json");
+  } catch (err) {
+    res.error = String(err?.message || err);
+    warn(`Source reddit: ${res.error}`);
+  }
+  return res;
+}
+
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
   const stats = { pendingChecked: 0, pendingDead: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
-  const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, pending: 0, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
+  const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, pending: 0, todayBySource: {}, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
   // 1) Re-check queued files.
@@ -210,14 +272,38 @@ async function main() {
     return finish(stats, state);
   }
 
-  // 2) Read channels (one failing channel never stops the run).
+  // 2) Read sources in rotated order (one failing source never stops the run).
+  const sources = rotateSources(VIDEY_ANTREAN.sources);
+  const { budget } = sourceBudgets({
+    dailyCap: state.dailyCap,
+    todayBySource: state.todayBySource || {},
+    runAllowed: allowed,
+    sources,
+  });
+  console.log(`Source order: ${sources.map((s) => s.id).join(", ")}. Budget: ${sources.map((s) => `${s.id} ${budget[s.id] || 0}`).join(", ")}.`);
   const cursors = new Map((state.channels || []).map((c) => [c.name, c]));
   const reads = [];
-  for (const cfg of VIDEY_ANTREAN.channels) {
-    reads.push(await readChannel(cfg, cursors.get(cfg.name)));
-    await sleep(1200);
+  const otherItems = [];
+  const channelOut = {};
+  for (const cfg of sources) {
+    if (cfg.kind === "telegram") {
+      const r = await readChannel(cfg, cursors.get(cfg.name));
+      reads.push(r);
+      channelOut[r.name] = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+      await sleep(1200);
+    } else if (cfg.kind === "bsky") {
+      const r = await readBsky(cfg);
+      otherItems.push(...r.items);
+      stats.posts += r.items.length;
+      channelOut.bsky = { ok: !r.error, error: r.error || "", newest: r.newest || 0, oldest: 0 };
+    } else if (cfg.kind === "reddit") {
+      const r = await readReddit(cfg);
+      otherItems.push(...r.items);
+      stats.posts += r.items.length;
+      channelOut.reddit = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+    }
   }
-  const useCaption = new Map(VIDEY_ANTREAN.channels.map((c) => [c.name, c.useCaptions !== false]));
+  const useCaption = new Map(VIDEY_ANTREAN.sources.map((c) => [c.id, c.useCaptions !== false]));
   const postLinks = (p) => linksWithCaptions(p.text, VIDEY_ANTREAN.idWrapperHosts);
   const filterItems = [];
   for (const r of reads) {
@@ -228,6 +314,10 @@ async function main() {
         filterItems.push({ id: l.id, caption: l.caption, channel: r.name });
       }
     }
+  }
+  for (const it of otherItems) {
+    stats.links += 1;
+    filterItems.push({ id: it.id, caption: it.caption, channel: it.channel });
   }
   const unknown = new Set();
   for (let i = 0; i < filterItems.length; i += 1000) {
@@ -248,8 +338,8 @@ async function main() {
   //    continues next time.
   const items = [];
   const dead = [];
-  const channelOut = {};
-  for (const r of reads) channelOut[r.name] = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+  const taken = Object.fromEntries(Object.keys(budget).map((k) => [k, 0]));
+  const canTake = (source) => items.length < allowed && (taken[source] || 0) < (budget[source] || 0);
   const ordered = [];
   for (const r of reads) for (const p of r.fresh) ordered.push({ r, p, side: "new" });
   for (const r of reads) for (const p of r.back) ordered.push({ r, p, side: "back" });
@@ -286,14 +376,15 @@ async function main() {
       for (const l of e.links) {
         if (done.has(l.id)) continue;
         const st = checked.get(l.id);
-        if (!st || (st === "alive" && items.length >= allowed)) {
+        if (!st || (st === "alive" && !canTake(e.r.name))) {
           complete = false;
           break;
         }
         done.add(l.id);
         if (st === "alive") {
           stats.alive += 1;
-          items.push({ id: l.id, caption: l.caption, channel: e.r.name, post: e.p.post, at: e.p.at, useCaption: useCaption.get(e.r.name) });
+          taken[e.r.name] = (taken[e.r.name] || 0) + 1;
+          items.push({ id: l.id, caption: l.caption, channel: e.r.name, post: e.p.post, at: e.p.at, useCaption: useCaption.get(e.r.name) !== false });
         } else if (st === "dead" || st === "broken") {
           stats[st] += 1;
           dead.push({ id: l.id, channel: e.r.name });
@@ -315,6 +406,43 @@ async function main() {
     if (!full && r.newestSeen) out.newest = Math.max(out.newest, r.newestSeen);
     // First run of a channel: the backlog starts below the first page we saw.
     if (!out.oldest && r.oldestStart && !(cursors.get(r.name)?.oldest)) out.oldest = r.oldestStart;
+  }
+
+
+  // Non-Telegram sources: captioned links first, then the rest, still under per-source budgets.
+  const extras = otherItems
+    .filter((it) => unknown.has(it.id) && !checked.has(it.id))
+    .sort((a, b) => Number(isUsableTitle(b.caption)) - Number(isUsableTitle(a.caption)) || (b.at || 0) - (a.at || 0));
+  const extraTodo = [];
+  const seenExtra = new Set();
+  for (const it of extras) {
+    const src = sourceGroup(it.channel) || it.source;
+    if (seenExtra.has(it.id.toLowerCase())) continue;
+    if ((taken[src] || 0) + extraTodo.filter((x) => (sourceGroup(x.channel) || x.source) === src).length >= (budget[src] || 0)) continue;
+    if (items.length + extraTodo.length >= allowed) break;
+    seenExtra.add(it.id.toLowerCase());
+    extraTodo.push(it);
+  }
+  const extraBudget = Math.max(0, VIDEY_ANTREAN.checksPerRunMax - stats.checked);
+  const extraNow = extraTodo.slice(0, extraBudget);
+  if (extraNow.length) {
+    const extraRes = await pool(extraNow.map((it) => it.id), 6, (id) => checkOne(id));
+    extraNow.forEach((it, i) => {
+      const st = extraRes[i];
+      checked.set(it.id, st);
+      stats.checked += 1;
+      const src = sourceGroup(it.channel) || it.source;
+      if (st === "alive") {
+        if (!canTake(src)) return;
+        stats.alive += 1;
+        taken[src] = (taken[src] || 0) + 1;
+        items.push({ id: it.id, caption: it.caption, channel: it.channel, post: 0, at: it.at, useCaption: true });
+      } else if (st === "dead" || st === "broken") {
+        stats[st] += 1;
+        dead.push({ id: it.id, channel: it.channel });
+      } else stats.unknown += 1;
+    });
+    console.log(`  checked ${stats.checked} (queue so far ${items.length}/${allowed}) [bsky/reddit]`);
   }
 
   if (DRY) {
@@ -340,6 +468,17 @@ function finish(stats, state, items = []) {
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,
     `- Hidup: ${stats.alive}, mati: ${stats.dead}, rusak (tidak bisa diputar): ${stats.broken}, tidak menjawab: ${stats.unknown} (link mati ${deadRate}%)`,
     `- Masuk antrean: ${stats.queued} (tanda kuning ${stats.flagged}), diblokir kata minor: ${stats.blocked}, sudah di situs: ${stats.site}`,
+    `- Per sumber (run ini): ${
+      Object.entries(
+        items.reduce((acc, it) => {
+          const g = sourceGroup(it.channel);
+          acc[g] = (acc[g] || 0) + 1;
+          return acc;
+        }, {}),
+      )
+        .map(([k, v]) => `${k} ${v}`)
+        .join(", ") || "0"
+    }`,
   ].filter(Boolean);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
