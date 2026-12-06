@@ -12,13 +12,30 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     en: { heading: "Koleksi Dr. Pinguin: Indo, Malay, JAV & AI Videos", intro: "Koleksi Dr. Pinguin collects Indonesian, Malay, Videy, JAV, AI drama, and hentai videos in one catalogue. Videos come from IndoAV, UserBokep, Videy, and other hosts. New titles are added every day and play directly on your phone. Adults 18+ only.", description: "Koleksi Dr. Pinguin: # Indonesian, Malay, Videy, JAV, AI drama and hentai videos on koleksidrpinguin.com, newest first. Updated daily, adults 18+ only." },
   },
   "/kategori/videy": {
-    // 2026-11-30: GSC 2–29 Nov on /kategori/videy. Visible <title>/<meta> come from here
-    // (LocaleHead + listingDocument), not category-seo.ts. Title adds the high-impression
-    // "videyindo" spelling; H1 stays "Bokep Videy Indo Terbaru". Count is the live total.
-    id: { heading: "Bokep Videy Indo Terbaru", title: "Bokep Videy Indo & Videyindo Terbaru", intro: "Di sini video Videy dikumpulkan dalam satu daftar. Mulai dari judul terbaru, atau buka pilihan Videy Indo paling ditonton untuk melihat yang sedang ramai.", description: "Bokep Videy Indo dan Videyindo terbaru di Koleksi Dr. Pinguin. Ada # video Videy, diurut dari yang baru masuk, bisa ditonton di HP. 18+." },
-    ms: { heading: "Video Videy Indo Terkini", title: "Video Videy Indo & Videyindo Terkini", intro: "Semak tajuk dalam koleksi Videy, daripada klip Indonesia yang baru disenaraikan hingga pilihan ramai. Pautan paling banyak ditonton turut tersedia di bawah.", description: "Video Videy Indo dan Videyindo terkini di Koleksi Dr. Pinguin. Ada # video Videy, disusun dari yang terbaharu, boleh ditonton di telefon. 18+." },
+    // 2026-12-06: GSC 6 Nov–5 Dec, all on this page at position 8–9: "bokep videyindo" 279 impressions,
+    // "bokep videy indo" 251, "videy indo bokep" 163, "bokep videy" 153, "videyindo bokep" 149,
+    // "bokepvidey" 76 (position 18), "bokep indo videyindo" 69, "videybokep" 16. About half of them come
+    // from outside MY/ID/SG. Indonesian title leads with "videyindo" (the top query); Malay title uses the
+    // same Indonesian words because Malaysian searchers type them. No instructional copy.
+    id: { heading: "Bokep Videyindo & Videy Indo Terbaru", title: "Bokep Videyindo & Videy Indo Terbaru", intro: "Kumpulan bokep Videy Indo dalam satu katalog, diurut dari yang terbaru. Isinya kebanyakan video amatir dan viral Indonesia yang dulu beredar di Videy, dengan judul yang sudah dirapikan. Sering dicari juga sebagai videyindo, bokepvidey atau videy bokep.", description: "Bokep Videyindo dan Videy Indo terbaru di Koleksi Dr. Pinguin: # video Videy amatir dan viral Indonesia, diurut dari yang baru masuk. 18+." },
+    ms: { heading: "Bokep Videy Indo & Videyindo Terkini", title: "Bokep Videy Indo & Videyindo Terkini", intro: "Koleksi bokep Videy Indo dalam satu katalog, disusun dari yang terbaharu. Kebanyakannya video amatur dan viral Indonesia yang pernah tersebar di Videy, dengan tajuk yang sudah dikemas kini.", description: "Bokep Videy Indo dan Videyindo terkini di Koleksi Dr. Pinguin: # video Videy amatur dan viral Indonesia, disusun dari yang terbaharu. 18+." },
     // GSC 6 Nov–5 Dec 2026: "videyindo porn" 34 impressions and "videyindo xxx" 9, mostly US, at position ~8 with 0 clicks.
     en: { heading: "Latest Videy Indo Videos", title: "Videy Indo & Videyindo Porn Videos", intro: "Indonesian Videy and Videyindo clips in one place, newest first. Mostly amateur and viral videos from Indonesia.", description: "Videy Indo and Videyindo porn videos on Koleksi Dr. Pinguin. # Indonesian Videy clips, newest first, streamable on your phone. 18+." },
+  },
+  "/kategori/ojol": {
+    // 2026-12-06: GSC 6 Nov–5 Dec: "bokep ojol indo" (11 impressions, position 12), "bokep ojol terbaru" (5, 18),
+    // "bokep ojol indonesia" (4, 20), "bokep indo prank ojol" (4, 8). The Malay page used a literal
+    // translation ("Penunggang e-panggilan"); Malaysian searchers type "ojol" too. Indonesian title unchanged.
+    id: { heading: "Bokep Ojol Indo Viral", title: "Bokep Ojol Indo Viral Terbaru 2026", intro: "Bokep ojol Indonesia terbaru, termasuk prank ojol dan video ojol yang lagi viral. Semua pemeran dewasa. Khusus 18+.", description: "Bokep ojol Indo viral terbaru 2026: # video prank ojol dan ojol Indonesia, diurut dari yang baru masuk, bisa diputar di HP. 18+." },
+    ms: { heading: "Bokep Ojol Indo Terkini", title: "Bokep Ojol Indo Terkini - Prank Ojol", intro: "Video ojol Indonesia terkini, termasuk prank ojol dan klip yang sedang viral. Semua pemeran dewasa. Untuk 18+ sahaja.", description: "Bokep ojol Indo terkini: # video prank ojol dan ojol Indonesia, disusun dari yang terbaharu, boleh ditonton di telefon. 18+." },
+    en: { heading: "Indonesian Ojol Videos", title: "Indonesian Ojol Videos - Prank Ojol", intro: "Indonesian ojol (ride-hailing) videos, including prank ojol and recent viral clips. All performers are adults. 18+ only.", description: "Indonesian ojol videos: # titles including prank ojol and viral clips, newest first, streamable on your phone. 18+." },
+  },
+  "/kategori/ai-indo": {
+    // 2026-12-06: GSC 6 Nov–5 Dec: "kumpulan bokep ai indonesia" (17 impressions, position 16) and
+    // "kumpulan bokep ai indo" (17, 22). Indonesian title unchanged; Malay page used "Drama AI Indonesia".
+    id: { heading: "Kumpulan Bokep AI Indonesia Terbaru", title: "Kumpulan Bokep AI Indonesia Terbaru 2026 - Bokep Indo AI", intro: "Kumpulan bokep AI Indonesia dan bokep indo AI: AI Drama dengan judul dan cerita Indonesia, semua pemeran dewasa buatan AI. Video baru masuk setiap hari.", description: "Kumpulan bokep AI Indonesia terbaru 2026: # video bokep indo AI dengan cerita Indonesia, pemeran dewasa buatan AI. Bisa diputar di HP. 18+." },
+    ms: { heading: "Kumpulan Bokep AI Indonesia Terkini", title: "Kumpulan Bokep AI Indonesia Terkini", intro: "Kumpulan bokep AI Indonesia: drama AI dengan tajuk dan cerita Indonesia, semua pemeran dewasa dijana AI. Tajuk baharu ditambah setiap hari.", description: "Kumpulan bokep AI Indonesia terkini: # video bokep indo AI dengan cerita Indonesia, pemeran dewasa dijana AI, boleh ditonton di telefon. 18+." },
+    en: { heading: "Indonesian AI Drama Videos", title: "Indonesian AI Drama Videos", intro: "AI drama videos with Indonesian titles and stories. All performers are AI-generated adults. New titles are added every day.", description: "Indonesian AI drama videos: # titles with Indonesian stories and AI-generated adult performers, newest first. 18+." },
   },
   "/kategori/malaysia": {
     // 2026-12-06: GSC queries on this topic include "bokep malay rempit", "tudung mesum",
