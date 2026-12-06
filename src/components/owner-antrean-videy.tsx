@@ -48,7 +48,7 @@ type Mark = "mati" | "gagal";
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2dd4bf]";
 const CATEGORY_NAME: Record<string, string> = { videy: "Videy", jilbab: "Jilbab", ojol: "Ojol", hotel: "Hotel", selingkuh: "Selingkuh" };
 
-const WEB_SOURCE: Record<string, string> = { bsky: "Bluesky", reddit: "Reddit", lemmy: "Lemmy", nostr: "Nostr" };
+const WEB_SOURCE: Record<string, string> = { bsky: "Bluesky", reddit: "Reddit", lemmy: "Lemmy", nostr: "Nostr", masto: "Mastodon" };
 /** Plain label for where a link came from: t.me/<channel> for Telegram, "Bluesky · handle" for the others. */
 function sourceLabel(channel: string): string {
   const [head, ...rest] = String(channel || "").split("/");

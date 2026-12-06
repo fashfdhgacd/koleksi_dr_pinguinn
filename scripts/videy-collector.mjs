@@ -26,7 +26,7 @@ import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
 import { isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
-import { parseBskySearch, parseLemmySearch, parseNostrEvents, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
+import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
 const DRY = process.env.DRY_RUN === "1";
@@ -313,33 +313,92 @@ function nostrQuery(relay, filter, ms = 15_000) {
   });
 }
 
-/** Nostr: NIP-50 search on public relays (free, no key). A relay that fails is skipped. */
-async function readNostr(cfg) {
-  const res = { name: cfg.id, items: [], error: "" };
-  if (typeof WebSocket === "undefined") {
-    res.error = "no WebSocket in this Node";
-    warn(`Source nostr: ${res.error}`);
-    return res;
-  }
+/** Public HTTP search (api.nostr.wine) — works on Node 20 without WebSocket. */
+async function readNostrHttp(cfg) {
+  const items = [];
   let ok = false;
   let lastErr = "";
-  const events = [];
-  for (const relay of cfg.relays || []) {
-    for (const q of cfg.queries || ["videy.co"]) {
-      const r = await nostrQuery(relay, { kinds: [1], search: q, limit: 200 });
-      if (r.err && !r.out.length) {
-        lastErr = `${relay} ${r.err}`;
-        continue;
+  const base = cfg.http || "https://api.nostr.wine/search";
+  for (const q of cfg.queries || ["videy.co"]) {
+    let url = `${base}?query=${encodeURIComponent(q)}&limit=100`;
+    for (let page = 0; page < 4 && url; page++) {
+      try {
+        const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        if (!resp.ok) {
+          lastErr = `HTTP ${resp.status}`;
+          break;
+        }
+        const json = await resp.json();
+        const parsed = parseNostrWineSearch(json, VIDEY_ANTREAN.idWrapperHosts);
+        items.push(...parsed.items);
+        ok = true;
+        url = json?.pagination?.next_url || "";
+      } catch (err) {
+        lastErr = String(err?.message || err);
+        break;
       }
-      ok = true;
-      events.push(...r.out);
     }
   }
-  const uniq = new Map(events.map((e) => [e.id, e]));
-  res.items = parseNostrEvents([...uniq.values()], VIDEY_ANTREAN.idWrapperHosts).items;
+  return { items, ok, error: lastErr };
+}
+
+/** Nostr: HTTP search first (Actions Node 20 has no WebSocket), then NIP-50 relays if WebSocket exists. */
+async function readNostr(cfg) {
+  const res = { name: cfg.id, items: [], error: "" };
+  const http = await readNostrHttp(cfg);
+  const events = [];
+  let ok = http.ok;
+  let lastErr = http.error;
+  if (typeof WebSocket === "function") {
+    for (const relay of cfg.relays || []) {
+      for (const q of cfg.queries || ["videy.co"]) {
+        const r = await nostrQuery(relay, { kinds: [1], search: q, limit: 200 });
+        if (r.err && !r.out.length) {
+          lastErr = `${relay} ${r.err}`;
+          continue;
+        }
+        ok = true;
+        events.push(...r.out);
+      }
+    }
+  }
+  const fromRelay = parseNostrEvents(events, VIDEY_ANTREAN.idWrapperHosts).items;
+  const all = [...http.items, ...fromRelay];
+  const seen = new Set();
+  res.items = all.filter((i) => !seen.has(i.id.toLowerCase()) && seen.add(i.id.toLowerCase()));
   if (!ok) {
     res.error = lastErr || "no relay answered";
     warn(`Source nostr: ${res.error}`);
+  }
+  return res;
+}
+
+/** Mastodon public hashtag timelines (no login). A failing instance is skipped. */
+async function readMasto(cfg) {
+  const res = { name: cfg.id, items: [], error: "" };
+  let ok = false;
+  let lastErr = "";
+  for (const host of cfg.instances || ["mastodon.social"]) {
+    for (const tag of cfg.tags || ["videy"]) {
+      try {
+        const url = `https://${host}/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=40`;
+        const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        if (!resp.ok) {
+          lastErr = `${host} HTTP ${resp.status}`;
+          continue;
+        }
+        res.items.push(...parseMastoStatuses(await resp.json(), VIDEY_ANTREAN.idWrapperHosts).items);
+        ok = true;
+      } catch (err) {
+        lastErr = `${host} ${String(err?.message || err)}`;
+      }
+    }
+  }
+  const seen = new Set();
+  res.items = res.items.filter((i) => !seen.has(i.id.toLowerCase()) && seen.add(i.id.toLowerCase()));
+  if (!ok) {
+    res.error = lastErr || "no instance answered";
+    warn(`Source masto: ${res.error}`);
   }
   return res;
 }
@@ -354,7 +413,15 @@ async function readReddit(cfg) {
       for (const base of bases) {
         try {
           const url = `${base}?q=${encodeURIComponent(q)}&sort=new&limit=100&raw_json=1`;
-          const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+          const resp = await fetch(url, {
+            headers: {
+              "user-agent": UA,
+              accept: "application/json, text/javascript, */*;q=0.01",
+              "accept-language": "en-US,en;q=0.9",
+            },
+            redirect: "follow",
+            signal: AbortSignal.timeout(20_000),
+          });
           const type = String(resp.headers.get("content-type") || "");
           if (!resp.ok || !type.includes("json")) {
             lastErr = `HTTP ${resp.status}`;
@@ -450,6 +517,11 @@ async function main() {
       otherItems.push(...r.items);
       stats.posts += r.items.length;
       channelOut.nostr = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+    } else if (cfg.kind === "masto") {
+      const r = await readMasto(cfg);
+      otherItems.push(...r.items);
+      stats.posts += r.items.length;
+      channelOut.masto = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
     }
   }
   const useCaption = new Map(VIDEY_ANTREAN.sources.map((c) => [c.id, c.useCaptions !== false]));
