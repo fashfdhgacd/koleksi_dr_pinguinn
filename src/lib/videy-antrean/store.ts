@@ -22,10 +22,13 @@ const SCHEMA = [
      queued integer not null default 0,
      reason text,
      video_id text,
+     title text,
+     post_id integer,
      first_at integer not null,
      updated_at integer not null
    )`,
   `create index if not exists videy_seen_queued_first on videy_seen (queued, first_at)`,
+  `create index if not exists videy_seen_status_updated on videy_seen (status, updated_at)`,
   `create table if not exists videy_queue (
      id text primary key,
      id_lc text not null unique,
@@ -68,7 +71,17 @@ export async function antreanDb(): Promise<D1DatabaseLike | null> {
       });
   }
   await schemaReady;
+  await migrateSeen(db);
   return db;
+}
+
+/** Add title/post_id and the history index on databases created before those columns existed. */
+async function migrateSeen(db: D1DatabaseLike) {
+  const info = await db.prepare("pragma table_info(videy_seen)").all<{ name: string }>();
+  const names = new Set((info.results || []).map((r) => r.name));
+  if (!names.has("title")) await db.prepare("alter table videy_seen add column title text").run();
+  if (!names.has("post_id")) await db.prepare("alter table videy_seen add column post_id integer").run();
+  await db.prepare("create index if not exists videy_seen_status_updated on videy_seen (status, updated_at)").run();
 }
 
 export type QueueRow = {
@@ -131,20 +144,44 @@ export async function unseenIds(db: D1DatabaseLike, ids: string[]): Promise<Set<
   return out;
 }
 
-export function seenInsert(db: D1DatabaseLike, id: string, status: string, opts: { channel?: string; queued?: boolean; reason?: string; now?: number } = {}) {
+export type SeenOpts = {
+  channel?: string;
+  queued?: boolean;
+  reason?: string;
+  videoId?: string;
+  title?: string;
+  postId?: number;
+  now?: number;
+};
+
+export function seenInsert(db: D1DatabaseLike, id: string, status: string, opts: SeenOpts = {}) {
   const now = opts.now ?? Date.now();
   return db
     .prepare(
-      `insert into videy_seen (id_lc, id, status, channel, queued, reason, first_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id_lc) do nothing`,
+      `insert into videy_seen (id_lc, id, status, channel, queued, reason, video_id, title, post_id, first_at, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id_lc) do nothing`,
     )
-    .bind(id.toLowerCase(), id, status, opts.channel || null, opts.queued ? 1 : 0, opts.reason || null, now, now);
+    .bind(
+      id.toLowerCase(),
+      id,
+      status,
+      opts.channel || null,
+      opts.queued ? 1 : 0,
+      opts.reason || null,
+      opts.videoId || null,
+      opts.title || null,
+      opts.postId || null,
+      now,
+      now,
+    );
 }
 
-export function seenUpdate(db: D1DatabaseLike, id: string, status: string, opts: { reason?: string; videoId?: string; now?: number } = {}) {
+export function seenUpdate(db: D1DatabaseLike, id: string, status: string, opts: SeenOpts = {}) {
   return db
-    .prepare("update videy_seen set status = ?, reason = coalesce(?, reason), video_id = coalesce(?, video_id), updated_at = ? where id_lc = ?")
-    .bind(status, opts.reason || null, opts.videoId || null, opts.now ?? Date.now(), id.toLowerCase());
+    .prepare(
+      "update videy_seen set status = ?, reason = coalesce(?, reason), video_id = coalesce(?, video_id), title = coalesce(?, title), post_id = coalesce(?, post_id), updated_at = ? where id_lc = ?",
+    )
+    .bind(status, opts.reason || null, opts.videoId || null, opts.title || null, opts.postId ?? null, opts.now ?? Date.now(), id.toLowerCase());
 }
 
 export function queueDelete(db: D1DatabaseLike, id: string) {
@@ -189,6 +226,113 @@ export async function queueGet(db: D1DatabaseLike, ids: string[]): Promise<Queue
     )
     .bind(...ids.map((id) => id.toLowerCase()))
     .all<QueueRow>();
+  return res.results || [];
+}
+
+
+export function queueInsert(
+  db: D1DatabaseLike,
+  row: {
+    id: string;
+    num: number;
+    title: string;
+    caption?: string;
+    channel?: string;
+    post_id?: number;
+    posted_at?: number;
+    category?: string;
+    flagged?: boolean;
+    reason?: string;
+    now?: number;
+  },
+) {
+  const now = row.now ?? Date.now();
+  return db
+    .prepare(
+      `insert into videy_queue (id, id_lc, num, title, caption, channel, post_id, posted_at, added_at, category, flagged, reason)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing`,
+    )
+    .bind(
+      row.id,
+      row.id.toLowerCase(),
+      row.num,
+      row.title,
+      row.caption || null,
+      row.channel || null,
+      row.post_id || null,
+      row.posted_at || null,
+      now,
+      row.category || "videy",
+      row.flagged ? 1 : 0,
+      row.reason || null,
+    );
+}
+
+export const HISTORY_STATUSES = ["approved", "rejected", "dead"] as const;
+export type HistoryStatus = (typeof HISTORY_STATUSES)[number];
+
+export function isHistoryStatus(v: unknown): v is HistoryStatus {
+  return HISTORY_STATUSES.includes(String(v) as HistoryStatus);
+}
+
+export type HistoryRow = {
+  id: string;
+  title: string;
+  channel: string;
+  post_id: number;
+  status: HistoryStatus;
+  reason: string;
+  video_id: string;
+  first_at: number;
+  updated_at: number;
+};
+
+export type HistoryCounts = Record<HistoryStatus, { total: number; today: number }>;
+
+export function emptyHistoryCounts(): HistoryCounts {
+  return { approved: { total: 0, today: 0 }, rejected: { total: 0, today: 0 }, dead: { total: 0, today: 0 } };
+}
+
+export async function historyCounts(db: D1DatabaseLike, now = Date.now()): Promise<HistoryCounts> {
+  const day = utcDayStart(now);
+  const res = await db
+    .prepare(
+      `select status, count(*) as total, sum(case when updated_at >= ? then 1 else 0 end) as today
+       from videy_seen where status in ('approved','rejected','dead') group by status`,
+    )
+    .bind(day)
+    .all<{ status: string; total: number; today: number | null }>();
+  const out = emptyHistoryCounts();
+  for (const r of res.results || []) {
+    if (isHistoryStatus(r.status)) out[r.status] = { total: Number(r.total) || 0, today: Number(r.today) || 0 };
+  }
+  return out;
+}
+
+export async function historyRows(db: D1DatabaseLike, status: HistoryStatus, offset: number, limit: number): Promise<HistoryRow[]> {
+  const res = await db
+    .prepare(
+      `select id, coalesce(title,'') as title, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
+              status, coalesce(reason,'') as reason, coalesce(video_id,'') as video_id,
+              first_at, updated_at
+       from videy_seen where status = ? order by updated_at desc, id_lc desc limit ? offset ?`,
+    )
+    .bind(status, limit, offset)
+    .all<HistoryRow>();
+  return res.results || [];
+}
+
+export async function seenGet(db: D1DatabaseLike, ids: string[]): Promise<HistoryRow[]> {
+  if (!ids.length) return [];
+  const res = await db
+    .prepare(
+      `select id, coalesce(title,'') as title, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
+              status, coalesce(reason,'') as reason, coalesce(video_id,'') as video_id,
+              first_at, updated_at
+       from videy_seen where id_lc in (${ids.map(() => "?").join(",")})`,
+    )
+    .bind(...ids.map((id) => id.toLowerCase()))
+    .all<HistoryRow>();
   return res.results || [];
 }
 

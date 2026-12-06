@@ -91,7 +91,7 @@ function Check({ on, onClick, label, disabled }: { on: boolean; onClick: () => v
 }
 
 /** Frame preview from the videy file itself (no proxy). Mounts only when near the screen. */
-function VideyFrame({ file, onMissing }: { file: string; onMissing: () => void }) {
+function VideyFrame({ file, onMissing, className, compact }: { file: string; onMissing?: () => void; className?: string; compact?: boolean }) {
   const box = useRef<HTMLDivElement | null>(null);
   const [near, setNear] = useState(false);
   const [state, setState] = useState<"wait" | "ok" | "fail">("wait");
@@ -123,13 +123,13 @@ function VideyFrame({ file, onMissing }: { file: string; onMissing: () => void }
     // No frame after 30s: show gray and let the server decide if the file is dead.
     const t = window.setTimeout(() => {
       setState("fail");
-      missing.current();
+      missing.current?.();
     }, 30_000);
     return () => window.clearTimeout(t);
   }, [near, state]);
 
   return (
-    <div ref={box} className="absolute inset-0 bg-[#1f2023]">
+    <div ref={box} className={className || "absolute inset-0 bg-[#1f2023]"}>
       {near && state !== "fail" ? (
         <video
           src={`${file}#t=2`}
@@ -142,13 +142,226 @@ function VideyFrame({ file, onMissing }: { file: string; onMissing: () => void }
           onLoadedData={() => setState("ok")}
           onError={() => {
             setState("fail");
-            missing.current();
+            missing.current?.();
           }}
           className={`pointer-events-none absolute inset-0 size-full object-cover transition-opacity ${state === "ok" ? "opacity-100" : "opacity-0"}`}
         />
       ) : null}
-      {state === "fail" ? (
+      {state === "fail" && !compact ? (
         <span className="absolute inset-x-0 bottom-2 text-center text-[11px] text-zinc-500">Pratinjau tidak ada</span>
+      ) : null}
+    </div>
+  );
+}
+
+
+const btn =
+  "inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 hover:border-[#2dd4bf]/40 hover:bg-white/[0.06] disabled:opacity-50";
+function toggleCls(active: boolean): string {
+  const base = "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[13px]";
+  return active
+    ? `${base} border-[#2dd4bf] bg-[#2dd4bf] font-medium text-zinc-950`
+    : `${base} border-white/[0.12] bg-transparent text-zinc-400 hover:text-zinc-200`;
+}
+function timeWib(ms: number): string {
+  if (!ms) return "";
+  try {
+    return new Date(ms).toLocaleString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "numeric",
+      month: "short",
+    });
+  } catch {
+    return "";
+  }
+}
+
+type HistoryStatus = "approved" | "rejected" | "dead";
+type HistoryItem = {
+  id: string;
+  title: string;
+  channel: string;
+  post: number;
+  status: HistoryStatus;
+  reason: string;
+  at: number;
+  file: string;
+  watch: string;
+};
+type HistoryCounts = Record<HistoryStatus, { total: number; today: number }>;
+const HISTORY_FILTERS: { id: HistoryStatus; label: string }[] = [
+  { id: "approved", label: "Disetujui" },
+  { id: "rejected", label: "Ditolak" },
+  { id: "dead", label: "Mati" },
+];
+
+function HistoryBadge({ status }: { status: HistoryStatus }) {
+  if (status === "rejected") {
+    return (
+      <span className="inline-flex items-center rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-100 ring-1 ring-amber-300/30">
+        Ditolak
+      </span>
+    );
+  }
+  if (status === "dead") {
+    return (
+      <span className="inline-flex items-center rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-red-200 ring-1 ring-red-400/40">
+        Mati
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-[#2dd4bf]/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#5eead4] ring-1 ring-[#2dd4bf]/30">
+      Disetujui
+    </span>
+  );
+}
+
+function HistoryPanel({ secret }: { secret: string }) {
+  const [status, setStatus] = useState<HistoryStatus>("approved");
+  const [items, setItems] = useState<HistoryItem[]>([]);
+  const [counts, setCounts] = useState<HistoryCounts>({ approved: { total: 0, today: 0 }, rejected: { total: 0, today: 0 }, dead: { total: 0, today: 0 } });
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  const load = useCallback(
+    async (st: HistoryStatus, offset: number, append: boolean) => {
+      setBusy(append ? "more" : "load");
+      setError("");
+      const d = await call<{
+        ok?: boolean;
+        pageSize?: number;
+        counts?: HistoryCounts;
+        items?: HistoryItem[];
+      }>(secret, { action: "history", status: st, offset });
+      setBusy("");
+      if (!d?.ok) {
+        setError("Gagal memuat riwayat.");
+        return;
+      }
+      setCounts(d.counts || { approved: { total: 0, today: 0 }, rejected: { total: 0, today: 0 }, dead: { total: 0, today: 0 } });
+      setItems((cur) => (append ? [...cur, ...(d.items || [])] : d.items || []));
+      setLoaded(true);
+    },
+    [secret],
+  );
+
+  useEffect(() => {
+    setNote("");
+    void load(status, 0, false);
+  }, [status, load]);
+
+  async function restore(row: HistoryItem) {
+    if (!window.confirm(`Kembalikan "${row.title || row.id}" ke antrean?`)) return;
+    setBusy(row.id);
+    setNote("");
+    const d = await call<{ ok?: boolean; results?: { id: string; status: "ok" | "mati" | "gagal" }[] }>(secret, {
+      action: "restore",
+      ids: [row.id],
+    });
+    setBusy("");
+    const r = d?.results?.[0];
+    if (!d?.ok || !r) {
+      setError("Gagal mengembalikan video.");
+      return;
+    }
+    if (r.status === "ok") {
+      setItems((cur) => cur.filter((it) => it.id !== row.id));
+      setCounts((c) => ({
+        ...c,
+        rejected: { total: Math.max(0, c.rejected.total - 1), today: Math.max(0, c.rejected.today - 1) },
+      }));
+      setNote("Kembali ke antrean.");
+      ownerToast("Kembali ke antrean.", "ok");
+    } else if (r.status === "mati") {
+      setItems((cur) => cur.filter((it) => it.id !== row.id));
+      setCounts((c) => ({
+        ...c,
+        rejected: { total: Math.max(0, c.rejected.total - 1), today: Math.max(0, c.rejected.today - 1) },
+        dead: { total: c.dead.total + 1, today: c.dead.today + 1 },
+      }));
+      setNote("Link sudah mati, dipindah ke Mati.");
+      ownerToast("Link sudah mati, dipindah ke Mati.", "ok");
+    } else {
+      setError("Videy tidak menjawab, coba lagi nanti.");
+    }
+  }
+
+  const total = counts[status]?.total || 0;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="px-1 text-[12px] text-zinc-500">
+          Hari ini {fmt(counts.approved.today)} disetujui · {fmt(counts.rejected.today)} ditolak · {fmt(counts.dead.today)} mati. Total {fmt(counts.approved.total)} · {fmt(counts.rejected.total)} · {fmt(counts.dead.total)}.
+        </p>
+        <button type="button" className={btn} disabled={busy === "load"} onClick={() => void load(status, 0, false)}>
+          {busy === "load" ? "Memuat…" : "Muat ulang"}
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter riwayat">
+        {HISTORY_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            role="tab"
+            aria-selected={status === f.id}
+            className={toggleCls(status === f.id)}
+            onClick={() => setStatus(f.id)}
+          >
+            {f.id === "dead" ? "Mati (dibuang bot)" : f.label} {fmt(counts[f.id].total)}
+          </button>
+        ))}
+      </div>
+      {error ? <p className="mt-2 text-[13px] text-red-400">{error}</p> : null}
+      {note ? <p className="mt-2 text-[13px] text-zinc-400">{note}</p> : null}
+      {!loaded && !error ? <p className="mt-3 text-sm text-zinc-400">Memuat…</p> : null}
+      {loaded && !items.length ? <p className="mt-3 text-sm text-zinc-400">Belum ada.</p> : null}
+      {items.length ? (
+        <ul className="mt-3">
+          {items.map((r) => (
+            <li key={r.id} className="border-t border-white/[0.06] py-3">
+              <div className="flex items-start gap-3">
+                <div className="relative h-16 w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-zinc-900 sm:h-14 sm:w-24">
+                  <VideyFrame file={r.file} compact className="absolute inset-0 bg-zinc-900" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  {r.watch ? (
+                    <a href={r.watch} target="_blank" rel="noopener" className="block">
+                      <span className="line-clamp-2 text-[15px] font-medium leading-snug text-zinc-50">{r.title || r.id}</span>
+                    </a>
+                  ) : (
+                    <span className="line-clamp-2 text-[15px] font-medium leading-snug text-zinc-50">{r.title || r.id}</span>
+                  )}
+                  <p className="mt-1 truncate font-mono text-[12px] text-zinc-500">{r.id}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <HistoryBadge status={r.status} />
+                    <span className="text-[12px] leading-snug text-zinc-500">
+                      {r.channel ? `t.me/${r.channel}` : "—"}
+                      {r.at ? ` · ${timeWib(r.at)}` : ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              {r.status === "rejected" ? (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:pl-[6.75rem]">
+                  <button type="button" className={btn} disabled={busy !== ""} onClick={() => void restore(r)}>
+                    {busy === r.id ? "Memeriksa…" : "Batalkan"}
+                  </button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {items.length > 0 && items.length < total ? (
+        <button type="button" className={`${btn} mt-2 w-full py-2`} disabled={busy !== ""} onClick={() => void load(status, items.length, true)}>
+          {busy === "more" ? "Memuat…" : `Muat lagi (${fmt(items.length)} dari ${fmt(total)})`}
+        </button>
       ) : null}
     </div>
   );
@@ -166,6 +379,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [capDraft, setCapDraft] = useState("");
+  const [view, setView] = useState<"antrean" | "riwayat">("antrean");
   const recheckIds = useRef<Set<string>>(new Set());
   const recheckTimer = useRef<number | null>(null);
 
@@ -327,6 +541,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
             {data ? `${fmt(data.pending)} menunggu · ${size} per batch · hari ini masuk ${fmt(data.today)} dari ${fmt(data.dailyCap)} · disetujui hari ini ${fmt(data.approvedToday)}` : "Memuat…"}
           </p>
         </div>
+        {view === "antrean" ? (
         <button
           type="button"
           onClick={() => void load(batch)}
@@ -335,7 +550,20 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         >
           Muat ulang
         </button>
+        ) : null}
       </div>
+
+      <div className="flex flex-wrap gap-1.5 px-1" role="tablist" aria-label="Tampilan Antrean Videy">
+        <button type="button" role="tab" aria-selected={view === "antrean"} className={toggleCls(view === "antrean")} onClick={() => setView("antrean")}>
+          Antrean{data ? ` ${fmt(data.pending)}` : ""}
+        </button>
+        <button type="button" role="tab" aria-selected={view === "riwayat"} className={toggleCls(view === "riwayat")} onClick={() => setView("riwayat")}>
+          Riwayat
+        </button>
+      </div>
+
+      {view === "riwayat" ? <HistoryPanel secret={secret} /> : (
+      <>
 
       {data && data.batches > 1 ? (
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Batch">
@@ -519,6 +747,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
           </details>
         ) : null}
       </div>
+      </>
+      )}
     </div>
   );
 }
