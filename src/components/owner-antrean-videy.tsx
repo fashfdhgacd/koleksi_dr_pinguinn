@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmt, ownerToast, wibDateTime } from "@/components/owner-dashboard-shared";
 
 /**
  * /pemilik tab "Antrean Videy": links the collector bot found on public Telegram channels.
  * Separate from Kiriman penonton, held uploads and normal uploads. Nothing here is public until
- * approved. Cards show the frame the bot grabbed (/thumb/<id>); a tap plays the file inline,
- * streamed straight from cdn.videy.co (not through our Worker).
+ * approved. Videy has no poster image, so each card previews the video file itself straight from
+ * cdn.videy.co (a frame at 2s, loaded only when the card is on screen, never through our Worker).
+ * A preview that fails shows a plain gray box and asks the server to re-check the file ("mati").
  */
 
 type Item = {
@@ -21,7 +22,6 @@ type Item = {
   flagged: boolean;
   reason: string;
   file: string;
-  thumb: string;
 };
 
 type ListData = {
@@ -90,6 +90,70 @@ function Check({ on, onClick, label, disabled }: { on: boolean; onClick: () => v
   );
 }
 
+/** Frame preview from the videy file itself (no proxy). Mounts only when near the screen. */
+function VideyFrame({ file, onMissing }: { file: string; onMissing: () => void }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  const [state, setState] = useState<"wait" | "ok" | "fail">("wait");
+  const missing = useRef(onMissing);
+  missing.current = onMissing;
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+
+  useEffect(() => {
+    if (!near || state !== "wait") return;
+    // No frame after 30s: show gray and let the server decide if the file is dead.
+    const t = window.setTimeout(() => {
+      setState("fail");
+      missing.current();
+    }, 30_000);
+    return () => window.clearTimeout(t);
+  }, [near, state]);
+
+  return (
+    <div ref={box} className="absolute inset-0 bg-[#1f2023]">
+      {near && state !== "fail" ? (
+        <video
+          src={`${file}#t=2`}
+          preload="metadata"
+          muted
+          playsInline
+          disablePictureInPicture
+          tabIndex={-1}
+          aria-hidden="true"
+          onLoadedData={() => setState("ok")}
+          onError={() => {
+            setState("fail");
+            missing.current();
+          }}
+          className={`pointer-events-none absolute inset-0 size-full object-cover transition-opacity ${state === "ok" ? "opacity-100" : "opacity-0"}`}
+        />
+      ) : null}
+      {state === "fail" ? (
+        <span className="absolute inset-x-0 bottom-2 text-center text-[11px] text-zinc-500">Pratinjau tidak ada</span>
+      ) : null}
+    </div>
+  );
+}
+
 export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [data, setData] = useState<ListData | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -102,6 +166,31 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [capDraft, setCapDraft] = useState("");
+  const recheckIds = useRef<Set<string>>(new Set());
+  const recheckTimer = useRef<number | null>(null);
+
+  // Missing preview = maybe dead: batch the ids and let the server re-check the real file.
+  const previewMissing = useCallback(
+    (id: string) => {
+      recheckIds.current.add(id);
+      if (recheckTimer.current) return;
+      recheckTimer.current = window.setTimeout(async () => {
+        recheckTimer.current = null;
+        const ids = [...recheckIds.current].slice(0, 50);
+        ids.forEach((x) => recheckIds.current.delete(x));
+        const r = await call<{ ok: boolean; results: { id: string; state: string }[] }>(secret, { action: "recheck", ids });
+        const dead = (r?.results || []).filter((x) => x.state === "dead").map((x) => x.id);
+        if (!dead.length) return;
+        setMarks((m) => ({ ...m, ...Object.fromEntries(dead.map((x) => [x, "mati" as Mark])) }));
+        setSel((prev) => {
+          const next = new Set(prev);
+          dead.forEach((x) => next.delete(x));
+          return next;
+        });
+      }, 1500);
+    },
+    [secret],
+  );
 
   const load = useCallback(
     async (b: number) => {
@@ -319,7 +408,6 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                 {open ? (
                   <video
                     src={it.file}
-                    poster={it.thumb}
                     controls
                     autoPlay
                     playsInline
@@ -333,7 +421,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                     aria-label={`Putar ${titles[it.id] || it.title}`}
                     className={`absolute inset-0 ${focusRing}`}
                   >
-                    <img src={it.thumb} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+                    <VideyFrame file={it.file} onMissing={() => previewMissing(it.id)} />
                     <span className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-black/60">
                       <svg width="16" height="16" viewBox="0 0 16 16" fill="#f4f4f5" aria-hidden="true">
                         <path d="M5.5 3.4v9.2L13 8 5.5 3.4z" />

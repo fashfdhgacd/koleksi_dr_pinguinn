@@ -297,7 +297,6 @@ async function ownerList(body: Record<string, unknown>) {
       flagged: Boolean(r.flagged),
       reason: r.reason,
       file: videyFileUrl(r.id),
-      thumb: `/thumb/${r.id}`,
     })),
     channels: channels.map((ch) => ({ name: ch.name, lastRun: ch.last_run, lastOk: ch.last_ok, error: ch.last_error, added: ch.added_total })),
   });
@@ -397,6 +396,18 @@ async function ownerApprove(body: Record<string, unknown>) {
   return json({ ok: true, results, site: MAIN_SITE });
 }
 
+/** Card preview failed in the browser: re-check those files now; dead ones leave the queue ("mati"). */
+async function ownerRecheck(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const rows = await queueGet(db, cleanIds(body.ids, 50));
+  const states = await Promise.all(rows.map((r) => videyFileState(r.id)));
+  const dead = rows.filter((_, i) => states[i] === "dead");
+  const stmts = dead.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "dead")]);
+  if (stmts.length) await db.batch(stmts);
+  return json({ ok: true, results: rows.map((r, i) => ({ id: r.id, state: states[i] })) });
+}
+
 async function ownerReject(body: Record<string, unknown>) {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
@@ -441,6 +452,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
           if (action === "list") return await ownerList(body);
           if (action === "approve") return await ownerApprove(body);
           if (action === "reject") return await ownerReject(body);
+          if (action === "recheck") return await ownerRecheck(body);
           if (action === "settings") return await ownerSettings(body);
           return json({ ok: false, error: "unknown_action" }, 400);
         } catch (err) {
