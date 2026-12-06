@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
-import { VIDEY_ANTREAN, clampDailyCap, runAllowance } from "./config.js";
+import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
+import { parseBskySearch, parseRedditListing } from "./sources.js";
 
 const WRAP = VIDEY_ANTREAN.idWrapperHosts;
 
@@ -34,6 +35,8 @@ test("caption cleanup drops links, handles, emojis and promo lines", () => {
   assert.equal(cleanCaption("𝐓𝐚𝐧𝐭𝐞 𝐒𝐞𝐱𝐲 𝐌𝐮𝐥𝐮𝐬"), "Tante Sexy Mulus");
   assert.equal(cleanCaption("🔥"), "");
   assert.equal(cleanCaption("ok"), "");
+  assert.equal(cleanCaption("videy.co/v/?id=AAAAAAAA1"), "");
+  assert.equal(cleanCaption("Tante di kos videy.co/v/?id=AAAAAAAA1"), "Tante di kos");
 });
 
 test("telegram preview parsing", () => {
@@ -70,4 +73,68 @@ test("fallback title and 07.00 WIB day start", () => {
   // 06:59 WIB on 7 Dec still belongs to the 6 Dec (UTC) day; 07:00 WIB starts 7 Dec.
   assert.equal(utcDayStart(Date.parse("2026-12-06T23:59:00Z")), Date.parse("2026-12-06T00:00:00Z"));
   assert.equal(utcDayStart(Date.parse("2026-12-07T00:00:00Z")), Date.parse("2026-12-07T00:00:00Z"));
+});
+
+test("source group, rotation, and fair per-source budgets", () => {
+  assert.equal(sourceGroup("bsky/alice.bsky.social"), "bsky");
+  assert.equal(sourceGroup("reddit/nsfw"), "reddit");
+  assert.equal(sourceGroup("onvidey"), "onvidey");
+  const a = rotateSources(VIDEY_ANTREAN.sources, 0).map((s) => s.id);
+  const b = rotateSources(VIDEY_ANTREAN.sources, 6 * 3600 * 1000).map((s) => s.id);
+  assert.equal(a.length, 7);
+  assert.equal(b[0], a[1]);
+  assert.deepEqual(new Set(a), new Set(b));
+  const { budget, fair, ceiling } = sourceBudgets({
+    dailyCap: 500,
+    todayBySource: { vidiyviral: 167, onvidey: 24, adg9233: 29, cdn_video: 17, videy_co_video: 13 },
+    runAllowed: 125,
+    now: 6 * 3600 * 1000,
+  });
+  assert.equal(fair, 72);
+  assert.equal(ceiling, 200);
+  assert.equal(budget.vidiyviral, 0);
+  assert.ok(budget.bsky >= 18);
+  assert.ok(budget.reddit >= 18);
+  assert.ok(budget.onvidey <= 48);
+  assert.equal(Object.values(budget).reduce((s, n) => s + n, 0), 125);
+});
+
+test("parses Bluesky and Reddit public JSON into videy ids and captions", () => {
+  const bsky = parseBskySearch({
+    posts: [
+      {
+        author: { handle: "alice.test" },
+        record: { text: "Tante di kos https://videy.co/v/?id=AAAAAAAA1", createdAt: "2026-12-06T10:00:00.000Z" },
+      },
+      {
+        author: { handle: "bob.test" },
+        record: { text: "https://cdn.videy.co/BBBBBBBB1.mp4", createdAt: "2026-12-06T11:00:00.000Z" },
+      },
+    ],
+    cursor: "abc",
+  });
+  assert.equal(bsky.cursor, "abc");
+  assert.equal(bsky.items.length, 2);
+  assert.equal(bsky.items[0].id, "AAAAAAAA1");
+  assert.equal(bsky.items[0].channel, "bsky/alice.test");
+  assert.equal(bsky.items[0].caption, "Tante di kos");
+  assert.equal(bsky.items[1].caption, "");
+  const reddit = parseRedditListing({
+    data: {
+      children: [
+        {
+          kind: "t3",
+          data: {
+            title: "Pasangan mesum hotel",
+            selftext: "link: https://videy.co/v/?id=CCCCCCCC1",
+            subreddit: "tes",
+            created_utc: 1765000000,
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(reddit.items[0].id, "CCCCCCCC1");
+  assert.equal(reddit.items[0].channel, "reddit/tes");
+  assert.equal(reddit.items[0].caption, "Pasangan mesum hotel");
 });

@@ -9,13 +9,26 @@
  * Do NOT add channels whose captions talk about school / SMP / SMA / under-age content.
  */
 export const VIDEY_ANTREAN = {
-  channels: [
-    { name: "onvidey", useCaptions: false, note: "aktif harian, link lewat providey.pages.dev (ID Videy asli); caption cuma kalimat Inggris, judul pakai nomor" },
-    { name: "vidiyviral", note: "arsip besar (2600+ post)" },
-    { name: "adg9233", note: "arsip" },
-    { name: "videy_co_video", note: "arsip" },
-    { name: "cdn_video", note: "arsip" },
+  /**
+   * Free sources. Telegram = public t.me/s previews. bsky = public AppView search (no login).
+   * reddit = public search JSON (no API key); the reader is skipped if Reddit challenges the runner.
+   * A failing source only logs a warning. No paid X API.
+   */
+  sources: [
+    { id: "onvidey", kind: "telegram", name: "onvidey", useCaptions: false, note: "aktif harian, link lewat providey.pages.dev; caption cuma kalimat Inggris, judul pakai nomor" },
+    { id: "vidiyviral", kind: "telegram", name: "vidiyviral", note: "arsip besar (2600+ post)" },
+    { id: "adg9233", kind: "telegram", name: "adg9233", note: "arsip" },
+    { id: "videy_co_video", kind: "telegram", name: "videy_co_video", note: "arsip" },
+    { id: "cdn_video", kind: "telegram", name: "cdn_video", note: "arsip" },
+    { id: "bsky", kind: "bsky", queries: ["videy.co", "cdn.videy.co"], pages: 4, note: "pencarian publik Bluesky, gratis" },
+    { id: "reddit", kind: "reddit", queries: ["videy.co", "url:videy.co"], note: "pencarian publik Reddit, gratis, tanpa kunci API" },
   ],
+  /** No single source may take more than this fraction of the daily cap (even leftover). */
+  sourceCeiling: 0.4,
+  /** @deprecated use sources; kept as the Telegram subset so older imports still work. */
+  get channels() {
+    return this.sources.filter((s) => s.kind === "telegram");
+  },
   /** Hosts whose first path segment is a plain Videy file id (e.g. https://providey.pages.dev/<id>). */
   idWrapperHosts: ["providey.pages.dev", "vid-x.pages.dev"],
 
@@ -56,4 +69,64 @@ export function clampDailyCap(value, config = VIDEY_ANTREAN) {
   const n = Math.floor(Number(value));
   if (!Number.isFinite(n)) return config.dailyCapDefault;
   return Math.max(0, Math.min(config.dailyCapMax, n));
+}
+
+/** Group a stored channel string (t.me name, or "bsky/handle", "reddit/sub") into a source id. */
+/** @param {unknown} channel */
+export function sourceGroup(channel) {
+  const s = String(channel || "");
+  if (s === "bsky" || s.startsWith("bsky/")) return "bsky";
+  if (s === "reddit" || s.startsWith("reddit/")) return "reddit";
+  return s;
+}
+
+/**
+ * Rotate the source list each run so the same one is not always first.
+ * Slot changes every 6 hours (4 runs a day, same cadence as the cron).
+ * @param {typeof VIDEY_ANTREAN.sources} sources
+ * @param {number} [now]
+ */
+export function rotateSources(sources, now = Date.now()) {
+  const list = Array.isArray(sources) ? [...sources] : [];
+  if (!list.length) return list;
+  const slot = Math.floor(now / (6 * 3600 * 1000));
+  const start = ((slot % list.length) + list.length) % list.length;
+  return list.slice(start).concat(list.slice(0, start));
+}
+
+/**
+ * Per-source queue budgets for this run. First pass is a fair share of the daily cap;
+ * leftover run allowance may go to sources that still have room, but never above the ceiling.
+ * @param {{dailyCap: number, todayBySource?: Record<string, number>, runAllowed: number, sources?: typeof VIDEY_ANTREAN.sources, config?: typeof VIDEY_ANTREAN, now?: number}} args
+ * @returns {{order: string[], budget: Record<string, number>, fair: number, ceiling: number}}
+ */
+export function sourceBudgets({ dailyCap, todayBySource = {}, runAllowed, sources, config = VIDEY_ANTREAN, now = Date.now() }) {
+  const list = rotateSources(sources || config.sources, now);
+  const ids = list.map((s) => s.id || s.name || "").filter(Boolean);
+  const n = Math.max(1, ids.length);
+  const cap = Math.max(0, Math.floor(Number(dailyCap) || 0));
+  const fair = Math.ceil(cap / n);
+  const ceiling = Math.max(fair, Math.floor(cap * (config.sourceCeiling ?? 0.4)));
+  const run = Math.max(0, Math.floor(Number(runAllowed) || 0));
+  const perRun = Math.ceil(run / n);
+  let left = run;
+  /** @type {Record<string, number>} */
+  const budget = {};
+  for (const id of ids) {
+    const already = Math.max(0, Math.floor(Number(todayBySource[id]) || 0));
+    const take = Math.min(Math.max(0, fair - already), perRun, left);
+    budget[id] = take;
+    left -= take;
+  }
+  // Leftover run budget goes only to sources still under their fair daily share (never
+  // to a source that already used its share — that is how one channel used to dominate).
+  for (const id of ids) {
+    if (!left) break;
+    const already = Math.max(0, Math.floor(Number(todayBySource[id]) || 0));
+    const room = Math.max(0, fair - already - (budget[id] || 0));
+    const take = Math.min(room, left);
+    budget[id] += take;
+    left -= take;
+  }
+  return { order: ids, budget, fair, ceiling };
 }

@@ -138,6 +138,7 @@ const PROMO_LINE =
 export function cleanCaption(raw) {
   let s = String(raw || "").normalize("NFKC");
   s = s.replace(URL_RE, " ");
+  s = s.replace(/\b(?:https?:\/\/)?(?:cdn2?\.)?videy\.co\/\S*/gi, " ");
   s = s.replace(/\b(?:t\.me|telegram\.me)\/\S+/gi, " ");
   const lines = s
     .split(/\n+/)

@@ -10,7 +10,7 @@
  *  videy_setting  owner settings ("daily_cap").
  */
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
-import { VIDEY_ANTREAN, clampDailyCap } from "@/lib/videy-antrean/config.js";
+import { VIDEY_ANTREAN, clampDailyCap, sourceGroup } from "@/lib/videy-antrean/config.js";
 import { utcDayStart } from "@/lib/videy-antrean/core.js";
 
 const SCHEMA = [
@@ -129,6 +129,20 @@ export async function counts(db: D1DatabaseLike, now = Date.now()) {
 }
 
 /** Which of `ids` were never seen before (case-insensitive). */
+export async function todayBySource(db: D1DatabaseLike, now = Date.now()): Promise<Record<string, number>> {
+  const res = await db
+    .prepare("select coalesce(channel,'') as channel, count(*) as n from videy_seen where queued = 1 and first_at >= ? group by channel")
+    .bind(utcDayStart(now))
+    .all<{ channel: string; n: number }>();
+  const out: Record<string, number> = {};
+  for (const r of res.results || []) {
+    const g = sourceGroup(r.channel);
+    if (!g) continue;
+    out[g] = (out[g] || 0) + (Number(r.n) || 0);
+  }
+  return out;
+}
+
 export async function unseenIds(db: D1DatabaseLike, ids: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   const uniq = [...new Map(ids.map((id) => [id.toLowerCase(), id])).values()];
