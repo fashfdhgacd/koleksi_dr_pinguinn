@@ -134,21 +134,37 @@ async function grabFrame(id) {
   return null;
 }
 
+let lastThumbError = "";
+
 async function uploadThumb(id, buf) {
   for (let t = 0; t < 2; t++) {
     try {
       const res = await fetch(`${BASE}/thumb/${id}`, {
         method: "POST",
-        headers: { "content-type": "image/jpeg", authorization: `Bearer ${TOKEN}` },
+        headers: { "content-type": "image/jpeg", "user-agent": UA, authorization: `Bearer ${TOKEN}` },
         body: buf,
+        redirect: "manual",
         signal: AbortSignal.timeout(30_000),
       });
       if (res.ok) return true;
-    } catch {
-      /* retry */
+      const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 120);
+      lastThumbError = `HTTP ${res.status} ${body}`;
+    } catch (err) {
+      lastThumbError = String(err instanceof Error ? err.message : err).slice(0, 120);
     }
   }
   return false;
+}
+
+/** True when /thumb/<id> already serves a stored image (no placeholder redirect). */
+async function hasThumb(id) {
+  try {
+    const res = await fetch(`${BASE}/thumb/${id}`, { headers: { "user-agent": UA }, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+    await res.arrayBuffer().catch(() => null);
+    return res.status === 200;
+  } catch {
+    return true; // unknown: do not hammer it this run
+  }
 }
 
 async function pool(items, size, fn) {
@@ -208,7 +224,7 @@ async function readChannel(cfg, cursor) {
 
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
-  const stats = { pendingChecked: 0, pendingDead: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0, thumbFail: 0 };
+  const stats = { pendingChecked: 0, pendingDead: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0, thumbFail: 0, thumbFixed: 0, thumbMissing: 0 };
   const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, pending: 0, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
@@ -220,6 +236,19 @@ async function main() {
   stats.pendingDead = deadNow.length;
   if (deadNow.length && !DRY) await api("bot-dead", { ids: deadNow });
   console.log(`Queue re-check: ${pendingIds.length} checked, ${deadNow.length} dead removed.`);
+
+  // 1b) Waiting items without a stored thumbnail (e.g. an earlier upload failed): make it again.
+  if (!DRY) {
+    const aliveIds = pendingIds.filter((_, i) => pendingStates[i] === "alive").slice(0, 300);
+    const missing = (await pool(aliveIds, 8, async (id) => ((await hasThumb(id)) ? "" : id))).filter(Boolean).slice(0, 150);
+    const fixed = await pool(missing, 6, async (id) => {
+      const frame = await grabFrame(id);
+      return frame ? await uploadThumb(id, frame) : false;
+    });
+    stats.thumbFixed = fixed.filter(Boolean).length;
+    stats.thumbMissing = missing.length;
+    if (missing.length) console.log(`Thumb repair: ${stats.thumbFixed}/${missing.length} fixed.`);
+  }
 
   let allowed = Number(state.allowance?.allowed) || 0;
   if (!allowed) {
@@ -359,6 +388,8 @@ function finish(stats, state, items = []) {
     `- Hidup: ${stats.alive}, mati: ${stats.dead}, rusak (tidak bisa diputar): ${stats.broken}, tidak menjawab: ${stats.unknown} (link mati ${deadRate}%)`,
     `- Masuk antrean: ${stats.queued} (tanda kuning ${stats.flagged}), diblokir kata minor: ${stats.blocked}, sudah di situs: ${stats.site}`,
     stats.thumbFail ? `- Thumbnail gagal disimpan: ${stats.thumbFail}` : "",
+    stats.thumbMissing ? `- Thumbnail diperbaiki: ${stats.thumbFixed} dari ${stats.thumbMissing}` : "",
+    lastThumbError ? `- Error thumbnail terakhir: ${lastThumbError}` : "",
   ].filter(Boolean);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
