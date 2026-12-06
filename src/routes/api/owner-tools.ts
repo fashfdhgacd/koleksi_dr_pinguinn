@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { hostAlertText, isRepoActionsRequest, shareAlertText } from "@/lib/actions-auth";
+import { hostAlertText, isRepoActionsRequest, repoActionsStatus, shareAlertText } from "@/lib/actions-auth";
 import { collectSharePool } from "@/lib/bot/share-pool";
 import { listAllNewest } from "@/lib/catalog/local";
 import { excludedFromOverview } from "@/lib/catalog/overview-exclusions";
@@ -1252,7 +1252,7 @@ export const Route = createFileRoute("/api/owner-tools")({
         // Daily host check from the Daily video sync workflow (GITHUB_TOKEN, no owner key there).
         if (body && (body as { action?: string }).action === "host-alert") {
           if (!(await isOwnerRequest(request, body.key)) && !(await isRepoActionsRequest(request)))
-            return json({ ok: false, error: "forbidden" }, 403);
+            return json({ ok: false, error: "forbidden", github: await repoActionsStatus(request) }, 403);
           return handleHostAlert(body as { lines?: unknown });
         }
         if (body && (body as { action?: string }).action === "share-alert") {
