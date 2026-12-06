@@ -9,7 +9,7 @@ import { brandUploadTitle, cleanUploadTitle } from "../src/lib/bot/title-brand.j
 import { drpKindOfUrl, LULU_EMBED_HOST } from "../src/lib/catalog/drp-hosts.js";
 import { mergeServers, serverHostOf } from "../src/lib/catalog/multi-server.ts";
 import { coverageLines, reconcileLine, uploadCoverage } from "../src/lib/bot/upload-coverage.js";
-import { hostAlerts, summarize } from "./lib/host-health-lib.mjs";
+import { hostAlerts, staleFamilies, summarize } from "./lib/host-health-lib.mjs";
 
 const LINKS = {
   lulu: "https://lplaygo.com/8kalvawl2ar2",
@@ -89,4 +89,20 @@ test("daily host check flags a host that stops getting uploads, drops, or a dead
   assert.match(text, /Streamtape: 100 → 0/);
   assert.match(text, /Domain embed mati: luluvdo\.com/);
   assert.deepEqual(hostAlerts(sum, { DoodStream: 30, Byse: 30, LuluStream: 30 }, []).filter((a) => !/upload baru/.test(a)), []);
+});
+
+test("a host that stays quiet is reported once, not every night; it speaks again after a restart", () => {
+  const rows = [];
+  for (let i = 0; i < 30; i++) {
+    rows.push({ id: `dd-${i}`, source: "DoodStream", embed: "https://playmogo.com/e/x", date: "2026-11-18" });
+    rows.push({ id: `by-${i}`, source: "Byse", embed: "https://bysejikuar.com/e/x", date: "2026-12-05" });
+    rows.push({ id: `lu-${i}`, source: "LuluStream", embed: "https://lplaygo.com/e/x", date: "2026-12-05" });
+  }
+  const sum = summarize(rows, "2026-12-06");
+  assert.deepEqual(staleFamilies(sum), ["DoodStream"]);
+  assert.match(hostAlerts(sum, {}, [], { staleSeen: [] }).join("\n"), /DoodStream: 0 upload baru/);
+  assert.deepEqual(hostAlerts(sum, {}, [], { staleSeen: ["DoodStream"] }), []);
+  // Dood uploads again: no longer stale, so the next quiet streak is reported afresh.
+  rows.push({ id: "dd-new", source: "DoodStream", embed: "https://playmogo.com/e/y", date: "2026-12-06" });
+  assert.deepEqual(staleFamilies(summarize(rows, "2026-12-06")), []);
 });
