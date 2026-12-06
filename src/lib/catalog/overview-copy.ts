@@ -30,13 +30,6 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     ms: { heading: "Bokep Ojol Indo Terkini", title: "Bokep Ojol Indo Terkini - Prank Ojol", intro: "Video ojol Indonesia terkini, termasuk prank ojol dan klip yang sedang viral. Semua pemeran dewasa. Untuk 18+ sahaja.", description: "Bokep ojol Indo terkini: # video prank ojol dan ojol Indonesia, disusun dari yang terbaharu, boleh ditonton di telefon. 18+." },
     en: { heading: "Indonesian Ojol Videos", title: "Indonesian Ojol Videos - Prank Ojol", intro: "Indonesian ojol (ride-hailing) videos, including prank ojol and recent viral clips. All performers are adults. 18+ only.", description: "Indonesian ojol videos: # titles including prank ojol and viral clips, newest first, streamable on your phone. 18+." },
   },
-  "/kategori/ai-indo": {
-    // 2026-12-06: GSC 6 Nov–5 Dec: "kumpulan bokep ai indonesia" (17 impressions, position 16) and
-    // "kumpulan bokep ai indo" (17, 22). Indonesian title unchanged; Malay page used "Drama AI Indonesia".
-    id: { heading: "Kumpulan Bokep AI Indonesia Terbaru", title: "Kumpulan Bokep AI Indonesia Terbaru 2026 - Bokep Indo AI", intro: "Kumpulan bokep AI Indonesia dan bokep indo AI: AI Drama dengan judul dan cerita Indonesia, semua pemeran dewasa buatan AI. Video baru masuk setiap hari.", description: "Kumpulan bokep AI Indonesia terbaru 2026: # video bokep indo AI dengan cerita Indonesia, pemeran dewasa buatan AI. Bisa diputar di HP. 18+." },
-    ms: { heading: "Kumpulan Bokep AI Indonesia Terkini", title: "Kumpulan Bokep AI Indonesia Terkini", intro: "Kumpulan bokep AI Indonesia: drama AI dengan tajuk dan cerita Indonesia, semua pemeran dewasa dijana AI. Tajuk baharu ditambah setiap hari.", description: "Kumpulan bokep AI Indonesia terkini: # video bokep indo AI dengan cerita Indonesia, pemeran dewasa dijana AI, boleh ditonton di telefon. 18+." },
-    en: { heading: "Indonesian AI Drama Videos", title: "Indonesian AI Drama Videos", intro: "AI drama videos with Indonesian titles and stories. All performers are AI-generated adults. New titles are added every day.", description: "Indonesian AI drama videos: # titles with Indonesian stories and AI-generated adult performers, newest first. 18+." },
-  },
   "/kategori/malaysia": {
     // 2026-12-06: GSC queries on this topic include "bokep malay rempit", "tudung mesum",
     // "bokep cewek malaysia", "awek rempit", "lucah melayu viral". Title/H1 for Indonesian stays
