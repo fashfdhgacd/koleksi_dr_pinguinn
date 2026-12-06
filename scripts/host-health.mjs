@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import dns from "node:dns/promises";
 import { createRequire } from "node:module";
-import { hostAlerts, staleFamilies, summarize } from "./lib/host-health-lib.mjs";
+import { hostAlerts, summarize } from "./lib/host-health-lib.mjs";
 
 const require = createRequire(import.meta.url);
 const chunks = require("./lib/latest-chunks.cjs");
@@ -30,16 +30,11 @@ for (const f of fs.readdirSync("data")) {
 const today = new Date().toISOString().slice(0, 10);
 const sum = summarize([...byId.values()], today);
 let prev = {};
-let staleBefore = [];
 try {
-  const st = JSON.parse(fs.readFileSync(STATE, "utf8"));
-  prev = st.counts || {};
-  staleBefore = Array.isArray(st.staleReported) ? st.staleReported : [];
+  prev = JSON.parse(fs.readFileSync(STATE, "utf8")).counts || {};
 } catch {
   prev = {};
 }
-// "No uploads lately" is reported once per quiet streak (see hostAlerts), not every night.
-const staleNow = staleFamilies(sum);
 
 const dead = [];
 for (const [family, hosts] of Object.entries(sum.topHosts)) {
@@ -60,8 +55,8 @@ for (const [family, hosts] of Object.entries(sum.topHosts)) {
   }
 }
 
-const alerts = hostAlerts(sum, prev, dead, { staleSeen: staleBefore.filter((f) => staleNow.includes(f)) });
-fs.writeFileSync(STATE, JSON.stringify({ date: today, counts: sum.counts, recent3d: sum.recent, topHosts: sum.topHosts, staleReported: staleNow }, null, 2) + "\n");
+const alerts = hostAlerts(sum, prev, dead);
+fs.writeFileSync(STATE, JSON.stringify({ date: today, counts: sum.counts, recent3d: sum.recent, topHosts: sum.topHosts }, null, 2) + "\n");
 console.log(JSON.stringify({ counts: sum.counts, recent3d: sum.recent, prev, dead, alerts }, null, 1));
 
 if (alerts.length) {
