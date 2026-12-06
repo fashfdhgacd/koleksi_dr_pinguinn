@@ -20,9 +20,20 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     en: { heading: "Latest Videy Videos", title: "Latest Videy Indo & Videyindo Videos", intro: "Find Videy titles in one place, including clips from Indonesia. Start with the latest additions or follow the most-watched link to explore popular titles.", description: "Latest Videy Indo and Videyindo videos on Koleksi Dr. Pinguin. # Videy videos, listed newest first, watch on your phone. 18+." },
   },
   "/kategori/malaysia": {
-    id: { heading: "Video Melayu Malaysia Terbaru", intro: "Telusuri video Malaysia dengan judul Melayu dan Indonesia dalam satu kategori. Gunakan judul di setiap kartu untuk memilih video yang ingin dibuka.", description: "Jelajahi # video Malaysia dan temukan judul Melayu terbaru di Koleksi Dr. Pinguin. Katalog diperbarui setiap hari. Lihat daftar lengkapnya di kategori ini." },
-    ms: { heading: "Video Melayu Malaysia Terkini", intro: "Cari video Melayu dalam koleksi Malaysia, termasuk pilihan bertudung. Semak tajuk pada kad video atau selak halaman seterusnya untuk pilihan lain.", description: "Terokai # video Malaysia dan cari tajuk Melayu terkini, termasuk pilihan bertudung. Katalog dikemas kini setiap hari. Lihat senarai di Koleksi Dr. Pinguin." },
-    en: { heading: "Latest Malaysian and Malay Videos", intro: "Explore the Malaysian collection by title, including Malay-language listings. Browse the cards below to see what has been added to this category.", description: "Discover the latest Malay titles in a collection of # Malaysian videos. The catalogue is updated daily. Browse the listings and open a title for details." },
+    // 2026-12-06: GSC queries on this topic include "bokep malay rempit", "tudung mesum",
+    // "bokep cewek malaysia", "awek rempit", "lucah melayu viral". Title/H1 for Indonesian stays
+    // "Video Melayu Malaysia Terbaru". Malay title adds tudung and rempit. No instructional copy.
+    id: { heading: "Video Melayu Malaysia Terbaru", intro: "Video Malaysia dan Melayu, termasuk awek bertudung, rempit, dan yang sedang viral. Katalog diperbarui setiap hari. Khusus dewasa 18+.", description: "Jelajahi # video Malaysia dan Melayu terbaru, termasuk tudung dan rempit, di Koleksi Dr. Pinguin. Katalog diperbarui setiap hari. 18+." },
+    ms: { heading: "Video Melayu, Tudung & Rempit Terkini", intro: "Koleksi video Melayu dan Malaysia, termasuk awek bertudung, rempit, dan klip lucah yang viral. Tajuk baharu ditambah setiap hari. Untuk dewasa 18+ sahaja.", description: "Video Melayu Malaysia terkini: # tajuk, termasuk awek tudung, rempit, dan lucah viral. Dikemas kini setiap hari di Koleksi Dr. Pinguin. 18+." },
+    en: { heading: "Latest Malay, Tudung and Rempit Videos", intro: "Malaysian and Malay videos, including tudung, rempit, and recent viral clips. New titles are added every day. Adults 18+ only.", description: "Latest Malay and Malaysian videos: # titles, including tudung and rempit, on Koleksi Dr. Pinguin. Updated daily. 18+." },
+  },
+  "/kategori/jilbab": {
+    // 2026-12-06: GSC queries for this page are "bokep jilbab indo 2026", "bokep jilbab terbaru",
+    // "bokep indo jilbab terbaru", "bokep jilbab 2026", "bokep hijab viral", "kumpulan bokep jilbab".
+    // Indonesian title stays close to the current ranking wording.
+    id: { heading: "Bokep Jilbab Indo Viral", title: "Bokep Jilbab Indo Viral 2026 - Video Hijab Terbaru", intro: "Kumpulan video jilbab dan hijab Indo terbaru, termasuk yang viral. Semua pemeran dewasa. Khusus 18+.", description: "Bokep jilbab Indo viral dan hijab terbaru: # video jilbab 2026 di Koleksi Dr. Pinguin. Katalog diperbarui setiap hari. 18+." },
+    ms: { heading: "Video Jilbab dan Hijab Terkini", intro: "Kumpulan video jilbab dan hijab Indonesia yang terkini, termasuk yang viral. Semua pemeran dewasa. Untuk 18+ sahaja.", description: "Kumpulan video jilbab Indo dan hijab terkini: # tajuk viral dan terbaru di Koleksi Dr. Pinguin. 18+." },
+    en: { heading: "Latest Hijab and Jilbab Videos", intro: "Indonesian hijab and jilbab videos, including recent viral titles. All performers are adults. 18+ only.", description: "Latest Indonesian hijab and jilbab videos: # titles on Koleksi Dr. Pinguin, updated daily. 18+." },
   },
   "/kategori/jav": {
     id: { heading: "JAV Sub Indo Terbaru", intro: "Cari video Jepang lewat kode JAV atau nama yang tercantum pada judul. Cek keterangan masing-masing video untuk informasi subtitle.", description: "Telusuri # video JAV dan cari judul Jepang terbaru lewat kode atau nama artis. Katalog diperbarui setiap hari. Periksa keterangan subtitle pada tiap judul." },
