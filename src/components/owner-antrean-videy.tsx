@@ -2,19 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmt, ownerToast, wibDateTime } from "@/components/owner-dashboard-shared";
+import { APPROVE_CHUNK } from "@/lib/videy-antrean/decide.js";
 
 /**
  * /pemilik tab "Antrean Videy": links the collector bot found on public Telegram channels.
  * Separate from Kiriman penonton, held uploads and normal uploads. Nothing here is public until
  * approved. Videy has no poster image, so each card previews the video file itself straight from
  * cdn.videy.co (a frame at 2s, loaded only when the card is on screen, never through our Worker).
- * A preview that fails shows a plain gray box and asks the server to re-check the file ("mati").
+ * A preview that decodes is proof the file is alive. A 30s timeout is unverified (not Mati).
+ * Only a real media error may mark the file Mati, never a Worker-only check.
  */
 
 type Item = {
   id: string;
+  num?: number;
   title: string;
   caption: string;
+  hasCaption?: boolean;
   channel: string;
   post: number;
   at: number;
@@ -91,12 +95,22 @@ function Check({ on, onClick, label, disabled }: { on: boolean; onClick: () => v
 }
 
 /** Frame preview from the videy file itself (no proxy). Mounts only when near the screen. */
-function VideyFrame({ file, onMissing, className, compact }: { file: string; onMissing?: () => void; className?: string; compact?: boolean }) {
+function VideyFrame({
+  file,
+  onReady,
+  className,
+  compact,
+}: {
+  file: string;
+  onReady?: (ok: boolean, how: "decode" | "error" | "timeout") => void;
+  className?: string;
+  compact?: boolean;
+}) {
   const box = useRef<HTMLDivElement | null>(null);
   const [near, setNear] = useState(false);
   const [state, setState] = useState<"wait" | "ok" | "fail">("wait");
-  const missing = useRef(onMissing);
-  missing.current = onMissing;
+  const ready = useRef(onReady);
+  ready.current = onReady;
 
   useEffect(() => {
     const el = box.current;
@@ -120,10 +134,10 @@ function VideyFrame({ file, onMissing, className, compact }: { file: string; onM
 
   useEffect(() => {
     if (!near || state !== "wait") return;
-    // No frame after 30s: show gray and let the server decide if the file is dead.
+    // No frame after 30s: show gray, but a timeout alone is not enough to mark Mati.
     const t = window.setTimeout(() => {
       setState("fail");
-      missing.current?.();
+      ready.current?.(false, "timeout");
     }, 30_000);
     return () => window.clearTimeout(t);
   }, [near, state]);
@@ -139,10 +153,13 @@ function VideyFrame({ file, onMissing, className, compact }: { file: string; onM
           disablePictureInPicture
           tabIndex={-1}
           aria-hidden="true"
-          onLoadedData={() => setState("ok")}
+          onLoadedData={() => {
+            setState("ok");
+            ready.current?.(true, "decode");
+          }}
           onError={() => {
             setState("fail");
-            missing.current?.();
+            ready.current?.(false, "error");
           }}
           className={`pointer-events-none absolute inset-0 size-full object-cover transition-opacity ${state === "ok" ? "opacity-100" : "opacity-0"}`}
         />
@@ -255,6 +272,20 @@ function HistoryPanel({ secret }: { secret: string }) {
     void load(status, 0, false);
   }, [status, load]);
 
+  const reported = useRef(new Set<string>());
+  async function reportAlive(id: string) {
+    if (reported.current.has(id)) return;
+    reported.current.add(id);
+    const d = await call<{ ok?: boolean; status?: string }>(secret, { action: "frame", id, ok: true, how: "decode" });
+    if (d?.status !== "restored") return;
+    setItems((cur) => cur.filter((it) => it.id !== id));
+    setCounts((c) => ({
+      ...c,
+      dead: { total: Math.max(0, c.dead.total - 1), today: Math.max(0, c.dead.today - 1) },
+    }));
+    setNote("Pratinjau hidup, dikembalikan ke antrean.");
+  }
+
   async function restore(row: HistoryItem) {
     if (!window.confirm(`Kembalikan "${row.title || row.id}" ke antrean?`)) return;
     setBusy(row.id);
@@ -271,23 +302,14 @@ function HistoryPanel({ secret }: { secret: string }) {
     }
     if (r.status === "ok") {
       setItems((cur) => cur.filter((it) => it.id !== row.id));
-      setCounts((c) => ({
-        ...c,
-        rejected: { total: Math.max(0, c.rejected.total - 1), today: Math.max(0, c.rejected.today - 1) },
-      }));
+      setCounts((c) => {
+        const next = { ...c, [row.status]: { total: Math.max(0, c[row.status].total - 1), today: Math.max(0, c[row.status].today - 1) } };
+        return next;
+      });
       setNote("Kembali ke antrean.");
       ownerToast("Kembali ke antrean.", "ok");
-    } else if (r.status === "mati") {
-      setItems((cur) => cur.filter((it) => it.id !== row.id));
-      setCounts((c) => ({
-        ...c,
-        rejected: { total: Math.max(0, c.rejected.total - 1), today: Math.max(0, c.rejected.today - 1) },
-        dead: { total: c.dead.total + 1, today: c.dead.today + 1 },
-      }));
-      setNote("Link sudah mati, dipindah ke Mati.");
-      ownerToast("Link sudah mati, dipindah ke Mati.", "ok");
     } else {
-      setError("Videy tidak menjawab, coba lagi nanti.");
+      setError("Gagal mengembalikan, coba lagi nanti.");
     }
   }
 
@@ -327,7 +349,12 @@ function HistoryPanel({ secret }: { secret: string }) {
             <li key={r.id} className="border-t border-white/[0.06] py-3">
               <div className="flex items-start gap-3">
                 <div className="relative h-16 w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-zinc-900 sm:h-14 sm:w-24">
-                  <VideyFrame file={r.file} compact className="absolute inset-0 bg-zinc-900" />
+                  <VideyFrame
+                    file={r.file}
+                    compact
+                    className="absolute inset-0 bg-zinc-900"
+                    onReady={r.status === "dead" ? (ok) => ok && void reportAlive(r.id) : undefined}
+                  />
                 </div>
                 <div className="min-w-0 flex-1">
                   {r.watch ? (
@@ -347,10 +374,10 @@ function HistoryPanel({ secret }: { secret: string }) {
                   </div>
                 </div>
               </div>
-              {r.status === "rejected" ? (
+              {r.status === "rejected" || r.status === "dead" ? (
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:pl-[6.75rem]">
                   <button type="button" className={btn} disabled={busy !== ""} onClick={() => void restore(r)}>
-                    {busy === r.id ? "Memeriksa…" : "Batalkan"}
+                    {busy === r.id ? "Memeriksa…" : r.status === "dead" ? "Kembalikan ke antrean" : "Batalkan"}
                   </button>
                 </div>
               ) : null}
@@ -374,34 +401,37 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [marks, setMarks] = useState<Record<string, Mark>>({});
+  const [itemReasons, setItemReasons] = useState<Record<string, string>>({});
   const [playing, setPlaying] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [capDraft, setCapDraft] = useState("");
   const [view, setView] = useState<"antrean" | "riwayat">("antrean");
-  const recheckIds = useRef<Set<string>>(new Set());
-  const recheckTimer = useRef<number | null>(null);
+  const aliveIds = useRef<Set<string>>(new Set());
+  const frameSent = useRef<Set<string>>(new Set());
 
-  // Missing preview = maybe dead: batch the ids and let the server re-check the real file.
-  const previewMissing = useCallback(
-    (id: string) => {
-      recheckIds.current.add(id);
-      if (recheckTimer.current) return;
-      recheckTimer.current = window.setTimeout(async () => {
-        recheckTimer.current = null;
-        const ids = [...recheckIds.current].slice(0, 50);
-        ids.forEach((x) => recheckIds.current.delete(x));
-        const r = await call<{ ok: boolean; results: { id: string; state: string }[] }>(secret, { action: "recheck", ids });
-        const dead = (r?.results || []).filter((x) => x.state === "dead").map((x) => x.id);
-        if (!dead.length) return;
-        setMarks((m) => ({ ...m, ...Object.fromEntries(dead.map((x) => [x, "mati" as Mark])) }));
+  const onFrame = useCallback(
+    (id: string, ok: boolean, how: "decode" | "error" | "timeout") => {
+      if (ok) {
+        aliveIds.current.add(id);
+        if (frameSent.current.has(`ok:${id}`)) return;
+        frameSent.current.add(`ok:${id}`);
+        void call(secret, { action: "frame", id, ok: true, how: "decode" });
+        return;
+      }
+      if (how !== "error") return;
+      if (frameSent.current.has(`err:${id}`)) return;
+      frameSent.current.add(`err:${id}`);
+      void call<{ ok?: boolean; status?: string }>(secret, { action: "frame", id, ok: false, how: "error" }).then((r) => {
+        if (r?.status !== "mati") return;
+        setMarks((m) => ({ ...m, [id]: "mati" }));
         setSel((prev) => {
           const next = new Set(prev);
-          dead.forEach((x) => next.delete(x));
+          next.delete(id);
           return next;
         });
-      }, 1500);
+      });
     },
     [secret],
   );
@@ -422,6 +452,9 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       // Pre-tick only items without a yellow note; flagged ones must be ticked by hand.
       setSel(new Set(d.items.filter((i) => !i.flagged).map((i) => i.id)));
       setMarks({});
+      setItemReasons({});
+      aliveIds.current = new Set();
+      frameSent.current = new Set();
       setPlaying("");
     },
     [secret],
@@ -456,18 +489,24 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     let ok = 0;
     let mati = 0;
     let gagal = 0;
+    const reasons: Record<string, string> = {};
     const nextMarks: Record<string, Mark> = { ...marks };
     const doneIds = new Set<string>();
-    for (let i = 0; i < selected.length; i += 25) {
-      const chunk = selected.slice(i, i + 25);
-      const d = await call<{ ok?: boolean; results?: { id: string; status: "ok" | "mati" | "gagal" }[] }>(secret, {
+    for (let i = 0; i < selected.length; i += APPROVE_CHUNK) {
+      const chunk = selected.slice(i, i + APPROVE_CHUNK);
+      const d = await call<{ ok?: boolean; results?: { id: string; status: "ok" | "mati" | "gagal" | "retry"; text?: string }[] }>(secret, {
         action: "approve",
         items: chunk.map((it) => ({ id: it.id, title: (titles[it.id] ?? it.title).trim() || it.title })),
+        aliveIds: chunk.map((it) => it.id).filter((id) => aliveIds.current.has(id)),
       });
       const results = d?.results || [];
       if (!results.length) {
+        // Timeout / empty body: not a failure, and the items stay in the queue for a retry.
         gagal += chunk.length;
-        chunk.forEach((it) => (nextMarks[it.id] = "gagal"));
+        chunk.forEach((it) => {
+          nextMarks[it.id] = "gagal";
+          reasons[it.id] = "Belum bisa dipastikan, coba lagi";
+        });
         continue;
       }
       for (const r of results) {
@@ -477,18 +516,21 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         } else if (r.status === "mati") {
           mati += 1;
           nextMarks[r.id] = "mati";
+          reasons[r.id] = r.text || "Mati";
         } else {
           gagal += 1;
           nextMarks[r.id] = "gagal";
+          reasons[r.id] = r.text || (r.status === "retry" ? "Belum bisa dipastikan, coba lagi" : "Gagal, coba lagi");
         }
       }
     }
     setMarks(nextMarks);
+    setItemReasons(reasons);
     setItems((cur) => cur.filter((it) => !doneIds.has(it.id)));
     setSel((cur) => new Set([...cur].filter((id) => !doneIds.has(id) && nextMarks[id] !== "mati")));
     setData((d) => (d ? { ...d, pending: Math.max(0, d.pending - ok - mati), approvedToday: d.approvedToday + ok } : d));
     setBusy("");
-    const parts = [`${ok} masuk katalog`, mati ? `${mati} mati (tidak ditayangkan)` : "", gagal ? `${gagal} gagal, coba lagi` : ""].filter(Boolean);
+    const parts = [`${ok} masuk katalog`, mati ? `${mati} mati (tidak ditayangkan)` : "", gagal ? `${gagal} belum selesai, coba lagi` : ""].filter(Boolean);
     setNote(parts.join(", ") + ".");
     ownerToast(parts.join(", ") + ".", gagal ? "error" : "ok");
   }
@@ -649,7 +691,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                     aria-label={`Putar ${titles[it.id] || it.title}`}
                     className={`absolute inset-0 ${focusRing}`}
                   >
-                    <VideyFrame file={it.file} onMissing={() => previewMissing(it.id)} />
+                    <VideyFrame file={it.file} onReady={(ok, how) => onFrame(it.id, ok, how)} />
                     <span className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-black/60">
                       <svg width="16" height="16" viewBox="0 0 16 16" fill="#f4f4f5" aria-hidden="true">
                         <path d="M5.5 3.4v9.2L13 8 5.5 3.4z" />
@@ -682,8 +724,9 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                   aria-label="Judul"
                   className="w-full rounded-lg border border-white/10 bg-[#1a1a1e] px-2.5 py-1.5 text-[13px] font-medium text-zinc-50 outline-none focus:border-[#2dd4bf]/60"
                 />
+                <p className="truncate font-mono text-[11px] text-zinc-500">{it.id}</p>
                 {it.flagged ? <p className="text-[11px] leading-snug text-amber-200/90">Cek dulu: judul mengandung kata sensitif ({it.reason})</p> : null}
-                {mark === "gagal" ? <p className="text-[11px] text-red-300">Gagal, coba setujui lagi.</p> : null}
+                {mark === "gagal" ? <p className="text-[11px] text-red-300">{itemReasons[it.id] || "Belum bisa dipastikan, coba lagi"}</p> : null}
                 <div className="flex items-center justify-between gap-2">
                   <a
                     href={it.post ? `https://t.me/${it.channel}/${it.post}` : `https://t.me/s/${it.channel}`}

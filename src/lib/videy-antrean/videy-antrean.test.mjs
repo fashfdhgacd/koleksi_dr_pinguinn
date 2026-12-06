@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseRedditListing } from "./sources.js";
+import {
+  APPROVE_CHUNK,
+  approveDecision,
+  approveReasonId,
+  chunkItems,
+  displayTitle,
+  isFallbackTitle,
+  isRealCaption,
+  pickForQuota,
+  shouldMarkMati,
+  workerHint,
+} from "./decide.js";
 
 const WRAP = VIDEY_ANTREAN.idWrapperHosts;
 
@@ -137,4 +149,94 @@ test("parses Bluesky and Reddit public JSON into videy ids and captions", () => 
   assert.equal(reddit.items[0].id, "CCCCCCCC1");
   assert.equal(reddit.items[0].channel, "reddit/tes");
   assert.equal(reddit.items[0].caption, "Pasangan mesum hotel");
+});
+
+
+test("fallback title is used instead of the raw videy id", () => {
+  assert.equal(isFallbackTitle("Bokep Videy Indo 0216"), true);
+  assert.equal(isFallbackTitle("Tante di kos"), false);
+  assert.equal(isRealCaption("Tante di kos", "e3L51aGL1"), true);
+  assert.equal(isRealCaption("e3L51aGL1", "e3L51aGL1"), false);
+  assert.equal(isRealCaption("Bokep Videy Indo 0216", "e3L51aGL1"), false);
+  assert.equal(isRealCaption("", "e3L51aGL1"), false);
+  assert.equal(displayTitle("e3L51aGL1", "e3L51aGL1", 216), "Bokep Videy Indo 0216");
+  assert.equal(displayTitle("", "e3L51aGL1", 7), "Bokep Videy Indo 0007");
+  assert.equal(displayTitle("Tante di kos", "e3L51aGL1", 7), "Tante di kos");
+});
+
+test("Worker-only 404 or timeout is never enough to mark Mati (false-dead)", () => {
+  assert.equal(workerHint("dead"), "unverified");
+  assert.equal(workerHint("unknown"), "unverified");
+  assert.equal(workerHint("alive"), "alive");
+  assert.equal(shouldMarkMati({ worker: "dead" }), false);
+  assert.equal(shouldMarkMati({ worker: "dead", collectorHttp: "dead" }), false);
+  assert.equal(shouldMarkMati({ worker: "dead", collectorHttp: "unknown", ffmpeg: "fail" }), false);
+  // Two independent collector checks (HTTP + ffmpeg) may mark dead.
+  assert.equal(shouldMarkMati({ collectorHttp: "dead", ffmpeg: "fail" }), true);
+  // A frame that actually decoded in the owner's browser is proof of life.
+  assert.equal(shouldMarkMati({ browser: "ok", collectorHttp: "dead", ffmpeg: "fail", worker: "dead" }), false);
+  // A panel frame that errors can mark Mati.
+  assert.equal(shouldMarkMati({ browser: "fail" }), true);
+});
+
+test("bulk approve of 50 is sent in chunks of 5, with reasons and retry", () => {
+  assert.equal(APPROVE_CHUNK, 5);
+  const ids = Array.from({ length: 50 }, (_, i) => `id${i}`);
+  const chunks = chunkItems(ids, APPROVE_CHUNK);
+  assert.equal(chunks.length, 10);
+  assert.equal(chunks[0].length, 5);
+  assert.equal(chunks[9].length, 5);
+  assert.deepEqual(chunks.flat(), ids);
+  // A timed-out or unverified chunk is a retry, not a hard fail / not Mati.
+  assert.equal(approveReasonId("retry"), "Belum bisa dipastikan, coba lagi");
+  assert.equal(approveReasonId("mati"), "Mati");
+  assert.equal(approveReasonId("exists"), "Sudah ada di katalog");
+  assert.equal(approveReasonId("ok"), "Masuk katalog");
+  // Partial failure: first 3 chunks ok, later timeout -> retry those 25 without losing the first 25.
+  const failed = chunks.slice(5).flat();
+  assert.equal(failed.length, 25);
+  const retried = chunkItems(failed, APPROVE_CHUNK);
+  assert.equal(retried.length, 5);
+});
+
+test("approve is idempotent: already in the catalog or a second click does not duplicate", () => {
+  assert.equal(approveDecision({ inQueue: true, inCatalog: false }), "upload");
+  assert.equal(approveDecision({ inQueue: true, inCatalog: true, seenStatus: "queued" }), "exists");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: true, seenStatus: "approved" }), "exists");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: false, seenStatus: "approved" }), "republish");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: false, seenStatus: "rejected" }), "rejected");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: false }), "missing");
+  // Double-click: first call uploaded, second sees it in the catalog.
+  assert.equal(approveDecision({ inQueue: false, inCatalog: true, seenStatus: "approved" }), "exists");
+});
+
+test("captioned posts fill the daily quota first, across every source", () => {
+  const items = [
+    { id: "AAAAAAAA1", caption: "", source: "onvidey" },
+    { id: "BBBBBBBB1", caption: "Tante di kos", source: "onvidey" },
+    { id: "CCCCCCCC1", caption: "", source: "bsky" },
+    { id: "DDDDDDDD1", caption: "Pasangan mesum hotel", source: "reddit" },
+    { id: "EEEEEEEE1", caption: "", source: "vidiyviral" },
+    { id: "FFFFFFFF1", caption: "Cewek hijab viral", source: "vidiyviral" },
+  ];
+  const picked = pickForQuota(items, {
+    allowance: 3,
+    budget: { onvidey: 2, bsky: 2, reddit: 2, vidiyviral: 2 },
+    order: ["onvidey", "vidiyviral", "bsky", "reddit"],
+  });
+  assert.deepEqual(picked.map((i) => i.id), ["BBBBBBBB1", "FFFFFFFF1", "DDDDDDDD1"]);
+  // Only after captioned ones are taken do caption-less links get a seat.
+  const rest = pickForQuota(items, {
+    allowance: 5,
+    budget: { onvidey: 2, bsky: 2, reddit: 2, vidiyviral: 2 },
+    order: ["onvidey", "vidiyviral", "bsky", "reddit"],
+  });
+  assert.deepEqual(rest.map((i) => i.id), ["BBBBBBBB1", "FFFFFFFF1", "DDDDDDDD1", "AAAAAAAA1", "EEEEEEEE1"]);
+});
+
+test("runAllowance still pauses at the cap and at a 1000-item backlog", () => {
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
+  assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }).allowed, 125);
 });
