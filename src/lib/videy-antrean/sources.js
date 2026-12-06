@@ -133,3 +133,41 @@ export function parseNostrEvents(events, wrapperHosts = []) {
   }
   return { items };
 }
+
+
+/**
+ * Mastodon / Misskey-style public tag timeline or search statuses.
+ * @param {unknown} json
+ * @param {string[]} [wrapperHosts]
+ * @returns {{items: {id: string, caption: string, channel: string, at: number, source: string}[]}}
+ */
+export function parseMastoStatuses(json, wrapperHosts = []) {
+  const list = Array.isArray(json) ? json : json && typeof json === "object" && Array.isArray(json.statuses) ? json.statuses : [];
+  /** @type {{id: string, caption: string, channel: string, at: number, source: string}[]} */
+  const items = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const p = raw && typeof raw === "object" ? raw : {};
+    const html = String(p.content || p.spoiler_text || "");
+    const text = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const at = Date.parse(String(p.created_at || "")) || 0;
+    const acct = String((p.account && (p.account.acct || p.account.username)) || "unknown").slice(0, 40);
+    const cap = isUsableTitle(cleanCaption(text)) ? cleanCaption(text) : "";
+    for (const l of linksWithCaptions(`${text}\n${html}`, wrapperHosts)) {
+      if (seen.has(l.id.toLowerCase())) continue;
+      seen.add(l.id.toLowerCase());
+      items.push({ id: l.id, caption: cap || l.caption, channel: `masto/${acct}`, at, source: "masto" });
+    }
+  }
+  return { items };
+}
+
+/**
+ * api.nostr.wine search JSON ({ data: [kind-1 events] }).
+ * @param {unknown} json
+ * @param {string[]} [wrapperHosts]
+ */
+export function parseNostrWineSearch(json, wrapperHosts = []) {
+  const data = json && typeof json === "object" && Array.isArray(json.data) ? json.data : [];
+  return parseNostrEvents(data, wrapperHosts);
+}

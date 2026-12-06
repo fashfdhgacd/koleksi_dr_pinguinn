@@ -93,7 +93,8 @@ export function chunkItems(items, size = APPROVE_CHUNK) {
 
 /**
  * Fill a run's allowance with real-caption items first (all sources), then caption-less ones.
- * Within each tier, walk sources in the given order and respect leftover per-source budgets.
+ * Within each tier, first fill each source up to its daily share, then spread leftover slots
+ * evenly (round-robin, starting at the rotated order) across every source that still has unused items.
  *
  * @param {{id: string, caption?: string, title?: string, source: string}[]} items
  * @param {{allowance: number, budget: Record<string, number>, order: string[], ceilingLeft?: Record<string, number>}} caps
@@ -135,24 +136,40 @@ export function pickForQuota(items, caps) {
       }
     }
   }
-  /** @param {boolean} wantCaption */
+  /** Next unused item from one source in this caption tier, if the ceiling still has room. */
+  /** @param {string} s @param {boolean} wantCaption */
+  function nextFrom(s, wantCaption) {
+    if (caps.ceilingLeft && s in caps.ceilingLeft && (taken[s] || 0) >= Math.max(0, caps.ceilingLeft[s])) return null;
+    for (const it of bySource.get(s) || []) {
+      const id = String(it.id || "").toLowerCase();
+      if (!id || seen.has(id)) continue;
+      if (isRealCaption(it.caption || it.title, it.id) !== wantCaption) continue;
+      return it;
+    }
+    return null;
+  }
+
+  /**
+   * Leftover slots after each source's daily share: one item per source per pass, across every
+   * source that still has unused live items (and is under the daily ceiling). The walk starts at
+   * the already-rotated `order`, so the first source changes each run. Never dump the rest into
+   * whichever source happens to be first.
+   * @param {boolean} wantCaption
+   */
   function leftover(wantCaption) {
-    let left = allowance - out.length;
-    if (left <= 0) return;
-    // Unused per-source room, plus any global leftover, still caption-first.
-    for (const s of bySource.keys()) {
-      for (const it of bySource.get(s) || []) {
-        if (left <= 0) return;
+    while (out.length < allowance) {
+      let any = false;
+      for (const s of bySource.keys()) {
+        if (out.length >= allowance) break;
+        const it = nextFrom(s, wantCaption);
+        if (!it) continue;
         const id = String(it.id || "").toLowerCase();
-        if (!id || seen.has(id)) continue;
-        if (isRealCaption(it.caption || it.title, it.id) !== wantCaption) continue;
-        // Leftover never lets one source pass the daily ceiling (today's count + this run).
-        if (caps.ceilingLeft && s in caps.ceilingLeft && (taken[s] || 0) >= Math.max(0, caps.ceilingLeft[s])) continue;
         seen.add(id);
         taken[s] = (taken[s] || 0) + 1;
         out.push(it);
-        left -= 1;
+        any = true;
       }
+      if (!any) break;
     }
   }
   takeTier(true);

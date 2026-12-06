@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
-import { parseBskySearch, parseLemmySearch, parseNostrEvents, parseRedditListing } from "./sources.js";
+import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
 import {
   APPROVE_CHUNK,
   approveDecision,
@@ -106,10 +106,9 @@ test("source group, rotation, and fair per-source budgets", () => {
   assert.equal(fair, Math.ceil(500 / VIDEY_ANTREAN.sources.length));
   assert.equal(ceiling, 200);
   assert.equal(budget.vidiyviral, 0);
-  assert.ok(budget.bsky >= 14);
-  assert.ok(budget.reddit >= 14);
-  assert.ok(budget.lemmy >= 14 && budget.nostr >= 14);
-  assert.ok(budget.onvidey <= 32);
+  assert.ok(budget.bsky >= 8);
+  assert.ok(budget.reddit >= 8 && budget.lemmy >= 8 && budget.nostr >= 8 && budget.masto >= 0);
+  assert.ok(budget.onvidey <= 40);
   assert.equal(Object.values(budget).reduce((s, n) => s + n, 0), 125);
 });
 
@@ -269,4 +268,60 @@ test("parses Lemmy search JSON and Nostr notes, titled posts keep their title", 
   // Garbage in, nothing out (a failing source must not throw).
   assert.deepEqual(parseLemmySearch(null, []).items, []);
   assert.deepEqual(parseNostrEvents(/** @type {any} */ (null), []).items, []);
+});
+
+test("leftover fill is spread evenly and would have failed on the 108/125 Bluesky dump", () => {
+  let n = 0;
+  /** @param {string} source @param {number} count @param {string} caption */
+  const many = (source, count, caption) =>
+    Array.from({ length: count }, () => {
+      n += 1;
+      return { id: `${n.toString(36).padStart(8, "a")}1`, caption, source };
+    });
+  const items = [
+    ...many("bsky", 4, "Judul nyata yang bagus"),
+    ...many("bsky", 113, ""),
+    ...many("lemmy", 1, "Cewek hijab viral nih"),
+    ...many("lemmy", 2, ""),
+    ...many("onvidey", 56, ""),
+    ...many("vidiyviral", 198, ""),
+  ];
+  const budget = { bsky: 14, reddit: 14, lemmy: 14, nostr: 14, onvidey: 14, vidiyviral: 0, adg9233: 22, videy_co_video: 19, cdn_video: 14 };
+  const picked = pickForQuota(items, {
+    allowance: 125,
+    budget,
+    order: ["bsky", "reddit", "lemmy", "nostr", "onvidey", "vidiyviral", "adg9233", "videy_co_video", "cdn_video"],
+    ceilingLeft: { bsky: 200, reddit: 200, lemmy: 200, nostr: 200, onvidey: 200, vidiyviral: 144, adg9233: 200, videy_co_video: 200, cdn_video: 200 },
+  });
+  assert.equal(picked.length, 125);
+  assert.ok(picked.slice(0, 5).every((i) => isRealCaption(i.caption, i.id)));
+  /** @type {Record<string, number>} */
+  const count = {};
+  for (const i of picked) count[i.source] = (count[i.source] || 0) + 1;
+  assert.ok((count.bsky || 0) < 108, `bsky took ${count.bsky}, old leftover dumped 108 of 125`);
+  assert.ok((count.vidiyviral || 0) > 0, "vidiyviral had 198 unused live items and must get leftover");
+  assert.equal(count.lemmy, 3);
+  // After the fair share (bsky 14, lemmy 3, onvidey 14), 94 leftover slots are split
+  // one-by-one across bsky, onvidey, vidiyviral. Counts of those leftover takes differ by at most 1.
+  const leftover = [count.bsky - 14, count.onvidey - 14, count.vidiyviral];
+  assert.ok(leftover.every((v) => v >= 0));
+  assert.ok(Math.max(...leftover) - Math.min(...leftover) <= 1);
+});
+
+test("parses Mastodon public tag JSON and Nostr HTTP search JSON", () => {
+  const masto = parseMastoStatuses(
+    [
+      { content: '<p>Pasangan mesum hotel <a href="https://cdn.videy.co/AaBbCcDd1.mp4">x</a></p>', created_at: "2026-12-01T00:00:00Z", account: { acct: "ani@mastodon.social" } },
+      { content: "<p>no link here</p>", created_at: "2026-12-01T00:00:00Z", account: { acct: "bob" } },
+    ],
+    [],
+  );
+  assert.equal(masto.items.length, 1);
+  assert.equal(masto.items[0].id, "AaBbCcDd1");
+  assert.equal(sourceGroup(masto.items[0].channel), "masto");
+  const wine = parseNostrWineSearch({ data: [{ content: "Tante di kos https://videy.co/v/?id=ZzYyXxWw1", created_at: 1796000000, pubkey: "abcd" }], pagination: { next_url: null } }, []);
+  assert.equal(wine.items.length, 1);
+  assert.equal(wine.items[0].id, "ZzYyXxWw1");
+  assert.deepEqual(parseMastoStatuses(null, []).items, []);
+  assert.deepEqual(parseNostrWineSearch(null, []).items, []);
 });

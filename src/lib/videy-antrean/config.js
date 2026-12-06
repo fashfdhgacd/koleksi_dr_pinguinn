@@ -20,10 +20,12 @@ export const VIDEY_ANTREAN = {
     { id: "adg9233", kind: "telegram", name: "adg9233", note: "arsip" },
     { id: "videy_co_video", kind: "telegram", name: "videy_co_video", note: "arsip" },
     { id: "cdn_video", kind: "telegram", name: "cdn_video", note: "arsip" },
-    { id: "bsky", kind: "bsky", queries: ["videy.co", "cdn.videy.co"], pages: 4, note: "pencarian publik Bluesky, gratis" },
-    { id: "reddit", kind: "reddit", queries: ["videy.co", "url:videy.co"], note: "pencarian publik Reddit, gratis, tanpa kunci API" },
-    { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian publik forum Lemmy, gratis, judul post asli" },
-    { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian NIP-50 relay Nostr publik, gratis" },
+    { id: "videy18", kind: "telegram", name: "videy18", note: "aktif 2026, link videy.co di pratinjau publik" },
+    { id: "bsky", kind: "bsky", queries: ["videy.co", "cdn.videy.co", "videy.co/v", "bokep videy"], pages: 4, note: "pencarian publik Bluesky, gratis" },
+    { id: "reddit", kind: "reddit", queries: ["videy.co", "url:videy.co", "cdn.videy.co"], note: "pencarian publik Reddit, gratis, tanpa kunci API" },
+    { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org", "discuss.tchncs.de"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian publik forum Lemmy, gratis, judul post asli" },
+    { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], http: "https://api.nostr.wine/search", queries: ["videy.co", "cdn.videy.co"], note: "HTTP api.nostr.wine + NIP-50 relay, gratis" },
+    { id: "masto", kind: "masto", instances: ["mastodon.social", "mastodon.online", "universeodon.com", "mas.to"], tags: ["videy", "videyco", "bokep"], note: "hashtag publik Mastodon/fediverse, gratis, tanpa login" },
   ],
   /** No single source may take more than this fraction of the daily cap (even leftover). */
   sourceCeiling: 0.4,
@@ -81,6 +83,7 @@ export function sourceGroup(channel) {
   if (s === "reddit" || s.startsWith("reddit/")) return "reddit";
   if (s === "lemmy" || s.startsWith("lemmy/")) return "lemmy";
   if (s === "nostr" || s.startsWith("nostr/")) return "nostr";
+  if (s === "masto" || s.startsWith("masto/")) return "masto";
   return s;
 }
 
@@ -105,7 +108,8 @@ export function rotateSources(sources, now = Date.now()) {
  * @returns {{order: string[], budget: Record<string, number>, fair: number, ceiling: number}}
  */
 export function sourceBudgets({ dailyCap, todayBySource = {}, runAllowed, sources, config = VIDEY_ANTREAN, now = Date.now() }) {
-  const list = rotateSources(sources || config.sources, now);
+  // Caller may already have rotated the list for this run; do not rotate a second time.
+  const list = Array.isArray(sources) && sources.length ? [...sources] : rotateSources(config.sources, now);
   const ids = list.map((s) => s.id || s.name || "").filter(Boolean);
   const n = Math.max(1, ids.length);
   const cap = Math.max(0, Math.floor(Number(dailyCap) || 0));
