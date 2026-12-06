@@ -1,4 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
+import { englishCariRedirect } from "./catalog/en-landing.ts";
 import { decodePublicPath, localizedPath, type PublicLanguage } from "./public-locale.ts";
 import messages from "./public-messages.json" with { type: "json" };
 
@@ -18,7 +19,18 @@ export function usePublicText() {
   return (original: string, english?: string) => translate(language, original, english);
 }
 
+/**
+ * Public URL of an internal path. English /cari links go straight to the page that
+ * /en/cari/<slug> would 301 to, so English pages do not link through redirects.
+ */
+export function publicHrefFor(href: string, language: PublicLanguage): string {
+  const out = localizedPath(href, language);
+  if (language !== "en" || !out.startsWith("/en/cari")) return out;
+  const cut = out.search(/[?#]/);
+  return englishCariRedirect(cut === -1 ? out : out.slice(0, cut), cut === -1 ? "" : out.slice(cut)) ?? out;
+}
+
 export function usePublicHref() {
   const language = usePublicLanguage();
-  return (href: string) => localizedPath(href, language);
+  return (href: string) => publicHrefFor(href, language);
 }

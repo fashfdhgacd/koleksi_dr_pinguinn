@@ -103,6 +103,10 @@ function localeResolves(publicPath: string, language: PublicLanguage): boolean {
   return localizedPath(decoded.path, language).split(/[?#]/)[0] === bare;
 }
 
+function sameFamily(a: Record<PublicLanguage, string>, b: Record<PublicLanguage, string>): boolean {
+  return a.ms === b.ms && a.id === b.id && a.en === b.en;
+}
+
 /** ms, id, en and x-default (the /ms URL). Omits a locale whose public URL does not resolve. */
 export function hreflangAlternates(publicPath: string): HreflangLink[] {
   const clean = publicPath.split("#")[0];
@@ -115,6 +119,9 @@ export function hreflangAlternates(publicPath: string): HreflangLink[] {
   for (const language of ["ms", "id", "en"] as const) {
     const path = urls[language];
     if (!localeResolves(path, language)) continue;
+    // Google ignores hreflang pairs that do not link back. Keep a locale only when its
+    // page names this same set of URLs (e.g. drop /cari/<slug> → /en when /en is a hub).
+    if (!sameFamily(languageFamily(path), urls)) continue;
     links.push({ rel: "alternate", hreflang: languageCodes[language], href: new URL(path, SITE_ORIGIN).href });
   }
   const malay = links.find((link) => link.hreflang === languageCodes.ms);
