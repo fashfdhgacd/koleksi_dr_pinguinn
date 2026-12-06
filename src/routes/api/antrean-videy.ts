@@ -10,16 +10,22 @@ import {
   channelUpsert,
   counts,
   getDailyCap,
+  historyCounts,
+  historyRows,
+  isHistoryStatus,
   nextNum,
   queueDelete,
   queueGet,
   queueIds,
+  queueInsert,
   queueRows,
+  seenGet,
   seenInsert,
   seenUpdate,
   setDailyCap,
   setNum,
   unseenIds,
+  type HistoryStatus,
 } from "@/lib/videy-antrean/store";
 import { idsFromCatalogItem, classifyUploadResult } from "@/lib/kiriman-videy";
 import { MAIN_SITE } from "@/lib/satelit/config";
@@ -222,7 +228,7 @@ async function botIngest(body: Record<string, unknown>) {
         )
         .bind(it.id, it.id.toLowerCase(), num, title, it.caption || null, it.channel, it.post, it.at, now, verdict.category, verdict.flagged ? 1 : 0, verdict.reason || null),
     );
-    stmts.push(seenInsert(db, it.id, "queued", { channel: it.channel, queued: true, reason: verdict.reason, now }));
+    stmts.push(seenInsert(db, it.id, "queued", { channel: it.channel, queued: true, reason: verdict.reason, title, postId: it.post, now }));
     queued += 1;
     if (verdict.flagged) flagged += 1;
     perChannel[it.channel] = (perChannel[it.channel] || 0) + 1;
@@ -261,7 +267,7 @@ async function botDead(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const ids = cleanIds(body.ids, 2000);
   const rows = await queueGet(db, ids.slice(0, 900));
-  const stmts = rows.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "dead")]);
+  const stmts = rows.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "dead", { title: r.title, postId: r.post_id })]);
   for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
   return json({ ok: true, removed: rows.length });
 }
@@ -329,7 +335,7 @@ async function ownerApprove(body: Record<string, unknown>) {
   const stmts: ReturnType<typeof queueDelete>[] = [];
   rows.forEach((row, i) => {
     if (states[i] === "dead") {
-      stmts.push(queueDelete(db, row.id), seenUpdate(db, row.id, "dead"));
+      stmts.push(queueDelete(db, row.id), seenUpdate(db, row.id, "dead", { title: row.title, postId: row.post_id }));
       results.push({ id: row.id, status: "mati" });
     } else if (states[i] === "unknown") {
       results.push({ id: row.id, status: "gagal", text: "Videy tidak menjawab, coba lagi nanti." });
@@ -391,7 +397,8 @@ async function ownerApprove(body: Record<string, unknown>) {
   } catch {
     /* Videos are in; the satellite site list keeps its defaults. */
   }
-  const fin = done.flatMap((id) => [queueDelete(db, id), seenUpdate(db, id, "approved", { videoId: id, reason: "source:bot-videy" })]);
+  const titleOf = new Map(alive.map((a) => [a.row.id, a.title]));
+  const fin = done.flatMap((id) => [queueDelete(db, id), seenUpdate(db, id, "approved", { videoId: id, reason: "source:bot-videy", title: titleOf.get(id) })]);
   for (let i = 0; i < fin.length; i += 80) await db.batch(fin.slice(i, i + 80));
   return json({ ok: true, results, site: MAIN_SITE });
 }
@@ -403,7 +410,7 @@ async function ownerRecheck(body: Record<string, unknown>) {
   const rows = await queueGet(db, cleanIds(body.ids, 50));
   const states = await Promise.all(rows.map((r) => videyFileState(r.id)));
   const dead = rows.filter((_, i) => states[i] === "dead");
-  const stmts = dead.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "dead")]);
+  const stmts = dead.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "dead", { title: r.title, postId: r.post_id })]);
   if (stmts.length) await db.batch(stmts);
   return json({ ok: true, results: rows.map((r, i) => ({ id: r.id, state: states[i] })) });
 }
@@ -413,9 +420,110 @@ async function ownerReject(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const ids = cleanIds(body.ids, 200);
   const rows = await queueGet(db, ids);
-  const stmts = rows.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "rejected")]);
+  const stmts = rows.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "rejected", { title: r.title, postId: r.post_id })]);
   for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
   return json({ ok: true, removed: rows.length });
+}
+
+
+const HISTORY_PAGE = 50;
+
+async function catalogTitleMap(ids: string[]): Promise<Map<string, string>> {
+  const want = new Set(ids.map((id) => id.toLowerCase()));
+  if (!want.size) return new Map();
+  const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
+  const bag = (await loadItemsRaw()) as { items?: unknown[]; raw?: unknown[] };
+  const items = (bag.raw || bag.items || []) as { title?: unknown; id?: unknown; embed?: unknown; direct?: unknown }[];
+  const out = new Map<string, string>();
+  for (const item of items) {
+    const title = String(item.title || "").trim();
+    if (!title) continue;
+    for (const id of idsFromCatalogItem(item)) {
+      if (want.has(id.toLowerCase()) && !out.has(id.toLowerCase())) out.set(id.toLowerCase(), title);
+    }
+    if (out.size >= want.size) break;
+  }
+  return out;
+}
+
+async function ownerHistory(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const status: HistoryStatus = isHistoryStatus(body.status) ? body.status : "approved";
+  const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+  const [countsMap, rows] = await Promise.all([historyCounts(db), historyRows(db, status, offset, HISTORY_PAGE)]);
+  const missing = rows.filter((r) => !r.title).map((r) => r.video_id || r.id);
+  let titles = new Map<string, string>();
+  if (missing.length) {
+    try {
+      titles = await catalogTitleMap(missing);
+    } catch {
+      titles = new Map();
+    }
+  }
+  return json({
+    ok: true,
+    status,
+    offset,
+    pageSize: HISTORY_PAGE,
+    counts: countsMap,
+    items: rows.map((r) => {
+      const title = r.title || titles.get((r.video_id || r.id).toLowerCase()) || titles.get(r.id.toLowerCase()) || r.id;
+      const watchId = r.video_id || r.id;
+      return {
+        id: r.id,
+        title,
+        channel: r.channel,
+        post: r.post_id,
+        status: r.status,
+        reason: r.reason,
+        at: r.updated_at,
+        file: videyFileUrl(r.id),
+        watch: r.status === "approved" ? `/watch/${watchId}` : "",
+      };
+    }),
+  });
+}
+
+/** Put a rejected item back in the queue. Seen-ID stays so the collector never re-fetches it. Dead files become Mati. */
+async function ownerRestore(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const rows = (await seenGet(db, cleanIds(body.ids, 25))).filter((r) => r.status === "rejected");
+  if (!rows.length) return json({ ok: true, results: [] });
+  const states = await Promise.all(rows.map((r) => videyFileState(r.id)));
+  const results: { id: string; status: "ok" | "mati" | "gagal" }[] = [];
+  const stmts: ReturnType<typeof queueDelete>[] = [];
+  let num = await nextNum(db);
+  const now = Date.now();
+  rows.forEach((row, i) => {
+    if (states[i] === "dead") {
+      stmts.push(seenUpdate(db, row.id, "dead", { title: row.title, postId: row.post_id, now }));
+      results.push({ id: row.id, status: "mati" });
+      return;
+    }
+    if (states[i] === "unknown") {
+      results.push({ id: row.id, status: "gagal" });
+      return;
+    }
+    num += 1;
+    const title = row.title || fallbackTitle(num);
+    stmts.push(
+      queueInsert(db, {
+        id: row.id,
+        num,
+        title,
+        channel: row.channel,
+        post_id: row.post_id,
+        now,
+      }),
+      seenUpdate(db, row.id, "queued", { title, postId: row.post_id, now }),
+    );
+    results.push({ id: row.id, status: "ok" });
+  });
+  stmts.push(setNum(db, num));
+  for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
+  return json({ ok: true, results });
 }
 
 async function ownerSettings(body: Record<string, unknown>) {
@@ -453,6 +561,8 @@ export const Route = createFileRoute("/api/antrean-videy")({
           if (action === "approve") return await ownerApprove(body);
           if (action === "reject") return await ownerReject(body);
           if (action === "recheck") return await ownerRecheck(body);
+          if (action === "history") return await ownerHistory(body);
+          if (action === "restore") return await ownerRestore(body);
           if (action === "settings") return await ownerSettings(body);
           return json({ ok: false, error: "unknown_action" }, 400);
         } catch (err) {
