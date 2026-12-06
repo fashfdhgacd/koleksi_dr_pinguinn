@@ -23,9 +23,6 @@ import {
 } from "@/lib/videy-antrean/store";
 import { idsFromCatalogItem, classifyUploadResult } from "@/lib/kiriman-videy";
 import { MAIN_SITE } from "@/lib/satelit/config";
-import { resolvePostersBucket } from "@/lib/poster-r2";
-import { checkImage } from "@/lib/image-guard";
-import { typedPosterKey } from "@/lib/poster-sources.js";
 
 /**
  * POST /api/antrean-videy  (never public; nothing here shows on the site until the owner approves)
@@ -300,7 +297,6 @@ async function ownerList(body: Record<string, unknown>) {
       flagged: Boolean(r.flagged),
       reason: r.reason,
       file: videyFileUrl(r.id),
-      thumb: `/thumb/${r.id}`,
     })),
     channels: channels.map((ch) => ({ name: ch.name, lastRun: ch.last_run, lastOk: ch.last_ok, error: ch.last_error, added: ch.added_total })),
   });
@@ -400,6 +396,18 @@ async function ownerApprove(body: Record<string, unknown>) {
   return json({ ok: true, results, site: MAIN_SITE });
 }
 
+/** Card preview failed in the browser: re-check those files now; dead ones leave the queue ("mati"). */
+async function ownerRecheck(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const rows = await queueGet(db, cleanIds(body.ids, 50));
+  const states = await Promise.all(rows.map((r) => videyFileState(r.id)));
+  const dead = rows.filter((_, i) => states[i] === "dead");
+  const stmts = dead.flatMap((r) => [queueDelete(db, r.id), seenUpdate(db, r.id, "dead")]);
+  if (stmts.length) await db.batch(stmts);
+  return json({ ok: true, results: rows.map((r, i) => ({ id: r.id, state: states[i] })) });
+}
+
 async function ownerReject(body: Record<string, unknown>) {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
@@ -417,32 +425,12 @@ async function ownerSettings(body: Record<string, unknown>) {
   return json({ ok: true, dailyCap });
 }
 
-async function botThumb(request: Request) {
-  const id = new URL(request.url).searchParams.get("id") || "";
-  if (!isVideyId(id)) return json({ ok: false, error: "bad_id" }, 400);
-  if (Number(request.headers.get("content-length") || 0) > 500_000) return json({ ok: false, error: "too-big" }, 413);
-  const buf = await request.arrayBuffer().catch(() => null);
-  if (!buf || buf.byteLength > 500_000) return json({ ok: false, error: "too-big" }, 413);
-  const verdict = await checkImage(buf, "");
-  if (!verdict.ok) return json({ ok: false, error: verdict.reason }, 422);
-  const bucket = await resolvePostersBucket().catch(() => null);
-  if (!bucket) return json({ ok: false, error: "r2_unavailable" }, 503);
-  await bucket.put(typedPosterKey(id), buf, { httpMetadata: { contentType: verdict.type } });
-  return json({ ok: true });
-}
-
 const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead"]);
 
 export const Route = createFileRoute("/api/antrean-videy")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        // Collector thumbnail (JPEG body). Lives here because POST /thumb/<id> gets a Cloudflare
-        // challenge from GitHub runners; /api/ does not. Same R2 key that GET /thumb/<id> serves.
-        if (/^image\//i.test(request.headers.get("content-type") || "")) {
-          if (!(await isOwnerRequest(request)) && !(await isRepoActionsRequest(request))) return json({ ok: false, error: "forbidden" }, 403);
-          return await botThumb(request);
-        }
         let body: Record<string, unknown> = {};
         try {
           body = ((await request.json()) as Record<string, unknown>) || {};
@@ -464,6 +452,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
           if (action === "list") return await ownerList(body);
           if (action === "approve") return await ownerApprove(body);
           if (action === "reject") return await ownerReject(body);
+          if (action === "recheck") return await ownerRecheck(body);
           if (action === "settings") return await ownerSettings(body);
           return json({ ok: false, error: "unknown_action" }, 400);
         } catch (err) {
