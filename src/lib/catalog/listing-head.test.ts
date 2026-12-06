@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { overviewCopy } from "./overview-copy.ts";
+import { publicHrefFor } from "../public-ui.ts";
 import { canonicalHref, hreflangAlternates, listingDocument, pageSuffix } from "./listing-head.ts";
 
 const ORIGIN = "https://koleksidrpinguin.com";
@@ -46,8 +47,8 @@ describe("paginated listing head", () => {
     assert.equal(videyMs.heading, "Video Videy Indo Terkini");
     assert.equal(videyMs.title.length <= 60, true);
     assert.equal(videyMs.description.length <= 155, true);
-    assert.equal(videyEn.title, "Latest Videy Indo & Videyindo Videos | Koleksi Dr. Pinguin");
-    assert.equal(videyEn.heading, "Latest Videy Videos");
+    assert.equal(videyEn.title, "Videy Indo & Videyindo Porn Videos | Koleksi Dr. Pinguin");
+    assert.equal(videyEn.heading, "Latest Videy Indo Videos");
     assert.equal(videyEn.title.length <= 60, true);
     assert.equal(videyEn.description.length <= 155, true);
     assert.equal(listingDocument("/kategori/videy/halaman/2", "id", 630)!.title, "Bokep Videy Indo & Videyindo Terbaru – Halaman 2 | Koleksi Dr. Pinguin");
@@ -155,5 +156,32 @@ describe("paginated listing head", () => {
     const html = renderToStaticMarkup(createElement("link", { rel: "alternate", href: `${ORIGIN}/ms`, hreflang: "ms-MY" }));
     assert.match(html, /hreflang="ms-MY"/);
     assert.equal(html.includes("hrefLang"), false);
+  });
+});
+
+describe("hreflang reciprocity", () => {
+  it("drops an English alternate that does not link back", () => {
+    for (const path of ["/cari/videy-indo-colmek", "/cari/bokep-indoav-terbaru/halaman/2", "/cari/bokep-videy-indo", "/ms/cari/bokep-videy-indo"]) {
+      assert.deepEqual(codes(path), ["id", "ms-MY", "x-default"], path);
+    }
+  });
+
+  it("every alternate lists the same set back", () => {
+    for (const path of ["/ms", "/watch/AbC02", "/kategori/videy", "/en/malay-indo/halaman/3", "/cari/bokep-cewek-malaysia", "/en", "/cari"]) {
+      const mine = hrefs(path);
+      for (const href of Object.values(mine)) {
+        assert.deepEqual(hrefs(new URL(href).pathname), mine, `${path} -> ${href}`);
+      }
+    }
+  });
+});
+
+describe("English links to /cari", () => {
+  it("skip the /en/cari redirect", () => {
+    assert.equal(publicHrefFor("/cari/bokep-videy-indo", "en"), "/en/kategori/videy");
+    assert.equal(publicHrefFor("/cari/bokep-malaysia-rempit", "en"), "/en/malay-indo");
+    assert.equal(publicHrefFor("/cari/bokep-indoav-terbaru", "en"), "/cari/bokep-indoav-terbaru");
+    assert.equal(publicHrefFor("/cari/bokep-indoav-terbaru", "ms"), "/ms/cari/bokep-indoav-terbaru");
+    assert.equal(publicHrefFor("/kategori/videy", "en"), "/en/kategori/videy");
   });
 });
