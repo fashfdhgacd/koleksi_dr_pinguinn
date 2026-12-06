@@ -372,7 +372,7 @@ async function ownerApprove(body: Record<string, unknown>) {
   const done: string[] = [];
   for (const a of alive) {
     const id = a.row.id;
-    const mine = lines.filter((l) => l.includes(id)).join("\n");
+    const mine = joined.split("\n").filter((l) => l.includes(id)).join("\n");
     const outcome = createdIds.has(id.toLowerCase()) ? "saved" : classifyUploadResult(mine ? [mine] : [], 0);
     if (outcome === "failed") results.push({ id, status: "gagal", text: (mine || joined).slice(0, 300) || "Gagal memasukkan video." });
     else {
