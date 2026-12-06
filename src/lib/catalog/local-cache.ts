@@ -856,6 +856,11 @@ function ownerAiDramaOverride(it: RawItem): "in" | "out" | null {
   return null;
 }
 
+/** Stored category exactly "ai": the AI single-clip label (not the old Streamtape "ai-plus" default). */
+function isStoredAi(raw: unknown): boolean {
+  return typeof raw === "string" && raw.trim().toLowerCase() === "ai";
+}
+
 function ownSlugs(it: RawItem, popular: ReadonlySet<string>): string[] {
   // Multi-category (title-tags.ts): the video joins its primary category and every tag category.
   let slugs = titleTags(it.title, slugOf(it), tagOptions(it, popular));
@@ -872,8 +877,17 @@ function ownSlugs(it: RawItem, popular: ReadonlySet<string>): string[] {
   } else if (aiOv === "out" || !(hasEpisodeMarker(it.title) || isDrpAiEpisode(it))) {
     slugs = slugs.filter((s) => s !== "ai-plus" && s !== "ai-indo");
   }
-  // AI Drama Indo: AI Drama videos with an Indonesian title also sit in /kategori/ai-indo (never AI GAY ones).
-  if (slugs.includes("ai-plus") && !slugs.includes("ai-gay") && !slugs.includes("ai-indo") && isIndoAiTitle(it.title)) {
+  // AI Drama Indo: AI videos with an Indonesian title also sit in /kategori/ai-indo (never AI GAY ones).
+  // Besides AI Drama, this covers single AI clips ("Bokep indo … AI", stored category "ai") that have no
+  // episode marker: since #237 (2026-11-22) they left AI Drama and with it this page, which fell to
+  // 1 video and went noindex. They stay out of AI Drama; only the Indo AI page takes them back.
+  const aiClip = /\bAI\b/.test(it.title || "") || isStoredAi(it.category) || isStoredAi(it.ownerCategory);
+  if (
+    (slugs.includes("ai-plus") || (aiClip && aiOv !== "out")) &&
+    !slugs.includes("ai-gay") &&
+    !slugs.includes("ai-indo") &&
+    isIndoAiTitle(it.title)
+  ) {
     slugs.push("ai-indo");
   }
   return slugs;

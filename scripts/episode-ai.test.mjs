@@ -150,3 +150,27 @@ describe("Gay content wins over Episode -> AI Drama", () => {
   });
 });
 
+
+describe("AI Indo page (/kategori/ai-indo)", () => {
+  it("takes single Indonesian AI clips without an episode marker, but keeps them out of AI Drama", () => {
+    const tagged = cache.catalogSlugs(byse("aiin01", "Bokep indo Yang Lagi Viral Stw Selingkuh AI - koleksidrpinguin.com", "bokep"), new Set());
+    assert.ok(tagged.includes("ai-indo"), tagged.join(","));
+    assert.ok(!tagged.includes("ai-plus"), tagged.join(","));
+    const stored = cache.catalogSlugs(byse("aiin02", "Spg Indo mulus ajak main - koleksidrpinguin.com", "ai"), new Set());
+    assert.ok(stored.includes("ai-indo"), stored.join(","));
+  });
+
+  it("leaves out non-Indonesian AI titles, the old Streamtape ai-plus default and lowercase names", () => {
+    const foreign = cache.catalogSlugs(byse("aiin03", "Gadis Kantor Digoda Bos AI - koleksidrpinguin.com", "bokep"), new Set());
+    assert.ok(!foreign.includes("ai-indo"), foreign.join(","));
+    const legacy = cache.catalogSlugs(byse("aiin04", "Bokep Indo FC3261 - koleksidrpinguin.com", "ai-plus"), new Set());
+    assert.ok(!legacy.includes("ai-indo"), legacy.join(","));
+    const name = cache.catalogSlugs(byse("aiin05", "MEYD-890 JAV Sub Indo Bibi Ai Sayama - koleksidrpinguin.com", "bokep"), new Set());
+    assert.ok(!name.includes("ai-indo"), name.join(","));
+  });
+
+  it("respects an owner choice of a non-AI category", () => {
+    const owned = { ...byse("aiin06", "Bokep indo Hijab Digangbang AI - koleksidrpinguin.com", "bokep"), ownerCategory: "jilbab" };
+    assert.ok(!cache.catalogSlugs(owned, new Set()).includes("ai-indo"));
+  });
+});
