@@ -139,9 +139,9 @@ let lastThumbError = "";
 async function uploadThumb(id, buf) {
   for (let t = 0; t < 2; t++) {
     try {
-      const res = await fetch(`${BASE}/thumb/${id}`, {
+      const res = await fetch(`${BASE}/api/antrean-videy?action=bot-thumb&id=${encodeURIComponent(id)}`, {
         method: "POST",
-        headers: { "content-type": "image/jpeg", "user-agent": UA, authorization: `Bearer ${TOKEN}` },
+        headers: { "content-type": "image/jpeg", "user-agent": "kdp-videy-collector", authorization: `Bearer ${TOKEN}` },
         body: buf,
         redirect: "manual",
         signal: AbortSignal.timeout(30_000),
@@ -161,7 +161,8 @@ async function hasThumb(id) {
   try {
     const res = await fetch(`${BASE}/thumb/${id}`, { headers: { "user-agent": UA }, redirect: "manual", signal: AbortSignal.timeout(15_000) });
     await res.arrayBuffer().catch(() => null);
-    return res.status === 200;
+    // 200 = stored image; 302 = placeholder redirect (missing). Anything else (challenge, error): skip this run.
+    return res.status !== 302;
   } catch {
     return true; // unknown: do not hammer it this run
   }

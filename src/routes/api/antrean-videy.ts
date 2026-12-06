@@ -23,6 +23,9 @@ import {
 } from "@/lib/videy-antrean/store";
 import { idsFromCatalogItem, classifyUploadResult } from "@/lib/kiriman-videy";
 import { MAIN_SITE } from "@/lib/satelit/config";
+import { resolvePostersBucket } from "@/lib/poster-r2";
+import { checkImage } from "@/lib/image-guard";
+import { typedPosterKey } from "@/lib/poster-sources.js";
 
 /**
  * POST /api/antrean-videy  (never public; nothing here shows on the site until the owner approves)
@@ -414,12 +417,32 @@ async function ownerSettings(body: Record<string, unknown>) {
   return json({ ok: true, dailyCap });
 }
 
+async function botThumb(request: Request) {
+  const id = new URL(request.url).searchParams.get("id") || "";
+  if (!isVideyId(id)) return json({ ok: false, error: "bad_id" }, 400);
+  if (Number(request.headers.get("content-length") || 0) > 500_000) return json({ ok: false, error: "too-big" }, 413);
+  const buf = await request.arrayBuffer().catch(() => null);
+  if (!buf || buf.byteLength > 500_000) return json({ ok: false, error: "too-big" }, 413);
+  const verdict = await checkImage(buf, "");
+  if (!verdict.ok) return json({ ok: false, error: verdict.reason }, 422);
+  const bucket = await resolvePostersBucket().catch(() => null);
+  if (!bucket) return json({ ok: false, error: "r2_unavailable" }, 503);
+  await bucket.put(typedPosterKey(id), buf, { httpMetadata: { contentType: verdict.type } });
+  return json({ ok: true });
+}
+
 const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead"]);
 
 export const Route = createFileRoute("/api/antrean-videy")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        // Collector thumbnail (JPEG body). Lives here because POST /thumb/<id> gets a Cloudflare
+        // challenge from GitHub runners; /api/ does not. Same R2 key that GET /thumb/<id> serves.
+        if (/^image\//i.test(request.headers.get("content-type") || "")) {
+          if (!(await isOwnerRequest(request)) && !(await isRepoActionsRequest(request))) return json({ ok: false, error: "forbidden" }, 403);
+          return await botThumb(request);
+        }
         let body: Record<string, unknown> = {};
         try {
           body = ((await request.json()) as Record<string, unknown>) || {};
