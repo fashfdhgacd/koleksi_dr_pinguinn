@@ -96,7 +96,7 @@ export function chunkItems(items, size = APPROVE_CHUNK) {
  * Within each tier, walk sources in the given order and respect leftover per-source budgets.
  *
  * @param {{id: string, caption?: string, title?: string, source: string}[]} items
- * @param {{allowance: number, budget: Record<string, number>, order: string[]}} caps
+ * @param {{allowance: number, budget: Record<string, number>, order: string[], ceilingLeft?: Record<string, number>}} caps
  * @returns {{id: string, caption?: string, title?: string, source: string}[]}
  */
 export function pickForQuota(items, caps) {
@@ -146,6 +146,8 @@ export function pickForQuota(items, caps) {
         const id = String(it.id || "").toLowerCase();
         if (!id || seen.has(id)) continue;
         if (isRealCaption(it.caption || it.title, it.id) !== wantCaption) continue;
+        // Leftover never lets one source pass the daily ceiling (today's count + this run).
+        if (caps.ceilingLeft && s in caps.ceilingLeft && (taken[s] || 0) >= Math.max(0, caps.ceilingLeft[s])) continue;
         seen.add(id);
         taken[s] = (taken[s] || 0) + 1;
         out.push(it);

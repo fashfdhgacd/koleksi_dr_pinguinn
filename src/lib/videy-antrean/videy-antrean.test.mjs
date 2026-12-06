@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
-import { parseBskySearch, parseRedditListing } from "./sources.js";
+import { parseBskySearch, parseLemmySearch, parseNostrEvents, parseRedditListing } from "./sources.js";
 import {
   APPROVE_CHUNK,
   approveDecision,
@@ -93,7 +93,8 @@ test("source group, rotation, and fair per-source budgets", () => {
   assert.equal(sourceGroup("onvidey"), "onvidey");
   const a = rotateSources(VIDEY_ANTREAN.sources, 0).map((s) => s.id);
   const b = rotateSources(VIDEY_ANTREAN.sources, 6 * 3600 * 1000).map((s) => s.id);
-  assert.equal(a.length, 7);
+  assert.equal(a.length, VIDEY_ANTREAN.sources.length);
+  assert.ok(VIDEY_ANTREAN.sources.some((s) => s.id === "lemmy") && VIDEY_ANTREAN.sources.some((s) => s.id === "nostr"));
   assert.equal(b[0], a[1]);
   assert.deepEqual(new Set(a), new Set(b));
   const { budget, fair, ceiling } = sourceBudgets({
@@ -102,12 +103,13 @@ test("source group, rotation, and fair per-source budgets", () => {
     runAllowed: 125,
     now: 6 * 3600 * 1000,
   });
-  assert.equal(fair, 72);
+  assert.equal(fair, Math.ceil(500 / VIDEY_ANTREAN.sources.length));
   assert.equal(ceiling, 200);
   assert.equal(budget.vidiyviral, 0);
-  assert.ok(budget.bsky >= 18);
-  assert.ok(budget.reddit >= 18);
-  assert.ok(budget.onvidey <= 48);
+  assert.ok(budget.bsky >= 14);
+  assert.ok(budget.reddit >= 14);
+  assert.ok(budget.lemmy >= 14 && budget.nostr >= 14);
+  assert.ok(budget.onvidey <= 32);
   assert.equal(Object.values(budget).reduce((s, n) => s + n, 0), 125);
 });
 
@@ -234,9 +236,37 @@ test("captioned posts fill the daily quota first, across every source", () => {
   assert.deepEqual(rest.map((i) => i.id), ["BBBBBBBB1", "FFFFFFFF1", "DDDDDDDD1", "AAAAAAAA1", "EEEEEEEE1"]);
 });
 
+test("leftover never lets one source pass the daily ceiling", () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({ id: `AAAAAAA${i}1`.slice(0, 9), caption: "Judul yang bagus sekali", source: "a" }));
+  const picked = pickForQuota(items, { allowance: 10, budget: { a: 2, b: 0 }, order: ["a", "b"], ceilingLeft: { a: 4 } });
+  assert.equal(picked.length, 4);
+});
+
 test("runAllowance still pauses at the cap and at a 1000-item backlog", () => {
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
   assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }).allowed, 125);
+});
+
+test("parses Lemmy search JSON and Nostr notes, titled posts keep their title", () => {
+  const lemmy = {
+    posts: [
+      { post: { name: "Cewek hijab lagi mandi di kos", url: "https://cdn.videy.co/AbCdEfGh1.mp4", body: "", published: "2026-12-01T00:00:00Z" }, community: { name: "indo" } },
+      { post: { name: "x", url: "https://example.com", body: "" }, community: { name: "indo" } },
+    ],
+    comments: [{ comment: { content: "cek ini https://videy.co/watch?id=ZyXwVuTs1", published: "2026-12-02T00:00:00Z" }, community: { name: "indo" } }],
+  };
+  const l = parseLemmySearch(lemmy, []);
+  assert.deepEqual(l.items.map((i) => i.id), ["AbCdEfGh1", "ZyXwVuTs1"]);
+  assert.equal(l.items[0].caption, "Cewek hijab lagi mandi di kos");
+  assert.equal(l.items[0].channel, "lemmy/indo");
+  assert.equal(sourceGroup(l.items[0].channel), "lemmy");
+  const n = parseNostrEvents([{ content: "Pasangan nakal di hotel https://cdn.videy.co/QwErTyUi1.mp4", created_at: 1796000000, pubkey: "abcdef0123456789" }, { content: "no link" }], []);
+  assert.equal(n.items.length, 1);
+  assert.equal(n.items[0].id, "QwErTyUi1");
+  assert.equal(sourceGroup(n.items[0].channel), "nostr");
+  // Garbage in, nothing out (a failing source must not throw).
+  assert.deepEqual(parseLemmySearch(null, []).items, []);
+  assert.deepEqual(parseNostrEvents(/** @type {any} */ (null), []).items, []);
 });
