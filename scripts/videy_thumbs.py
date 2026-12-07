@@ -4,6 +4,12 @@
 Reads every catalog JSON the site builds from, finds Videy items (cdn.videy.co file URL),
 and writes public/videy-thumbs/<id>.jpg with ffmpeg. Existing files are never redone, so each
 video is fetched from Videy once. A video that fails is retried on the next run.
+
+Why it is built this way (7 Dec 2026): the bot flush starts this job after every upload commit, and
+the workflow cancels a run when a newer one starts. A sequential run over hundreds of missing videos
+took over an hour, was cancelled every time, and only committed at the very end, so nothing was ever
+saved. Now: frames are grabbed in parallel, the job stops after a time budget, and in GitHub Actions
+every batch is committed and pushed on its own, so progress survives a cancel and the next run resumes.
 """
 import glob
 import json
@@ -13,6 +19,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 OUT = "public/videy-thumbs"
 SOURCES = sorted(set(glob.glob("data/videos*.json") + ["src/lib/catalog/videos.json"]))
@@ -103,16 +110,25 @@ def hide(ids):
         f.write(text[:i] + add + text[i:])
 
 
+WORKERS = int(os.environ.get("VIDEY_THUMBS_WORKERS", "8"))
+BATCH = int(os.environ.get("VIDEY_THUMBS_BATCH", "80"))
+BUDGET_SEC = int(os.environ.get("VIDEY_THUMBS_BUDGET_MIN", "40")) * 60
+LIMIT = int(os.environ.get("VIDEY_THUMBS_LIMIT", "0"))
+# Only the real main-branch workflow pushes; local runs and PR previews never do.
+PUSH = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/main"
+
+
 def grab(url, dest):
-    # Try a few points in the video: very dark intros are common, short clips need an early frame.
-    for at in ("20", "8", "2", "0"):
+    """One small card-size JPEG (640 wide, ~25-40 KB). A few points in the clip: dark intros are common."""
+    for at in ("2", "6", "0"):
         tmp = dest + ".tmp.jpg"
+        # -rw_timeout: give up on a stalled connection after 20 s instead of hanging for minutes.
         cmd = [
-            "ffmpeg", "-loglevel", "error", "-y", "-ss", at, "-i", url,
+            "ffmpeg", "-loglevel", "error", "-y", "-rw_timeout", "20000000", "-ss", at, "-i", url,
             "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", tmp,
         ]
         try:
-            subprocess.run(cmd, check=True, timeout=90)
+            subprocess.run(cmd, check=True, timeout=50)
         except Exception:
             continue
         if os.path.exists(tmp) and os.path.getsize(tmp) > 3000:
@@ -123,27 +139,75 @@ def grab(url, dest):
     return False
 
 
+def work(job):
+    """-> (id, "made" | "dead" | "failed"). Never raises."""
+    vid, url = job
+    dest = os.path.join(OUT, f"{vid}.jpg")
+    try:
+        if grab(url, dest):
+            return vid, "made"
+        return vid, ("dead" if is_dead(url) else "failed")
+    except Exception:
+        return vid, "failed"
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=False, capture_output=True, text=True)
+
+
+def commit_batch(label):
+    """Commit and push what exists so far (GitHub Actions on main only). Safe to call repeatedly."""
+    if not PUSH:
+        return
+    git("config", "user.name", "github-actions[bot]")
+    git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+    git("add", "-A", OUT, HIDDEN_FILE)
+    if git("diff", "--cached", "--quiet").returncode == 0:
+        return
+    git("commit", "-m", f"chore: Videy thumbnails ({label}; dead Videy files hidden, never deleted)")
+    for n in range(4):
+        git("pull", "--rebase", "--quiet", "--autostash")
+        if git("push").returncode == 0:
+            print(f"pushed: {label}")
+            return
+        time.sleep(5 * (n + 1))
+    print(f"push failed: {label} (kept for the next step)")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     hid = hidden_ids()
     files = {k: v for k, v in videy_files().items() if k not in hid}
-    made = failed = 0
+    todo = [(k, v) for k, v in files.items() if not os.path.exists(os.path.join(OUT, f"{k}.jpg"))]
+    # Newest uploads sit at the end of the feed: do them first, they are what visitors see on page 1.
+    todo.reverse()
+    if LIMIT:
+        todo = todo[:LIMIT]
+    start = time.time()
+    made = failed = skipped = 0
     dead = set()
-    for vid, url in files.items():
-        dest = os.path.join(OUT, f"{vid}.jpg")
-        if os.path.exists(dest):
-            continue
-        if grab(url, dest):
-            made += 1
-        else:
-            failed += 1
-            if is_dead(url):
-                dead.add(vid)
-                print(f"dead (hidden): {vid}")
-            else:
-                print(f"no frame: {vid}")
-    hide(dead)
-    print(f"videy: {len(files)} total, {made} new thumbs, {failed} failed, {len(dead)} hidden as dead")
+    pending_dead = set()
+    with ThreadPoolExecutor(max_workers=max(1, WORKERS)) as pool:
+        for i in range(0, len(todo), BATCH):
+            if time.time() - start > BUDGET_SEC:
+                skipped = len(todo) - i
+                print(f"time budget reached, {skipped} left for the next run")
+                break
+            chunk = todo[i : i + BATCH]
+            for vid, state in pool.map(work, chunk):
+                if state == "made":
+                    made += 1
+                elif state == "dead":
+                    dead.add(vid)
+                    pending_dead.add(vid)
+                    print(f"dead (hidden): {vid}")
+                else:
+                    failed += 1
+                    print(f"no frame: {vid}")
+            hide(pending_dead)
+            pending_dead = set()
+            commit_batch(f"{min(i + BATCH, len(todo))}/{len(todo)}")
+    print(f"videy: {len(files)} total, {len(todo)} missing at start, {made} new thumbs, {failed} failed, {len(dead)} hidden as dead, {skipped} left")
 
 
 if __name__ == "__main__":
