@@ -22,7 +22,8 @@ export function parseBskySearch(json, wrapperHosts = []) {
     const rec = p && typeof p === "object" ? p : {};
     const record = rec.record && typeof rec.record === "object" ? rec.record : {};
     const text = String(record.text || "");
-    const handle = String((rec.author && rec.author.handle) || "unknown").replace(/^@/, "").slice(0, 40);
+    const handle = String((rec.author && rec.author.handle) || "unknown").replace(/^@/, "").slice(0, 80);
+    const displayName = String((rec.author && rec.author.displayName) || "").slice(0, 80);
     const at = Date.parse(String(record.createdAt || rec.indexedAt || "")) || 0;
     if (at > newest) newest = at;
     const extra = [];
@@ -34,7 +35,7 @@ export function parseBskySearch(json, wrapperHosts = []) {
     for (const l of linksWithCaptions(blob, wrapperHosts)) {
       if (seen.has(l.id.toLowerCase())) continue;
       seen.add(l.id.toLowerCase());
-      items.push({ id: l.id, caption: cap || l.caption, channel: `bsky/${handle}`, at, source: "bsky" });
+      items.push({ id: l.id, caption: cap || l.caption, channel: `bsky/${handle}`, at, source: "bsky", handle, displayName, text });
     }
   }
   const cursor = String(root.cursor || "");
@@ -88,10 +89,11 @@ export function parseLemmySearch(json, wrapperHosts = []) {
     const blob = [title, String(post.url || ""), String(post.body || "")].join("\n");
     const at = Date.parse(String(post.published || "")) || 0;
     const cap = isUsableTitle(cleanCaption(title)) ? cleanCaption(title) : "";
+    const nsfw = Boolean((pv && pv.community && pv.community.nsfw) || post.nsfw);
     for (const l of linksWithCaptions(blob, wrapperHosts)) {
       if (seen.has(l.id.toLowerCase())) continue;
       seen.add(l.id.toLowerCase());
-      items.push({ id: l.id, caption: cap || l.caption, channel: `lemmy/${comm}`, at, source: "lemmy" });
+      items.push({ id: l.id, caption: cap || l.caption, channel: `lemmy/${comm}`, at, source: "lemmy", nsfw, text: blob });
     }
   }
   for (const cv of Array.isArray(root.comments) ? root.comments : []) {
@@ -99,10 +101,11 @@ export function parseLemmySearch(json, wrapperHosts = []) {
     const comm = String((cv && cv.community && cv.community.name) || "unknown").slice(0, 40);
     const text = String(c.content || "");
     const at = Date.parse(String(c.published || "")) || 0;
+    const nsfw = Boolean((cv && cv.community && cv.community.nsfw) || (cv && cv.post && cv.post.nsfw));
     for (const l of linksWithCaptions(text, wrapperHosts)) {
       if (seen.has(l.id.toLowerCase())) continue;
       seen.add(l.id.toLowerCase());
-      items.push({ id: l.id, caption: l.caption, channel: `lemmy/${comm}`, at, source: "lemmy" });
+      items.push({ id: l.id, caption: l.caption, channel: `lemmy/${comm}`, at, source: "lemmy", nsfw, text });
     }
   }
   return { items };
@@ -114,6 +117,28 @@ export function parseLemmySearch(json, wrapperHosts = []) {
  * @param {string[]} [wrapperHosts]
  * @returns {{items: {id: string, caption: string, channel: string, at: number, source: string}[]}}
  */
+
+/**
+ * Nostr tags: t=nsfw / adult counts as an adult signal. An empty content-warning does not.
+ * @param {unknown} ev
+ */
+function nostrMeta(ev) {
+  const tags = Array.isArray(ev && ev.tags) ? ev.tags : [];
+  const flat = [];
+  let nsfw = false;
+  for (const t of tags) {
+    if (!Array.isArray(t) || !t.length) continue;
+    const k = String(t[0] || "");
+    const v = String(t[1] || "");
+    if (k === "t" && v) {
+      flat.push(v);
+      if (/^(nsfw|adult|porn|porno|bokep|xxx)$/i.test(v)) nsfw = true;
+    }
+    if ((k === "content-warning" || k === "l") && v && /nsfw|adult|porn|bokep|xxx/i.test(v)) nsfw = true;
+  }
+  return { tags: flat, nsfw };
+}
+
 export function parseNostrEvents(events, wrapperHosts = []) {
   /** @type {{id: string, caption: string, channel: string, at: number, source: string}[]} */
   const items = [];
@@ -125,10 +150,11 @@ export function parseNostrEvents(events, wrapperHosts = []) {
     const who = String(ev.pubkey || "unknown").slice(0, 8);
     const cleaned = cleanCaption(text);
     const cap = isUsableTitle(cleaned) ? cleaned : "";
+    const meta = nostrMeta(ev);
     for (const l of linksWithCaptions(text, wrapperHosts)) {
       if (seen.has(l.id.toLowerCase())) continue;
       seen.add(l.id.toLowerCase());
-      items.push({ id: l.id, caption: cap || l.caption, channel: `nostr/${who}`, at, source: "nostr" });
+      items.push({ id: l.id, caption: cap || l.caption, channel: `nostr/${who}`, at, source: "nostr", text, tags: meta.tags, nsfw: meta.nsfw, author: String(ev.pubkey || who) });
     }
   }
   return { items };

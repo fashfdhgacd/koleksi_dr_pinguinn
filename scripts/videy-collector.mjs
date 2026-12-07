@@ -24,6 +24,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
+import { dropReason, dropSourceOf } from "../src/lib/videy-antrean/content-filter.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
 import { isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
@@ -35,6 +36,22 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "videy-col-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const warn = (msg) => console.log(`::warning::${String(msg).replace(/\n/g, " ")}`);
+
+function shouldDrop(it) {
+  return dropReason({
+    source: it.source || sourceGroup(it.channel),
+    channel: it.channel,
+    handle: it.handle || it.author,
+    author: it.author,
+    displayName: it.displayName,
+    text: it.text,
+    title: it.title,
+    caption: it.caption,
+    tags: it.tags,
+    nsfw: it.nsfw === true,
+  });
+}
+
 
 async function api(action, body = {}) {
   let last = "";
@@ -446,7 +463,14 @@ async function readReddit(cfg) {
 
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
-  const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
+  const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
+  let sweepInfo = { dry: true, total: 0, removed: {}, reasons: {}, pendingLeft: 0, scanned: 0 };
+  if (!(DRY && !TOKEN)) {
+    sweepInfo = await api("bot-sweep", { dry: DRY });
+    stats.swept = Number(sweepInfo.total) || 0;
+    const parts = Object.entries(sweepInfo.removed || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
+    console.log(`Content sweep${DRY ? " (dry)" : ""}: ${stats.swept} pending would-be/removed (${parts}); left ${sweepInfo.pendingLeft ?? "?"}.`);
+  }
   const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, pending: 0, todayBySource: {}, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
@@ -538,21 +562,49 @@ async function main() {
   }
   for (const it of otherItems) {
     stats.links += 1;
-    filterItems.push({ id: it.id, caption: it.caption, channel: it.channel });
+    filterItems.push({
+      id: it.id,
+      caption: it.caption,
+      channel: it.channel,
+      handle: it.handle,
+      displayName: it.displayName,
+      text: it.text,
+      tags: it.tags,
+      nsfw: it.nsfw,
+      source: it.source,
+      author: it.author,
+    });
+  }
+  const dropCounts = {};
+  const dropReasons = {};
+  for (const it of filterItems) {
+    const why = shouldDrop(it);
+    if (!why) continue;
+    const src = dropSourceOf(it.channel);
+    dropCounts[src] = (dropCounts[src] || 0) + 1;
+    dropReasons[why] = (dropReasons[why] || 0) + 1;
+  }
+  if (Object.keys(dropCounts).length) {
+    const parts = Object.entries(dropCounts).map(([k, v]) => `${k} ${v}`).join(", ");
+    console.log(`Content filter dropped ${Object.values(dropCounts).reduce((s, n) => s + n, 0)} new links (${parts}).`);
   }
   const unknown = new Set();
   for (let i = 0; i < filterItems.length; i += 1000) {
+    const chunk = filterItems.slice(i, i + 1000);
     if (DRY && !TOKEN) {
-      filterItems.slice(i, i + 1000).forEach((x) => unknown.add(x.id));
+      chunk.forEach((x) => {
+        if (!shouldDrop(x)) unknown.add(x.id);
+      });
       continue;
     }
-    const f = await api("bot-filter", { items: filterItems.slice(i, i + 1000) });
+    const f = await api("bot-filter", { items: chunk });
     f.unknown.forEach((id) => unknown.add(id));
     stats.site += f.site || 0;
     stats.blocked += f.blocked || 0;
+    stats.rejected += f.rejected || 0;
     stats.known += f.known || 0;
   }
-  console.log(`Read ${stats.posts} posts, ${stats.links} links, ${unknown.size} new to check (site ${stats.site}, blocked ${stats.blocked}, seen before ${stats.known}).`);
+  console.log(`Read ${stats.posts} posts, ${stats.links} links, ${unknown.size} new to check (site ${stats.site}, blocked ${stats.blocked}, rejected ${stats.rejected}, seen before ${stats.known}).`);
 
   // 3) Gather every new candidate, check captioned links first (so the check budget is
   //    spent on titled posts), then pick the daily quota caption-first across all sources.
@@ -696,7 +748,8 @@ function finish(stats, state, items = []) {
     `- Rescue Mati: ${stats.rescued} dikembalikan ke antrean`,
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,
     `- Hidup: ${stats.alive}, mati: ${stats.dead}, rusak (tidak bisa diputar): ${stats.broken}, tidak menjawab: ${stats.unknown} (link mati ${deadRate}%)`,
-    `- Masuk antrean: ${stats.queued} (tanda kuning ${stats.flagged}), diblokir kata minor: ${stats.blocked}, sudah di situs: ${stats.site}`,
+    `- Masuk antrean: ${stats.queued} (tanda kuning ${stats.flagged}), diblokir kata minor: ${stats.blocked}, ditolak filter isi: ${stats.rejected}, sudah di situs: ${stats.site}`,
+    `- Sapu antrean tertunda: ${stats.swept}`,
     `- Per sumber (run ini): ${
       Object.entries(
         items.reduce((acc, it) => {

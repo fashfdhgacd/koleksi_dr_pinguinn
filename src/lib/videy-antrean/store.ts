@@ -54,6 +54,13 @@ const SCHEMA = [
      added_total integer not null default 0
    )`,
   `create table if not exists videy_setting (key text primary key, value text not null)`,
+  `create table if not exists videy_block_author (
+     source text not null,
+     author text not null,
+     reason text,
+     added_at integer not null,
+     primary key (source, author)
+   )`,
 ];
 
 let schemaReady: Promise<void> | null = null;
@@ -223,6 +230,40 @@ export function seenRestoreToQueue(db: D1DatabaseLike, id: string, opts: SeenOpt
     .bind(opts.reason || null, opts.title || null, opts.postId ?? null, opts.now ?? Date.now(), id.toLowerCase());
 }
 
+
+export async function listBlockedAuthors(db: D1DatabaseLike): Promise<Record<string, string[]>> {
+  const res = await db.prepare("select source, author from videy_block_author").all<{ source: string; author: string }>();
+  /** @type {Record<string, string[]>} */
+  const out: Record<string, string[]> = {};
+  for (const r of res.results || []) {
+    const src = String(r.source || "");
+    const author = String(r.author || "");
+    if (!src || !author) continue;
+    (out[src] ||= []).push(author);
+  }
+  return out;
+}
+
+export function blockAuthorInsert(db: D1DatabaseLike, source: string, author: string, reason = "", now = Date.now()) {
+  return db
+    .prepare(
+      "insert into videy_block_author (source, author, reason, added_at) values (?, ?, ?, ?) on conflict(source, author) do nothing",
+    )
+    .bind(String(source || ""), String(author || "").toLowerCase(), reason || "", now);
+}
+
+/** Every pending review row (for content-filter sweeps). Does not touch approved/history. */
+export async function queueAllPending(db: D1DatabaseLike, limit = 5000): Promise<QueueRow[]> {
+  const res = await db
+    .prepare(
+      `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
+       from videy_queue order by added_at asc, num asc limit ?`,
+    )
+    .bind(Math.max(1, Math.min(8000, Math.floor(Number(limit) || 5000))))
+    .all<QueueRow>();
+  return res.results || [];
+}
 
 export function queueDelete(db: D1DatabaseLike, id: string) {
   return db.prepare("delete from videy_queue where id_lc = ?").bind(id.toLowerCase());
