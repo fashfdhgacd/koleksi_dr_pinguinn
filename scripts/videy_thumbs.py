@@ -3,9 +3,13 @@
 
 Reads every catalog JSON the site builds from, finds Videy items (cdn.videy.co file URL),
 and writes public/videy-thumbs/<id>.jpg with ffmpeg. Existing real frames are never redone.
-A video that fails is retried on later runs. After FAILS_BEFORE_POSTER failed grabs on a
-file that is still playable, a calm title poster is written in the same path so the public
-card never falls back to the brand logo. A later successful frame may replace that poster.
+A video that fails is retried on later runs. After FAILS_BEFORE_STOP failed grabs on a
+file that is still playable, the job stops retrying it every run (a small number may be
+retried later in case a real frame starts working). No typographic title card is written:
+other hosts already auto-get a photographic still (Lulu _xt.jpg, Byse img-place, Vidara
+thumbnail, IndoAV/UserBokep og:image, or an ffmpeg frame in poster-backfill), and Videy
+uses that same still (ffmpeg scale=640:-2, -q:v 4). Dead files are hidden, not given a
+fake poster.
 
 A file that is not playable (HTTP 404/410/451, or a 200 body ffmpeg cannot decode) is added
 to HIDDEN_IDS (never deleted from the catalog JSON). That is reversible.
@@ -22,7 +26,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -38,8 +41,8 @@ CDN_RE = re.compile(r"^https://cdn\d*\.videy\.co/([A-Za-z0-9]+)\.(mp4|mov)$", re
 MIRROR_RE = re.compile(r"^https://cdn\d*\.aceimg\.com/([A-Za-z0-9]+)\.mp4$", re.I)
 # CDN says the object is gone or legally unavailable.
 HTTP_UNPLAYABLE = {404, 410, 451}
-FAILS_BEFORE_POSTER = 3
-POSTER_RETRY_PER_RUN = 10
+FAILS_BEFORE_STOP = 3
+GIVEUP_RETRY_PER_RUN = 10
 # ffmpeg stderr that means the bytes are not a video (not a timeout or a brief 5xx).
 INVALID_VIDEO_RE = re.compile(r"moov atom not found|Invalid data found when processing input|HTTP error 404|HTTP error 410|HTTP error 451|Server returned 4XX", re.I)
 
@@ -49,18 +52,6 @@ BUDGET_SEC = int(os.environ.get("VIDEY_THUMBS_BUDGET_MIN", "40")) * 60
 LIMIT = int(os.environ.get("VIDEY_THUMBS_LIMIT", "0"))
 # Only the real main-branch workflow pushes; local runs and PR previews never do.
 PUSH = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/main"
-
-POSTER_W, POSTER_H = 640, 400
-POSTER_BG = (20, 21, 24)
-POSTER_TEXT = (228, 228, 231)
-POSTER_MUTED = (113, 113, 122)
-POSTER_ACCENT = (62, 110, 106)
-FONT_CANDIDATES = [
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-]
-
 
 def items_of(path):
     try:
@@ -203,138 +194,6 @@ def save_attempts(data):
     os.replace(tmp, ATTEMPTS_FILE)
 
 
-def poster_title(title, vid=""):
-    t = str(title or "").strip()
-    t = re.sub(r"\s*[-–—]\s*koleksidrpinguin\.com\s*$", "", t, flags=re.I)
-    t = re.sub(r"\s+", " ", t).strip()
-    return t or (f"Videy {vid}" if vid else "Videy")
-
-
-def _font(size):
-    from PIL import ImageFont
-
-    for path in FONT_CANDIDATES:
-        if os.path.exists(path):
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default()
-
-
-def _add_pip_location_to_path():
-    """pip --user (or root's user site) can succeed while this process cannot see the package."""
-    try:
-        out = subprocess.check_output(
-            [sys.executable, "-m", "pip", "show", "pillow"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-    except Exception:
-        out = ""
-    for line in out.splitlines():
-        if line.lower().startswith("location:"):
-            loc = line.split(":", 1)[1].strip()
-            if loc and os.path.isdir(loc) and loc not in sys.path:
-                sys.path.insert(0, loc)
-            break
-    try:
-        import site
-        user_site = site.getusersitepackages()
-        if user_site and os.path.isdir(user_site) and user_site not in sys.path:
-            sys.path.insert(0, user_site)
-    except Exception:
-        pass
-    ver = "python%s.%s" % sys.version_info[:2]
-    for candidate in (
-        os.path.expanduser(f"~/.local/lib/{ver}/site-packages"),
-        f"/root/.local/lib/{ver}/site-packages",
-    ):
-        if os.path.isdir(candidate) and candidate not in sys.path:
-            sys.path.insert(0, candidate)
-
-
-def ensure_pil():
-    try:
-        from PIL import Image, ImageDraw, ImageFont  # noqa: F401
-        return True
-    except ImportError:
-        pass
-    install_cmds = (
-        [sys.executable, "-m", "pip", "install", "--quiet", "pillow"],
-        [sys.executable, "-m", "pip", "install", "--quiet", "--user", "pillow"],
-        [sys.executable, "-m", "pip", "install", "--quiet", "--user", "--break-system-packages", "pillow"],
-        [sys.executable, "-m", "pip", "install", "--quiet", "--break-system-packages", "pillow"],
-    )
-    last_err = None
-    for cmd in install_cmds:
-        try:
-            subprocess.check_call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        except Exception as err:
-            last_err = err
-            continue
-        _add_pip_location_to_path()
-        try:
-            from PIL import Image, ImageDraw, ImageFont  # noqa: F401
-            return True
-        except ImportError as err:
-            last_err = err
-            continue
-    print(f"pillow missing: {last_err}")
-    return False
-
-
-def _wrap(draw, text, font, max_w):
-    words = str(text or "").split()
-    if not words:
-        return [""]
-    lines, cur = [], ""
-    for word in words:
-        trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=font) <= max_w:
-            cur = trial
-        else:
-            if cur:
-                lines.append(cur)
-            cur = word
-    if cur:
-        lines.append(cur)
-    return lines[:5]
-
-
-def write_poster(dest, title, vid=""):
-    """Calm title card: dark ground, muted teal hairline, wrapped title, small site name. No logo."""
-    if not ensure_pil():
-        return False
-    from PIL import Image, ImageDraw
-
-    img = Image.new("RGB", (POSTER_W, POSTER_H), POSTER_BG)
-    draw = ImageDraw.Draw(img)
-    margin = 48
-    draw.rectangle([margin, 36, POSTER_W - margin, 38], fill=POSTER_ACCENT)
-    title_font = _font(30)
-    site_font = _font(14)
-    text = poster_title(title, vid)
-    lines = _wrap(draw, text, title_font, POSTER_W - margin * 2)
-    line_h = 40
-    block_h = len(lines) * line_h
-    y = max(56, (POSTER_H - block_h) // 2 - 10)
-    for line in lines:
-        tw = draw.textlength(line, font=title_font)
-        draw.text(((POSTER_W - tw) / 2, y), line, font=title_font, fill=POSTER_TEXT)
-        y += line_h
-    site = "koleksidrpinguin.com"
-    sw = draw.textlength(site, font=site_font)
-    draw.text(((POSTER_W - sw) / 2, POSTER_H - 48), site, font=site_font, fill=POSTER_MUTED)
-    parent = os.path.dirname(dest)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    ext = os.path.splitext(dest)[1].lower()
-    if ext == ".webp":
-        img.save(dest, "WEBP", quality=82, method=6)
-    elif ext == ".png":
-        img.save(dest, "PNG", optimize=True)
-    else:
-        img.save(dest, "JPEG", quality=85, optimize=True)
-    return os.path.exists(dest) and os.path.getsize(dest) > 500
-
 
 def grab(url, dest):
     """One small card-size JPEG (640 wide, ~25-40 KB). A few points in the clip: dark intros are common."""
@@ -397,18 +256,20 @@ def main():
     catalog = {k: v for k, v in videy_files().items() if k not in hid}
     attempts = load_attempts()
     missing = [k for k in catalog if not os.path.exists(os.path.join(OUT, f"{k}.jpg"))]
-    # A handful of existing title posters may be replaced if a real frame starts working.
-    posters = [k for k, rec in attempts.items() if rec.get("poster") and k in catalog and k not in missing]
-    retry = posters[:POSTER_RETRY_PER_RUN]
-    todo_ids = missing + retry
+    # Alive videos we already gave up on: retry only a few per run, in case a real frame works later.
+    gave_up = [
+        k for k in missing
+        if (attempts.get(k) or {}).get("gave_up")
+    ]
+    fresh = [k for k in missing if k not in set(gave_up)]
+    retry = gave_up[:GIVEUP_RETRY_PER_RUN]
     # Newest uploads sit at the end of the feed: do missing ones first, newest first.
-    missing_rev = list(reversed(missing))
-    todo_ids = missing_rev + [k for k in retry if k not in missing_rev]
+    todo_ids = list(reversed(fresh)) + retry
     if LIMIT:
         todo_ids = todo_ids[:LIMIT]
     todo = [(k, catalog[k]["url"]) for k in todo_ids]
     start = time.time()
-    made = failed = posters_made = skipped = 0
+    made = failed = stopped = skipped = 0
     dead = set()
     pending_dead = set()
     with ThreadPoolExecutor(max_workers=max(1, WORKERS)) as pool:
@@ -435,13 +296,13 @@ def main():
                     rec = attempts.get(vid) or {"fails": 0}
                     rec["fails"] = int(rec.get("fails") or 0) + 1
                     rec["updated"] = int(time.time())
-                    if rec["fails"] >= FAILS_BEFORE_POSTER and write_poster(dest, catalog[vid].get("title") or "", vid):
-                        rec["poster"] = True
-                        posters_made += 1
-                        print(f"poster: {vid} (after {rec['fails']} failed grabs)")
+                    if rec["fails"] >= FAILS_BEFORE_STOP:
+                        rec["gave_up"] = True
+                        stopped += 1
+                        print(f"give up: {vid} (after {rec['fails']} failed grabs, still playable; no title poster)")
                     else:
                         failed += 1
-                        print(f"no frame: {vid} (fail {rec['fails']}/{FAILS_BEFORE_POSTER})")
+                        print(f"no frame: {vid} (fail {rec['fails']}/{FAILS_BEFORE_STOP})")
                     attempts[vid] = rec
             hide(pending_dead)
             pending_dead = set()
@@ -449,7 +310,7 @@ def main():
             commit_batch(f"{min(i + BATCH, len(todo))}/{len(todo)}")
     print(
         f"videy: {len(catalog)} total, {len(missing)} missing at start, {made} new frames, "
-        f"{posters_made} posters, {failed} failed, {len(dead)} hidden as dead, {skipped} left"
+        f"{failed} failed, {stopped} stopped retrying, {len(dead)} hidden as dead, {skipped} left"
     )
 
 
