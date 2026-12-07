@@ -12,6 +12,7 @@ import {
   isRealCaption,
   shouldMarkMati,
   workerHint,
+  isFallbackTitle,
 } from "@/lib/videy-antrean/decide.js";
 import { classifyCaption } from "@/lib/videy-antrean/classify";
 import { dropReason, isGayItem, isBotGayRejectReason } from "@/lib/videy-antrean/content-filter.js";
@@ -779,6 +780,16 @@ async function ownerHistory(body: Record<string, unknown>) {
       titles = new Map();
     }
   }
+  // Approved Videy items are queued and committed by the hourly flush. Until the deploy that follows,
+  // /watch/<id> is a 404, so the panel must not link them yet.
+  let liveIds: Set<string> | null = null;
+  if (status === "approved" && rows.length) {
+    try {
+      liveIds = await catalogIdSet();
+    } catch {
+      liveIds = null;
+    }
+  }
   return json({
     ok: true,
     status,
@@ -786,8 +797,13 @@ async function ownerHistory(body: Record<string, unknown>) {
     pageSize: HISTORY_PAGE,
     counts: countsMap,
     items: rows.map((r) => {
-      const title = displayTitle(r.title || titles.get((r.video_id || r.id).toLowerCase()) || titles.get(r.id.toLowerCase()) || "", r.id, 0);
+      const stored = String(r.title || "").trim();
+      // A stored "Bokep Videy Indo 0998" is already the final numbered title; keep it (do not renumber to 0000).
+      const title = isFallbackTitle(stored)
+        ? stored
+        : displayTitle(stored || titles.get((r.video_id || r.id).toLowerCase()) || titles.get(r.id.toLowerCase()) || "", r.id, 0);
       const watchId = r.video_id || r.id;
+      const pending = Boolean(liveIds && r.status === "approved" && !liveIds.has(watchId.toLowerCase()) && !liveIds.has(r.id.toLowerCase()));
       return {
         id: r.id,
         title,
@@ -797,7 +813,8 @@ async function ownerHistory(body: Record<string, unknown>) {
         reason: r.reason,
         at: r.updated_at,
         file: videyFileUrl(r.id),
-        watch: r.status === "approved" ? `/watch/${watchId}` : "",
+        watch: r.status === "approved" && !pending ? `/watch/${watchId}` : "",
+        pending,
       };
     }),
   });
