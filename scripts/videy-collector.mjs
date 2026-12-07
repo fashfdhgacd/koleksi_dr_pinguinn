@@ -24,9 +24,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
-import { dropReason, dropSourceOf } from "../src/lib/videy-antrean/content-filter.js";
+import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
-import { isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
+import { gayAllowance, isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
@@ -463,15 +463,17 @@ async function readReddit(cfg) {
 
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
-  const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
+  const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, released: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
   let sweepInfo = { dry: true, total: 0, removed: {}, reasons: {}, pendingLeft: 0, scanned: 0 };
   if (!(DRY && !TOKEN)) {
     sweepInfo = await api("bot-sweep", { dry: DRY });
     stats.swept = Number(sweepInfo.total) || 0;
+    stats.released = Number(sweepInfo.released) || 0;
     const parts = Object.entries(sweepInfo.removed || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
-    console.log(`Content sweep${DRY ? " (dry)" : ""}: ${stats.swept} pending would-be/removed (${parts}); left ${sweepInfo.pendingLeft ?? "?"}.`);
+    const rel = Object.entries(sweepInfo.releasedBySource || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
+    console.log(`Content sweep${DRY ? " (dry)" : ""}: ${stats.swept} pending removed (${parts}); released ${stats.released} old gay-filter rejects (${rel}); left ${sweepInfo.pendingLeft ?? "?"}.`);
   }
-  const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, pending: 0, todayBySource: {}, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
+  const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, todayGay: 0, pending: 0, todayBySource: {}, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
   // 0) Re-check recent Mati rows (Range-only 404s were often false deads) and restore live ones.
@@ -610,7 +612,7 @@ async function main() {
   //    spent on titled posts), then pick the daily quota caption-first across all sources.
   const candidates = [];
   const candSeen = new Set();
-  const pushCand = (id, caption, channel, post, at, useCap, source) => {
+  const pushCand = (id, caption, channel, post, at, useCap, source, extra = {}) => {
     const k = String(id || "").toLowerCase();
     if (!id || !unknown.has(id) || candSeen.has(k)) return;
     candSeen.add(k);
@@ -622,6 +624,12 @@ async function main() {
       at: at || 0,
       useCaption: useCap !== false,
       source: source || sourceGroup(channel) || channel,
+      handle: extra.handle,
+      displayName: extra.displayName,
+      text: extra.text,
+      tags: extra.tags,
+      nsfw: extra.nsfw,
+      author: extra.author,
     });
   };
   for (const r of reads) {
@@ -629,7 +637,7 @@ async function main() {
     for (const p of r.back) for (const l of postLinks(p)) pushCand(l.id, l.caption, r.name, p.post, p.at, useCaption.get(r.name) !== false, r.name);
   }
   for (const it of otherItems) {
-    pushCand(it.id, it.caption, it.channel, 0, it.at, true, sourceGroup(it.channel) || it.source);
+    pushCand(it.id, it.caption, it.channel, 0, it.at, true, sourceGroup(it.channel) || it.source, it);
   }
   // Check order: captioned first, then caption-less; inside each tier take one link per source in
   // turn (round-robin over the rotated source order) so a big archive cannot use up the whole
@@ -675,9 +683,17 @@ async function main() {
   });
   if (toCheck.length) console.log(`  checked ${stats.checked} (alive ${stats.alive}, captioned among alive ${aliveItems.filter((i) => i.useCaption && isRealCaption(i.caption, i.id)).length})`);
 
+  const gayRun = gayAllowance(allowed);
+  const gayLeft = Math.max(0, gayAllowance(state.dailyCap) - (Number(state.todayGay) || 0));
+  const taggedAlive = aliveItems.map((it) => ({
+    ...it,
+    caption: it.useCaption ? it.caption : "",
+    gay: isGayItem(it),
+  }));
+  const gayAlive = taggedAlive.filter((i) => i.gay).length;
   const picked = pickForQuota(
-    aliveItems.map((it) => ({ ...it, caption: it.useCaption ? it.caption : "" })),
-    { allowance: allowed, budget, order: sources.map((s) => s.id), ceilingLeft: Object.fromEntries(sources.map((s) => [s.id, ceiling - (Number(state.todayBySource?.[s.id]) || 0)])) },
+    taggedAlive,
+    { allowance: allowed, budget, order: sources.map((s) => s.id), ceilingLeft: Object.fromEntries(sources.map((s) => [s.id, ceiling - (Number(state.todayBySource?.[s.id]) || 0)])), gayRun, gayLeft },
   );
   const items = picked.map((it) => ({
     id: it.id,
@@ -686,8 +702,17 @@ async function main() {
     post: it.post,
     at: it.at,
     useCaption: it.useCaption !== false,
+    gay: it.gay === true,
+    handle: it.handle,
+    displayName: it.displayName,
+    text: it.text,
+    tags: it.tags,
+    nsfw: it.nsfw,
+    source: it.source,
+    author: it.author,
   }));
-  console.log(`  picked ${items.length}/${allowed} (captioned first: ${items.filter((i) => isRealCaption(i.caption, i.id)).length})`);
+  const gayPicked = items.filter((i) => i.gay).length;
+  console.log(`  picked ${items.length}/${allowed} (captioned first: ${items.filter((i) => isRealCaption(i.caption, i.id)).length}; gay-tagged alive ${gayAlive}, picked ${gayPicked} of cap ${gayRun}, day left ${gayLeft})`);
   // Per-source summary: links found, new to check, alive, picked, and how many have a real caption.
   const rows = [];
   for (const cfg of sources) {
@@ -749,7 +774,7 @@ function finish(stats, state, items = []) {
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,
     `- Hidup: ${stats.alive}, mati: ${stats.dead}, rusak (tidak bisa diputar): ${stats.broken}, tidak menjawab: ${stats.unknown} (link mati ${deadRate}%)`,
     `- Masuk antrean: ${stats.queued} (tanda kuning ${stats.flagged}), diblokir kata minor: ${stats.blocked}, ditolak filter isi: ${stats.rejected}, sudah di situs: ${stats.site}`,
-    `- Sapu antrean tertunda: ${stats.swept}`,
+    `- Sapu antrean tertunda: ${stats.swept}; dilepas (bekas tolak filter gay): ${stats.released || 0}`,
     `- Per sumber (run ini): ${
       Object.entries(
         items.reduce((acc, it) => {

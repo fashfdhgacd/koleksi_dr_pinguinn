@@ -24,6 +24,7 @@ type Item = {
   at: number;
   category: string;
   flagged: boolean;
+  gay?: boolean;
   reason: string;
   file: string;
 };
@@ -741,6 +742,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                 {it.flagged ? <p className="text-[11px] leading-snug text-amber-200/90">Cek dulu: judul mengandung kata sensitif ({it.reason})</p> : null}
                 {mark === "gagal" ? <p className="text-[11px] text-red-300">{itemReasons[it.id] || "Belum bisa dipastikan, coba lagi"}</p> : null}
                 <div className="flex items-center justify-between gap-2">
+                  {it.gay ? <span className="shrink-0 text-[10px] uppercase tracking-wide text-zinc-500">gay</span> : null}
                   {isWebSource(it.channel) ? (
                     <span className="min-w-0 truncate text-[11px] text-zinc-500" title={it.at ? wibDateTime(it.at) : ""}>
                       {sourceLabel(it.channel)} · {ago(it.at)}

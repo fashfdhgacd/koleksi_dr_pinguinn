@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
-import { dropReason, gayHit, hasAdultSignal, handleLooksGay } from "./content-filter.js";
+import { dropReason, gayHit, hasAdultSignal, handleLooksGay, isGayItem, isBotGayRejectReason } from "./content-filter.js";
 import {
   APPROVE_CHUNK,
   approveDecision,
@@ -11,6 +11,7 @@ import {
   chunkItems,
   displayTitle,
   isFallbackTitle,
+  gayAllowance,
   isRealCaption,
   pickForQuota,
   shouldMarkMati,
@@ -327,17 +328,25 @@ test("parses Mastodon public tag JSON and Nostr HTTP search JSON", () => {
   assert.deepEqual(parseNostrWineSearch(null, []).items, []);
 });
 
-test("shared gay-exclusion filter catches text, handles, and known authors, not straight posts", () => {
+test("gay matches are tagged, not dropped, and known authors are only a hint", () => {
   assert.ok(gayHit("bokep gay indo videy"));
   assert.ok(gayHit("twink cute https://videy.co/v/?id=AAAAAAAA1"));
   assert.ok(gayHit("sesama jenis di kos"));
   assert.ok(handleLooksGay("domtopatl.bsky.social", "Dom BB Top"));
-  assert.equal(dropReason({ source: "bsky", channel: "bsky/mrincognito85.bsky.social", caption: "", title: "Bokep Videy Indo 0123" }), "gay-author");
-  assert.equal(dropReason({ source: "bsky", channel: "bsky/domtopatl.bsky.social", handle: "domtopatl.bsky.social", displayName: "Dom BB Top", caption: "" }).startsWith("gay"), true);
+  assert.equal(isGayItem({ source: "bsky", channel: "bsky/mrincognito85.bsky.social", caption: "", title: "Bokep Videy Indo 0123" }), true);
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/mrincognito85.bsky.social", caption: "", title: "Bokep Videy Indo 0123" }), "");
+  assert.equal(isGayItem({ source: "bsky", channel: "bsky/domtopatl.bsky.social", handle: "domtopatl.bsky.social", displayName: "Dom BB Top", caption: "" }), true);
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/domtopatl.bsky.social", handle: "domtopatl.bsky.social", displayName: "Dom BB Top", caption: "" }), "");
+  assert.equal(isGayItem({ source: "bsky", channel: "bsky/pixoviallc.bsky.social", handle: "pixoviallc.bsky.social", displayName: "Pixovia LLC - Adult Mallu", caption: "Mallu girl hijab", title: "Mallu girl hijab" }), false);
   assert.equal(dropReason({ source: "bsky", channel: "bsky/pixoviallc.bsky.social", handle: "pixoviallc.bsky.social", displayName: "Pixovia LLC - Adult Mallu", caption: "Mallu girl hijab", title: "Mallu girl hijab" }), "");
   assert.equal(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Tante di kos mesum" }), "");
-  assert.ok(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Bokep gay Indo viral" }).startsWith("gay"));
+  assert.equal(isGayItem({ source: "telegram", channel: "vidiyviral", caption: "Bokep gay Indo viral" }), true);
+  assert.equal(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Bokep gay Indo viral" }), "");
   assert.equal(gayHit("top of the morning bear market daddy issues"), "");
+  assert.equal(isBotGayRejectReason("gay-author"), true);
+  assert.equal(isBotGayRejectReason("sweep:gay:twink"), true);
+  assert.equal(isBotGayRejectReason(""), false);
+  assert.equal(isBotGayRejectReason("not-adult"), false);
 });
 
 test("Lemmy keeps only NSFW videy posts and drops news/general", () => {
@@ -372,7 +381,8 @@ test("Nostr requires an adult signal besides a videy link and drops news or bare
   assert.equal(dropReason(tagged), "");
   assert.equal(hasAdultSignal("Bokep Videy Indo 0123"), false);
   assert.equal(dropReason({ source: "nostr", channel: "nostr/c2b42231", title: "Bokep Videy Indo 0042", caption: "" }), "not-adult");
-  assert.ok(dropReason({ source: "nostr", channel: "nostr/abcdabcd", caption: "gay indo videy", text: "gay indo videy" }).startsWith("gay"));
+  assert.equal(dropReason({ source: "nostr", channel: "nostr/abcdabcd", caption: "bokep gay indo", text: "bokep gay indo" }), "");
+  assert.equal(isGayItem({ source: "nostr", channel: "nostr/abcdabcd", caption: "bokep gay indo", text: "bokep gay indo" }), true);
 });
 
 test("Bluesky parser keeps display name for the gay handle filter", () => {
@@ -385,15 +395,57 @@ test("Bluesky parser keeps display name for the gay handle filter", () => {
     ],
   });
   assert.equal(bsky.items[0].displayName, "Dom BB Top");
-  assert.ok(dropReason(bsky.items[0]).startsWith("gay"));
+  assert.equal(isGayItem(bsky.items[0]), true);
+  assert.equal(dropReason(bsky.items[0]), "");
 });
 
-test("source list drops the general-news Lemmy instance and generic gay-heavy Bluesky queries", () => {
+test("source list drops the general-news Lemmy instance and keeps Indo Bluesky queries first", () => {
   const lemmy = VIDEY_ANTREAN.sources.find((s) => s.id === "lemmy");
   assert.ok(lemmy);
   assert.ok(!lemmy.instances.includes("discuss.tchncs.de"));
   const bsky = VIDEY_ANTREAN.sources.find((s) => s.id === "bsky");
   assert.ok(bsky.queries.some((q) => /tante|hijab|cewek|indo/i.test(q)));
-  assert.ok(!bsky.queries.includes("videy.co"));
-  assert.ok(!bsky.queries.includes("cdn.videy.co"));
+  const firstIndo = bsky.queries.findIndex((q) => /tante|hijab|cewek|indo/i.test(q));
+  const generic = bsky.queries.indexOf("videy.co");
+  assert.ok(firstIndo >= 0 && (generic < 0 || firstIndo < generic));
+});
+
+test("gay-tagged items take at most 10% of a run and are picked last", () => {
+  assert.equal(gayAllowance(500), 50);
+  assert.equal(gayAllowance(125), 12);
+  const normal = [];
+  const gay = [];
+  for (let i = 0; i < 200; i++) {
+    const n = String(i).padStart(8, "0") + "1";
+    normal.push({ id: "N" + n, caption: "", source: i % 2 ? "onvidey" : "vidiyviral", gay: false });
+  }
+  for (let i = 0; i < 80; i++) {
+    const n = String(i).padStart(8, "0") + "1";
+    gay.push({ id: "G" + n, caption: "bokep gay indo", source: "bsky", gay: true });
+  }
+  const picked = pickForQuota([...gay, ...normal], {
+    allowance: 125,
+    budget: { onvidey: 14, vidiyviral: 14, bsky: 14 },
+    order: ["bsky", "onvidey", "vidiyviral"],
+    ceilingLeft: { onvidey: 200, vidiyviral: 200, bsky: 200 },
+    gayRun: 12,
+    gayLeft: 50,
+  });
+  assert.equal(picked.length, 125);
+  const gayPicked = picked.filter((i) => i.gay);
+  const normalPicked = picked.filter((i) => !i.gay);
+  assert.equal(gayPicked.length, 12);
+  assert.equal(normalPicked.length, 113);
+  assert.ok(picked.slice(0, 113).every((i) => !i.gay));
+  assert.ok(picked.slice(113).every((i) => i.gay));
+  const over = pickForQuota([...gay, ...normal], {
+    allowance: 125,
+    budget: { onvidey: 14, vidiyviral: 14, bsky: 14 },
+    order: ["bsky", "onvidey", "vidiyviral"],
+    ceilingLeft: { onvidey: 200, vidiyviral: 200, bsky: 200 },
+    gayRun: 12,
+    gayLeft: 0,
+  });
+  assert.equal(over.filter((i) => i.gay).length, 0);
+  assert.equal(over.length, 125);
 });

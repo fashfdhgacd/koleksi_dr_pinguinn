@@ -8,15 +8,15 @@ import {
   approveDecision,
   approveReasonId,
   displayTitle,
+  gayAllowance,
   isRealCaption,
   shouldMarkMati,
   workerHint,
 } from "@/lib/videy-antrean/decide.js";
 import { classifyCaption } from "@/lib/videy-antrean/classify";
-import { dropReason, authorFromChannel } from "@/lib/videy-antrean/content-filter.js";
+import { dropReason, isGayItem, isBotGayRejectReason } from "@/lib/videy-antrean/content-filter.js";
 import {
   antreanDb,
-  blockAuthorInsert,
   channelRows,
   channelUpsert,
   counts,
@@ -24,7 +24,8 @@ import {
   historyCounts,
   historyRows,
   isHistoryStatus,
-  listBlockedAuthors,
+  clearBlockAuthors,
+  gayFilterRejected,
   nextNum,
   queueAllPending,
   queueDelete,
@@ -33,6 +34,7 @@ import {
   queueInsert,
   queueRows,
   recentDead,
+  seenDelete,
   seenGet,
   seenInsert,
   seenRestoreToQueue,
@@ -77,7 +79,7 @@ function filterFields(r: Record<string, unknown>): FilterFields {
   };
 }
 
-function contentDropOf(it: FilterFields, blockedAuthors: Record<string, string[]>) {
+function contentDropOf(it: FilterFields) {
   return dropReason({
     source: it.source || sourceGroup(it.channel),
     channel: it.channel,
@@ -89,17 +91,7 @@ function contentDropOf(it: FilterFields, blockedAuthors: Record<string, string[]
     caption: it.caption,
     tags: it.tags,
     nsfw: it.nsfw,
-    blockedAuthors,
   });
-}
-
-function maybeBlockAuthor(db: NonNullable<Awaited<ReturnType<typeof antreanDb>>>, it: FilterFields, why: string, now: number) {
-  if (!why.startsWith("gay")) return null;
-  const src = it.source || sourceGroup(it.channel) || "";
-  if (src !== "bsky" && src !== "nostr") return null;
-  const author = (it.author || it.handle || authorFromChannel(it.channel) || "").toLowerCase();
-  if (!author || author === "unknown") return null;
-  return blockAuthorInsert(db, src, author, why, now);
 }
 
 /**
@@ -195,6 +187,7 @@ async function botState() {
     ok: true,
     dailyCap: cap,
     today: c.today,
+    todayGay: c.todayGay,
     pending: c.pending,
     todayBySource: bySource,
     allowance,
@@ -217,7 +210,7 @@ async function botFilter(body: Record<string, unknown>) {
     dup.add(it.id.toLowerCase());
     list.push(it);
   }
-  const [fresh, blockedAuthors] = await Promise.all([unseenIds(db, list.map((x) => x.id)), listBlockedAuthors(db)]);
+  const fresh = await unseenIds(db, list.map((x) => x.id));
   let catalog: Set<string>;
   try {
     catalog = await catalogIdSet();
@@ -237,11 +230,9 @@ async function botFilter(body: Record<string, unknown>) {
       site += 1;
       continue;
     }
-    const why = contentDropOf(it, blockedAuthors);
+    const why = contentDropOf(it);
     if (why) {
       stmts.push(seenInsert(db, it.id, "rejected", { channel: it.channel, reason: why, now }));
-      const blk = maybeBlockAuthor(db, it, why, now);
-      if (blk) stmts.push(blk);
       rejected += 1;
       continue;
     }
@@ -283,10 +274,7 @@ async function botIngest(body: Record<string, unknown>) {
   // Server-side cap is authoritative (the bot's number is only a hint).
   const [c, cap] = await Promise.all([counts(db, now), getDailyCap(db)]);
   const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending });
-  const [fresh, blockedAuthors] = await Promise.all([
-    unseenIds(db, [...items.map((i) => i.id), ...cleanIds(deadIn.map((d) => (d as { id?: unknown })?.id ?? d))]),
-    listBlockedAuthors(db),
-  ]);
+  const fresh = await unseenIds(db, [...items.map((i) => i.id), ...cleanIds(deadIn.map((d) => (d as { id?: unknown })?.id ?? d))]);
   let catalog: Set<string> = new Set();
   try {
     catalog = await catalogIdSet();
@@ -307,6 +295,10 @@ async function botIngest(body: Record<string, unknown>) {
   let blocked = 0;
   let skipped = 0;
   let site = 0;
+  let gayToday = c.todayGay || 0;
+  const gayDayCap = gayAllowance(cap);
+  const gayRunCap = gayAllowance(allowance.allowed);
+  let gayThisRun = 0;
   const perChannel: Record<string, number> = {};
   for (const it of items) {
     if (!fresh.has(it.id)) {
@@ -319,11 +311,9 @@ async function botIngest(body: Record<string, unknown>) {
       site += 1;
       continue;
     }
-    const why = contentDropOf(it, blockedAuthors);
+    const why = contentDropOf(it);
     if (why) {
       stmts.push(seenInsert(db, it.id, "rejected", { channel: it.channel, reason: why, now }));
-      const blk = maybeBlockAuthor(db, it, why, now);
-      if (blk) stmts.push(blk);
       blocked += 1;
       continue;
     }
@@ -333,6 +323,11 @@ async function botIngest(body: Record<string, unknown>) {
       blocked += 1;
       continue;
     }
+    const gay = isGayItem(it);
+    if (gay && (gayThisRun >= gayRunCap || gayToday >= gayDayCap)) {
+      skipped += 1;
+      continue;
+    }
     if (queued >= allowance.allowed) {
       skipped += 1;
       continue;
@@ -340,15 +335,27 @@ async function botIngest(body: Record<string, unknown>) {
     num += 1;
     const title = verdict.title || fallbackTitle(num);
     stmts.push(
-      db
-        .prepare(
-          `insert into videy_queue (id, id_lc, num, title, caption, channel, post_id, posted_at, added_at, category, flagged, reason)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing`,
-        )
-        .bind(it.id, it.id.toLowerCase(), num, title, it.caption || null, it.channel, it.post, it.at, now, verdict.category, verdict.flagged ? 1 : 0, verdict.reason || null),
+      queueInsert(db, {
+        id: it.id,
+        num,
+        title,
+        caption: it.caption || "",
+        channel: it.channel,
+        post_id: it.post,
+        posted_at: it.at,
+        category: verdict.category,
+        flagged: Boolean(verdict.flagged),
+        reason: verdict.reason || "",
+        now,
+        gay,
+      }),
     );
-    stmts.push(seenInsert(db, it.id, "queued", { channel: it.channel, queued: true, reason: verdict.reason, title, postId: it.post, now }));
+    stmts.push(seenInsert(db, it.id, "queued", { channel: it.channel, queued: true, reason: verdict.reason, title, postId: it.post, now, gay }));
     queued += 1;
+    if (gay) {
+      gayThisRun += 1;
+      gayToday += 1;
+    }
     if (verdict.flagged) flagged += 1;
     perChannel[it.channel] = (perChannel[it.channel] || 0) + 1;
   }
@@ -389,11 +396,21 @@ async function botSweep(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const dry = body.dry === true;
   const now = Date.now();
-  const [rows, blockedAuthors] = await Promise.all([queueAllPending(db, 5000), listBlockedAuthors(db)]);
+  const [rows, gayRejected] = await Promise.all([queueAllPending(db, 5000), gayFilterRejected(db)]);
+  const releasedBySource: Record<string, number> = {};
+  for (const r of gayRejected) {
+    const src = sourceGroup(r.channel) || "other";
+    releasedBySource[src] = (releasedBySource[src] || 0) + 1;
+  }
+  const released = gayRejected.length;
+  const stmts = [];
+  if (!dry) {
+    for (const r of gayRejected) stmts.push(seenDelete(db, r.id));
+    stmts.push(clearBlockAuthors(db));
+  }
   /** @type {Record<string, number>} */
   const removed: Record<string, number> = {};
   const reasons: Record<string, number> = {};
-  const stmts = [];
   let total = 0;
   for (const r of rows) {
     const it: FilterFields = {
@@ -402,22 +419,21 @@ async function botSweep(body: Record<string, unknown>) {
       channel: r.channel,
       title: r.title,
     };
-    const why = contentDropOf(it, blockedAuthors);
+    const why = contentDropOf(it);
     if (!why) continue;
+    if (isBotGayRejectReason(why)) continue;
     const src = sourceGroup(r.channel) || "other";
     removed[src] = (removed[src] || 0) + 1;
     reasons[why] = (reasons[why] || 0) + 1;
     total += 1;
     if (dry) continue;
     stmts.push(queueDelete(db, r.id), seenUpdate(db, r.id, "rejected", { title: r.title, postId: r.post_id, reason: `sweep:${why}`, now }));
-    const blk = maybeBlockAuthor(db, it, why, now);
-    if (blk) stmts.push(blk);
   }
   if (!dry) {
     for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
   }
   const pendingLeft = rows.length - total;
-  return json({ ok: true, dry, total, removed, reasons, pendingLeft, scanned: rows.length });
+  return json({ ok: true, dry, total, removed, reasons, pendingLeft, scanned: rows.length, released, releasedBySource });
 }
 
 async function botDead(body: Record<string, unknown>) {
@@ -520,6 +536,7 @@ async function ownerList(body: Record<string, unknown>) {
       added: r.added_at,
       category: r.category,
       flagged: Boolean(r.flagged),
+      gay: Boolean(r.gay),
       reason: r.reason,
       file: videyFileUrl(r.id),
     })),
