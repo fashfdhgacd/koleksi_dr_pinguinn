@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
+import { dropReason, gayHit, hasAdultSignal, handleLooksGay } from "./content-filter.js";
 import {
   APPROVE_CHUNK,
   approveDecision,
@@ -324,4 +325,75 @@ test("parses Mastodon public tag JSON and Nostr HTTP search JSON", () => {
   assert.equal(wine.items[0].id, "ZzYyXxWw1");
   assert.deepEqual(parseMastoStatuses(null, []).items, []);
   assert.deepEqual(parseNostrWineSearch(null, []).items, []);
+});
+
+test("shared gay-exclusion filter catches text, handles, and known authors, not straight posts", () => {
+  assert.ok(gayHit("bokep gay indo videy"));
+  assert.ok(gayHit("twink cute https://videy.co/v/?id=AAAAAAAA1"));
+  assert.ok(gayHit("sesama jenis di kos"));
+  assert.ok(handleLooksGay("domtopatl.bsky.social", "Dom BB Top"));
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/mrincognito85.bsky.social", caption: "", title: "Bokep Videy Indo 0123" }), "gay-author");
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/domtopatl.bsky.social", handle: "domtopatl.bsky.social", displayName: "Dom BB Top", caption: "" }).startsWith("gay"), true);
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/pixoviallc.bsky.social", handle: "pixoviallc.bsky.social", displayName: "Pixovia LLC - Adult Mallu", caption: "Mallu girl hijab", title: "Mallu girl hijab" }), "");
+  assert.equal(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Tante di kos mesum" }), "");
+  assert.ok(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Bokep gay Indo viral" }).startsWith("gay"));
+  assert.equal(gayHit("top of the morning bear market daddy issues"), "");
+});
+
+test("Lemmy keeps only NSFW videy posts and drops news/general", () => {
+  const nsfw = parseLemmySearch({
+    posts: [
+      {
+        post: { name: "Tante di kos", url: "https://videy.co/v/?id=NnSsFfWw1", body: "", nsfw: true, published: "2026-12-01T00:00:00Z" },
+        community: { name: "nsfw", nsfw: true },
+      },
+      {
+        post: { name: "Europol predicts 2035 privacy", url: "https://videy.co/v/?id=NnEeWwSs1", body: "news article", nsfw: false, published: "2026-12-01T00:00:00Z" },
+        community: { name: "worldnews", nsfw: false },
+      },
+    ],
+  }).items;
+  assert.equal(nsfw.length, 2);
+  assert.equal(nsfw[0].nsfw, true);
+  assert.equal(dropReason(nsfw[0]), "");
+  assert.equal(dropReason(nsfw[1]), "not-nsfw");
+  assert.equal(dropReason({ source: "lemmy", channel: "lemmy/news", nsfw: true, caption: "Conversing on Censorship livestream", text: "Conversing on Censorship" }), "news");
+});
+
+test("Nostr requires an adult signal besides a videy link and drops news or bare URLs", () => {
+  const bare = parseNostrEvents([{ content: "https://cdn.videy.co/AaBbCcDd1.mp4", created_at: 1796000000, pubkey: "c2b42231aaaa", tags: [["content-warning", ""]] }]).items[0];
+  assert.equal(dropReason(bare), "not-adult");
+  const news = parseNostrEvents([{ content: "Conversing on Censorship VOD https://videy.co/v/?id=BbCcDdEe1", created_at: 1796000000, pubkey: "4ae515ecaaaa" }]).items[0];
+  assert.equal(dropReason(news), "news");
+  const adult = parseNostrEvents([{ content: "Bokep tante hijab https://videy.co/v/?id=CcDdEeFf1", created_at: 1796000000, pubkey: "abcdabcd", tags: [["t", "nsfw"]] }]).items[0];
+  assert.equal(adult.nsfw, true);
+  assert.equal(dropReason(adult), "");
+  const tagged = parseNostrEvents([{ content: "https://cdn.videy.co/DdEeFfGg1.mp4", created_at: 1796000000, pubkey: "11111111", tags: [["t", "nsfw"]] }]).items[0];
+  assert.equal(dropReason(tagged), "");
+  assert.equal(hasAdultSignal("Bokep Videy Indo 0123"), false);
+  assert.equal(dropReason({ source: "nostr", channel: "nostr/c2b42231", title: "Bokep Videy Indo 0042", caption: "" }), "not-adult");
+  assert.ok(dropReason({ source: "nostr", channel: "nostr/abcdabcd", caption: "gay indo videy", text: "gay indo videy" }).startsWith("gay"));
+});
+
+test("Bluesky parser keeps display name for the gay handle filter", () => {
+  const bsky = parseBskySearch({
+    posts: [
+      {
+        author: { handle: "domtopatl.bsky.social", displayName: "Dom BB Top" },
+        record: { text: "https://cdn.videy.co/EeFfGgHh1.mp4", createdAt: "2026-12-06T10:00:00.000Z" },
+      },
+    ],
+  });
+  assert.equal(bsky.items[0].displayName, "Dom BB Top");
+  assert.ok(dropReason(bsky.items[0]).startsWith("gay"));
+});
+
+test("source list drops the general-news Lemmy instance and generic gay-heavy Bluesky queries", () => {
+  const lemmy = VIDEY_ANTREAN.sources.find((s) => s.id === "lemmy");
+  assert.ok(lemmy);
+  assert.ok(!lemmy.instances.includes("discuss.tchncs.de"));
+  const bsky = VIDEY_ANTREAN.sources.find((s) => s.id === "bsky");
+  assert.ok(bsky.queries.some((q) => /tante|hijab|cewek|indo/i.test(q)));
+  assert.ok(!bsky.queries.includes("videy.co"));
+  assert.ok(!bsky.queries.includes("cdn.videy.co"));
 });

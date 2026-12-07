@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isOwnerRequest } from "@/lib/owner-auth";
 import { isRepoActionsRequest } from "@/lib/actions-auth";
-import { VIDEY_ANTREAN, runAllowance } from "@/lib/videy-antrean/config.js";
+import { VIDEY_ANTREAN, runAllowance, sourceGroup } from "@/lib/videy-antrean/config.js";
 import { fallbackTitle, isVideyId, videyFileUrl, videyWatchUrl } from "@/lib/videy-antrean/core.js";
 import {
   APPROVE_CHUNK,
@@ -13,8 +13,10 @@ import {
   workerHint,
 } from "@/lib/videy-antrean/decide.js";
 import { classifyCaption } from "@/lib/videy-antrean/classify";
+import { dropReason, authorFromChannel } from "@/lib/videy-antrean/content-filter.js";
 import {
   antreanDb,
+  blockAuthorInsert,
   channelRows,
   channelUpsert,
   counts,
@@ -22,7 +24,9 @@ import {
   historyCounts,
   historyRows,
   isHistoryStatus,
+  listBlockedAuthors,
   nextNum,
+  queueAllPending,
   queueDelete,
   queueGet,
   queueIds,
@@ -41,6 +45,62 @@ import {
 } from "@/lib/videy-antrean/store";
 import { idsFromCatalogItem, classifyUploadResult } from "@/lib/kiriman-videy";
 import { MAIN_SITE } from "@/lib/satelit/config";
+
+type FilterFields = {
+  id: string;
+  caption: string;
+  channel: string;
+  handle?: string;
+  displayName?: string;
+  text?: string;
+  title?: string;
+  tags?: string[];
+  nsfw?: boolean;
+  source?: string;
+  author?: string;
+};
+
+function filterFields(r: Record<string, unknown>): FilterFields {
+  const tags = Array.isArray(r.tags) ? r.tags.map((x) => String(x)) : [];
+  return {
+    id: String(r.id || "").trim(),
+    caption: String(r.caption || "").slice(0, 300),
+    channel: String(r.channel || "").slice(0, 64),
+    handle: String(r.handle || r.author || "").slice(0, 80),
+    displayName: String(r.displayName || "").slice(0, 80),
+    text: String(r.text || "").slice(0, 2000),
+    title: String(r.title || "").slice(0, 200),
+    tags,
+    nsfw: r.nsfw === true,
+    source: String(r.source || ""),
+    author: String(r.author || "").slice(0, 80),
+  };
+}
+
+function contentDropOf(it: FilterFields, blockedAuthors: Record<string, string[]>) {
+  return dropReason({
+    source: it.source || sourceGroup(it.channel),
+    channel: it.channel,
+    handle: it.handle,
+    author: it.author,
+    displayName: it.displayName,
+    text: it.text,
+    title: it.title,
+    caption: it.caption,
+    tags: it.tags,
+    nsfw: it.nsfw,
+    blockedAuthors,
+  });
+}
+
+function maybeBlockAuthor(db: NonNullable<Awaited<ReturnType<typeof antreanDb>>>, it: FilterFields, why: string, now: number) {
+  if (!why.startsWith("gay")) return null;
+  const src = it.source || sourceGroup(it.channel) || "";
+  if (src !== "bsky" && src !== "nostr") return null;
+  const author = (it.author || it.handle || authorFromChannel(it.channel) || "").toLowerCase();
+  if (!author || author === "unknown") return null;
+  return blockAuthorInsert(db, src, author, why, now);
+}
 
 /**
  * POST /api/antrean-videy  (never public; nothing here shows on the site until the owner approves)
@@ -147,18 +207,17 @@ async function botState() {
 async function botFilter(body: Record<string, unknown>) {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
-  // items: [{ id, caption, channel }]. Already seen -> dropped; in the catalog -> remembered "site";
-  // hard minor words in the caption -> remembered "blocked" (no file check, no thumbnail, never shown).
-  const list: { id: string; caption: string; channel: string }[] = [];
+  // items: [{ id, caption, channel, ... }]. Already seen -> dropped; in the catalog -> remembered "site";
+  // hard minor words in the caption -> remembered "blocked"; gay / news / not-adult -> "rejected".
+  const list: FilterFields[] = [];
   const dup = new Set<string>();
   for (const raw of Array.isArray(body.items) ? body.items.slice(0, 3000) : []) {
-    const r = (raw || {}) as Record<string, unknown>;
-    const id = String(r.id || "").trim();
-    if (!isVideyId(id) || dup.has(id.toLowerCase())) continue;
-    dup.add(id.toLowerCase());
-    list.push({ id, caption: String(r.caption || "").slice(0, 300), channel: String(r.channel || "").slice(0, 64) });
+    const it = filterFields((raw || {}) as Record<string, unknown>);
+    if (!isVideyId(it.id) || dup.has(it.id.toLowerCase())) continue;
+    dup.add(it.id.toLowerCase());
+    list.push(it);
   }
-  const fresh = await unseenIds(db, list.map((x) => x.id));
+  const [fresh, blockedAuthors] = await Promise.all([unseenIds(db, list.map((x) => x.id)), listBlockedAuthors(db)]);
   let catalog: Set<string>;
   try {
     catalog = await catalogIdSet();
@@ -169,26 +228,36 @@ async function botFilter(body: Record<string, unknown>) {
   const unknown: string[] = [];
   let site = 0;
   let blocked = 0;
+  let rejected = 0;
+  const now = Date.now();
   for (const it of list) {
     if (!fresh.has(it.id)) continue;
     if (catalog.has(it.id.toLowerCase())) {
-      stmts.push(seenInsert(db, it.id, "site", { channel: it.channel }));
+      stmts.push(seenInsert(db, it.id, "site", { channel: it.channel, now }));
       site += 1;
+      continue;
+    }
+    const why = contentDropOf(it, blockedAuthors);
+    if (why) {
+      stmts.push(seenInsert(db, it.id, "rejected", { channel: it.channel, reason: why, now }));
+      const blk = maybeBlockAuthor(db, it, why, now);
+      if (blk) stmts.push(blk);
+      rejected += 1;
       continue;
     }
     const verdict = classifyCaption(it.caption, { useTitle: false });
     if (verdict.blocked) {
-      stmts.push(seenInsert(db, it.id, "blocked", { channel: it.channel, reason: verdict.reason }));
+      stmts.push(seenInsert(db, it.id, "blocked", { channel: it.channel, reason: verdict.reason, now }));
       blocked += 1;
       continue;
     }
     unknown.push(it.id);
   }
   for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
-  return json({ ok: true, unknown, site, blocked, known: list.length - fresh.size });
+  return json({ ok: true, unknown, site, blocked, rejected, known: list.length - fresh.size });
 }
 
-type IngestItem = { id: string; caption: string; channel: string; post: number; at: number; useCaption: boolean };
+type IngestItem = FilterFields & { post: number; at: number; useCaption: boolean };
 
 async function botIngest(body: Record<string, unknown>) {
   const db = await antreanDb();
@@ -201,9 +270,8 @@ async function botIngest(body: Record<string, unknown>) {
     if (!isVideyId(id) || seenReq.has(id.toLowerCase())) continue;
     seenReq.add(id.toLowerCase());
     items.push({
+      ...filterFields(r),
       id,
-      caption: String(r.caption || "").slice(0, 300),
-      channel: String(r.channel || "").slice(0, 64),
       post: Math.max(0, Math.floor(Number(r.post) || 0)),
       at: Math.max(0, Math.floor(Number(r.at) || 0)),
       useCaption: r.useCaption !== false,
@@ -215,7 +283,10 @@ async function botIngest(body: Record<string, unknown>) {
   // Server-side cap is authoritative (the bot's number is only a hint).
   const [c, cap] = await Promise.all([counts(db, now), getDailyCap(db)]);
   const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending });
-  const fresh = await unseenIds(db, [...items.map((i) => i.id), ...cleanIds(deadIn.map((d) => (d as { id?: unknown })?.id ?? d))]);
+  const [fresh, blockedAuthors] = await Promise.all([
+    unseenIds(db, [...items.map((i) => i.id), ...cleanIds(deadIn.map((d) => (d as { id?: unknown })?.id ?? d))]),
+    listBlockedAuthors(db),
+  ]);
   let catalog: Set<string> = new Set();
   try {
     catalog = await catalogIdSet();
@@ -246,6 +317,14 @@ async function botIngest(body: Record<string, unknown>) {
     if (catalog.has(it.id.toLowerCase())) {
       stmts.push(seenInsert(db, it.id, "site", { channel: it.channel, now }));
       site += 1;
+      continue;
+    }
+    const why = contentDropOf(it, blockedAuthors);
+    if (why) {
+      stmts.push(seenInsert(db, it.id, "rejected", { channel: it.channel, reason: why, now }));
+      const blk = maybeBlockAuthor(db, it, why, now);
+      if (blk) stmts.push(blk);
+      blocked += 1;
       continue;
     }
     const verdict = classifyCaption(it.caption, { useTitle: it.useCaption });
@@ -303,6 +382,42 @@ async function botIngest(body: Record<string, unknown>) {
   }
   for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
   return json({ ok: true, queued, flagged, blocked, dead, site, skipped, allowance });
+}
+
+async function botSweep(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const dry = body.dry === true;
+  const now = Date.now();
+  const [rows, blockedAuthors] = await Promise.all([queueAllPending(db, 5000), listBlockedAuthors(db)]);
+  /** @type {Record<string, number>} */
+  const removed: Record<string, number> = {};
+  const reasons: Record<string, number> = {};
+  const stmts = [];
+  let total = 0;
+  for (const r of rows) {
+    const it: FilterFields = {
+      id: r.id,
+      caption: r.caption,
+      channel: r.channel,
+      title: r.title,
+    };
+    const why = contentDropOf(it, blockedAuthors);
+    if (!why) continue;
+    const src = sourceGroup(r.channel) || "other";
+    removed[src] = (removed[src] || 0) + 1;
+    reasons[why] = (reasons[why] || 0) + 1;
+    total += 1;
+    if (dry) continue;
+    stmts.push(queueDelete(db, r.id), seenUpdate(db, r.id, "rejected", { title: r.title, postId: r.post_id, reason: `sweep:${why}`, now }));
+    const blk = maybeBlockAuthor(db, it, why, now);
+    if (blk) stmts.push(blk);
+  }
+  if (!dry) {
+    for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
+  }
+  const pendingLeft = rows.length - total;
+  return json({ ok: true, dry, total, removed, reasons, pendingLeft, scanned: rows.length });
 }
 
 async function botDead(body: Record<string, unknown>) {
@@ -721,7 +836,7 @@ async function ownerSettings(body: Record<string, unknown>) {
   return json({ ok: true, dailyCap });
 }
 
-const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead", "bot-rescue"]);
+const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead", "bot-rescue", "bot-sweep"]);
 
 export const Route = createFileRoute("/api/antrean-videy")({
   server: {
@@ -743,6 +858,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
             if (action === "bot-filter") return await botFilter(body);
             if (action === "bot-ingest") return await botIngest(body);
             if (action === "bot-rescue") return await botRescue(body);
+            if (action === "bot-sweep") return await botSweep(body);
             return await botDead(body);
           }
           if (!owner) return json({ ok: false, error: "forbidden" }, 403);
