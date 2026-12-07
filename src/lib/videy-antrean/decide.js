@@ -199,10 +199,36 @@ function pickBalanced(items, caps) {
       if (!any) break;
     }
   }
+  /** Finish the run when leftover stopped on the ceiling and no other source has items. */
+  /** @param {boolean} wantCaption */
+  function fillRemaining(wantCaption) {
+    while (out.length < allowance) {
+      let any = false;
+      for (const s of bySource.keys()) {
+        if (out.length >= allowance) break;
+        for (const it of bySource.get(s) || []) {
+          const id = String(it.id || "").toLowerCase();
+          if (!id || seen.has(id)) continue;
+          if (isRealCaption(it.caption || it.title, it.id) !== wantCaption) continue;
+          seen.add(id);
+          taken[s] = (taken[s] || 0) + 1;
+          out.push(it);
+          any = true;
+          break;
+        }
+      }
+      if (!any) break;
+    }
+  }
   takeTier(true);
   leftover(true);
   takeTier(false);
   leftover(false);
+  // If the run is still short, only over-ceiling sources still have links. Fill the
+  // remaining allowance from them (round-robin, captioned first) so the daily cap
+  // is not left unused. The ceiling already guided the earlier passes.
+  fillRemaining(true);
+  fillRemaining(false);
   return out;
 }
 

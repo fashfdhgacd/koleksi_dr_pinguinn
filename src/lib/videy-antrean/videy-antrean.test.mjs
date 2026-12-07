@@ -237,10 +237,34 @@ test("captioned posts fill the daily quota first, across every source", () => {
   assert.deepEqual(rest.map((i) => i.id), ["BBBBBBBB1", "FFFFFFFF1", "DDDDDDDD1", "AAAAAAAA1", "EEEEEEEE1"]);
 });
 
-test("leftover never lets one source pass the daily ceiling", () => {
+test("leftover honors the daily ceiling, then fills leftover cap if no other source has items", () => {
   const items = Array.from({ length: 10 }, (_, i) => ({ id: `AAAAAAA${i}1`.slice(0, 9), caption: "Judul yang bagus sekali", source: "a" }));
   const picked = pickForQuota(items, { allowance: 10, budget: { a: 2, b: 0 }, order: ["a", "b"], ceilingLeft: { a: 4 } });
-  assert.equal(picked.length, 4);
+  // Ceiling would have stopped at 4; the final pass finishes the run so the daily cap is not wasted.
+  assert.equal(picked.length, 10);
+});
+
+test("when only over-ceiling sources still have links, the rest of the run is split between them", () => {
+  let n = 0;
+  const many = (source, count) =>
+    Array.from({ length: count }, () => {
+      n += 1;
+      return { id: `${n.toString(36).padStart(8, "a")}1`, caption: "", source };
+    });
+  // Same shape as 7 Dec 2026 after 375/500: onvidey and vidiyviral already at/near the 200 ceiling,
+  // other sources dry, 125 run allowance still left. Must fill all 125, not stop at 26.
+  const items = [...many("onvidey", 80), ...many("vidiyviral", 80)];
+  const picked = pickForQuota(items, {
+    allowance: 125,
+    budget: { onvidey: 0, vidiyviral: 0 },
+    order: ["onvidey", "vidiyviral"],
+    ceilingLeft: { onvidey: 25, vidiyviral: 1 },
+  });
+  assert.equal(picked.length, 125);
+  const count = {};
+  for (const i of picked) count[i.source] = (count[i.source] || 0) + 1;
+  assert.equal(count.onvidey, 75); // 25 under the ceiling + 50 of the remaining 99
+  assert.equal(count.vidiyviral, 50); // 1 under the ceiling + 49 of the remaining 99
 });
 
 test("runAllowance still pauses at the cap and at a 1000-item backlog", () => {
