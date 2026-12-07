@@ -328,7 +328,7 @@ function VideoTable(props: {
                     {r.title || r.id}
                   </a>
                   <p className="mt-0.5 text-[12px] tabular-nums text-zinc-300">
-                    <b style={{ color: TEAL }}>{fmt(r.views)}</b> ditonton · <b className="text-zinc-100">{fmt(r.pops)}</b> popunder
+                    <b style={{ color: TEAL }}>{fmt(r.views)}</b> ditonton · <b className="text-zinc-100">{fmt(r.uniq)}</b> orang · <b className="text-zinc-100">{fmt(r.pops)}</b> popunder
                   </p>
                   <p className="text-[11px] tabular-nums text-zinc-500">
                     <PopBrands total={r.pops} exo={r.popsExo} wynq={r.popsWynq} fail={r.popsFail} className="" />
@@ -350,6 +350,7 @@ function VideoTable(props: {
                   <th className="pb-2 pr-3 font-medium">Thumbnail</th>
                   <th className="pb-2 pr-3 font-medium">Judul</th>
                   <th className="pb-2 pl-3 text-right font-medium">Ditonton</th>
+                  <th className="pb-2 pl-3 text-right font-medium">Orang</th>
                   <th className="pb-2 pl-3 text-right font-medium">Popunder</th>
                   <th className="pb-2 pl-3 font-medium">Tanggal upload</th>
                   <th className="pb-2 pl-3 font-medium">Kategori / server</th>
@@ -377,6 +378,7 @@ function VideoTable(props: {
                     <td className="py-2 pl-3 text-right font-semibold tabular-nums" style={{ color: TEAL }}>
                       {fmt(r.views)}
                     </td>
+                    <td className="py-2 pl-3 text-right tabular-nums text-zinc-300">{fmt(r.uniq)}</td>
                     <td className="py-2 pl-3 text-right tabular-nums text-zinc-200">
                       {fmt(r.pops)}
                       <PopBrands total={r.pops} exo={r.popsExo} wynq={r.popsWynq} fail={r.popsFail} />
@@ -414,7 +416,9 @@ function VideoTable(props: {
             </nav>
           ) : null}
           <p className="mt-3 text-[12px] text-zinc-500">
-            Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
+            Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Ditonton = berapa kali halaman video dibuka (orang yang sama
+            buka ulang ikut dihitung); Orang = pengunjung yang berbeda. Popunder cuma sekali per orang per video, Videy bisa beberapa kali (buka ulang tidak pop lagi), jadi bisa di bawah
+            Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
             (cadangan), Wynq (cadangan ke-3), dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
             menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>
