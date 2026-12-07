@@ -219,19 +219,66 @@ def _font(size):
     return ImageFont.load_default()
 
 
+def _add_pip_location_to_path():
+    """pip --user (or root's user site) can succeed while this process cannot see the package."""
+    try:
+        out = subprocess.check_output(
+            [sys.executable, "-m", "pip", "show", "pillow"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        out = ""
+    for line in out.splitlines():
+        if line.lower().startswith("location:"):
+            loc = line.split(":", 1)[1].strip()
+            if loc and os.path.isdir(loc) and loc not in sys.path:
+                sys.path.insert(0, loc)
+            break
+    try:
+        import site
+        user_site = site.getusersitepackages()
+        if user_site and os.path.isdir(user_site) and user_site not in sys.path:
+            sys.path.insert(0, user_site)
+    except Exception:
+        pass
+    ver = "python%s.%s" % sys.version_info[:2]
+    for candidate in (
+        os.path.expanduser(f"~/.local/lib/{ver}/site-packages"),
+        f"/root/.local/lib/{ver}/site-packages",
+    ):
+        if os.path.isdir(candidate) and candidate not in sys.path:
+            sys.path.insert(0, candidate)
+
+
 def ensure_pil():
     try:
         from PIL import Image, ImageDraw, ImageFont  # noqa: F401
         return True
     except ImportError:
         pass
-    try:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pillow"])
-        from PIL import Image, ImageDraw, ImageFont  # noqa: F401
-        return True
-    except Exception as err:
-        print(f"pillow missing: {err}")
-        return False
+    install_cmds = (
+        [sys.executable, "-m", "pip", "install", "--quiet", "pillow"],
+        [sys.executable, "-m", "pip", "install", "--quiet", "--user", "pillow"],
+        [sys.executable, "-m", "pip", "install", "--quiet", "--user", "--break-system-packages", "pillow"],
+        [sys.executable, "-m", "pip", "install", "--quiet", "--break-system-packages", "pillow"],
+    )
+    last_err = None
+    for cmd in install_cmds:
+        try:
+            subprocess.check_call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        except Exception as err:
+            last_err = err
+            continue
+        _add_pip_location_to_path()
+        try:
+            from PIL import Image, ImageDraw, ImageFont  # noqa: F401
+            return True
+        except ImportError as err:
+            last_err = err
+            continue
+    print(f"pillow missing: {last_err}")
+    return False
 
 
 def _wrap(draw, text, font, max_w):
