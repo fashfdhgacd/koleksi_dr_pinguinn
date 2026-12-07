@@ -219,6 +219,7 @@ type HistoryItem = {
   at: number;
   file: string;
   watch: string;
+  pending?: boolean;
 };
 type HistoryCounts = Record<HistoryStatus, { total: number; today: number }>;
 const HISTORY_FILTERS: { id: HistoryStatus; label: string }[] = [
@@ -381,6 +382,7 @@ function HistoryPanel({ secret }: { secret: string }) {
                   <p className="mt-1 truncate font-mono text-[12px] text-zinc-500">{r.id}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <HistoryBadge status={r.status} />
+                    {r.pending ? <span className="text-[12px] leading-snug text-amber-300/80">Menunggu tayang (maks. 1 jam)</span> : null}
                     <span className="text-[12px] leading-snug text-zinc-500">
                       {r.channel ? sourceLabel(r.channel) : "—"}
                       {r.at ? ` · ${timeWib(r.at)}` : ""}
