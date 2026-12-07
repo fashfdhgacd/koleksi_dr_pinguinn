@@ -135,6 +135,9 @@ export function reviewPriority(reason = "", title = "") {
  *  - "masked-school-term"     → source page unavailable, real word unknown (stays hidden).
  */
 export const HIDDEN_IDS = {
+  "LewxqxkD1": "dead-videy-mp4",
+  "OeEV6PNB1": "dead-videy-mp4",
+  "YN3mhBsg1": "dead-videy-mp4",
   "Em515XVv1": "dead-videy-mp4",
   "k6E8vbhY1": "dead-videy-mp4",
   "mmIsX3Ae1": "dead-videy-mp4",
