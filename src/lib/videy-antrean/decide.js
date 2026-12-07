@@ -91,16 +91,43 @@ export function chunkItems(items, size = APPROVE_CHUNK) {
   return out;
 }
 
+/** Share of the daily cap and of each run's allowance that gay-tagged items may take. */
+export const GAY_SHARE = 0.1;
+
+/** @param {unknown} limit */
+export function gayAllowance(limit) {
+  return Math.max(0, Math.floor(Math.max(0, Number(limit) || 0) * GAY_SHARE));
+}
+
 /**
  * Fill a run's allowance with real-caption items first (all sources), then caption-less ones.
  * Within each tier, first fill each source up to its daily share, then spread leftover slots
  * evenly (round-robin, starting at the rotated order) across every source that still has unused items.
+ * Gay-tagged items are held back and may take at most ~10% of the run (and of the day's cap).
  *
- * @param {{id: string, caption?: string, title?: string, source: string}[]} items
- * @param {{allowance: number, budget: Record<string, number>, order: string[], ceilingLeft?: Record<string, number>}} caps
- * @returns {{id: string, caption?: string, title?: string, source: string}[]}
+ * @param {{id: string, caption?: string, title?: string, source: string, gay?: boolean}[]} items
+ * @param {{allowance: number, budget: Record<string, number>, order: string[], ceilingLeft?: Record<string, number>, gayRun?: number, gayLeft?: number}} caps
+ * @returns {{id: string, caption?: string, title?: string, source: string, gay?: boolean}[]}
  */
 export function pickForQuota(items, caps) {
+  const allowance = Math.max(0, Math.floor(Number(caps.allowance) || 0));
+  const list = Array.isArray(items) ? items : [];
+  const gayItems = list.filter((i) => i.gay === true);
+  if (!gayItems.length) return pickBalanced(list, caps);
+  const normal = list.filter((i) => i.gay !== true);
+  const runCap = caps.gayRun != null ? Math.max(0, Math.floor(Number(caps.gayRun))) : gayAllowance(allowance);
+  const dayLeft = caps.gayLeft != null ? Math.max(0, Math.floor(Number(caps.gayLeft))) : runCap;
+  const reserve = Math.min(runCap, dayLeft, gayItems.length, allowance);
+  const normalOut = pickBalanced(normal, { ...caps, allowance: Math.max(0, allowance - reserve) });
+  const gayOut = pickBalanced(gayItems, { ...caps, allowance: Math.min(reserve, Math.max(0, allowance - normalOut.length)) });
+  return [...normalOut, ...gayOut];
+}
+
+/**
+ * @param {{id: string, caption?: string, title?: string, source: string, gay?: boolean}[]} items
+ * @param {{allowance: number, budget: Record<string, number>, order: string[], ceilingLeft?: Record<string, number>}} caps
+ */
+function pickBalanced(items, caps) {
   const allowance = Math.max(0, Math.floor(Number(caps.allowance) || 0));
   const budget = { ...(caps.budget || {}) };
   /** @type {Record<string, number>} */

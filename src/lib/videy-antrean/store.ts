@@ -25,7 +25,8 @@ const SCHEMA = [
      title text,
      post_id integer,
      first_at integer not null,
-     updated_at integer not null
+     updated_at integer not null,
+     gay integer not null default 0
    )`,
   `create index if not exists videy_seen_queued_first on videy_seen (queued, first_at)`,
   `create index if not exists videy_seen_status_updated on videy_seen (status, updated_at)`,
@@ -41,7 +42,8 @@ const SCHEMA = [
      added_at integer not null,
      category text,
      flagged integer not null default 0,
-     reason text
+     reason text,
+     gay integer not null default 0
    )`,
   `create index if not exists videy_queue_added on videy_queue (added_at)`,
   `create table if not exists videy_channel (
@@ -88,7 +90,11 @@ async function migrateSeen(db: D1DatabaseLike) {
   const names = new Set((info.results || []).map((r) => r.name));
   if (!names.has("title")) await db.prepare("alter table videy_seen add column title text").run();
   if (!names.has("post_id")) await db.prepare("alter table videy_seen add column post_id integer").run();
+  if (!names.has("gay")) await db.prepare("alter table videy_seen add column gay integer not null default 0").run();
   await db.prepare("create index if not exists videy_seen_status_updated on videy_seen (status, updated_at)").run();
+  const qinfo = await db.prepare("pragma table_info(videy_queue)").all<{ name: string }>();
+  const qnames = new Set((qinfo.results || []).map((r) => r.name));
+  if (!qnames.has("gay")) await db.prepare("alter table videy_queue add column gay integer not null default 0").run();
 }
 
 export type QueueRow = {
@@ -103,6 +109,7 @@ export type QueueRow = {
   category: string;
   flagged: number;
   reason: string;
+  gay: number;
 };
 
 export async function getDailyCap(db: D1DatabaseLike): Promise<number> {
@@ -121,15 +128,17 @@ export async function setDailyCap(db: D1DatabaseLike, value: unknown): Promise<n
 
 export async function counts(db: D1DatabaseLike, now = Date.now()) {
   const day = utcDayStart(now);
-  const [p, t, a] = await Promise.all([
+  const [p, t, a, g] = await Promise.all([
     db.prepare("select count(*) as n, sum(flagged) as f from videy_queue").first<{ n: number; f: number | null }>(),
     db.prepare("select count(*) as n from videy_seen where queued = 1 and first_at >= ?").bind(day).first<{ n: number }>(),
     db.prepare("select count(*) as n from videy_seen where status = 'approved' and updated_at >= ?").bind(day).first<{ n: number }>(),
+    db.prepare("select count(*) as n from videy_seen where queued = 1 and first_at >= ? and coalesce(gay,0) = 1").bind(day).first<{ n: number }>(),
   ]);
   return {
     pending: Number(p?.n) || 0,
     flagged: Number(p?.f) || 0,
     today: Number(t?.n) || 0,
+    todayGay: Number(g?.n) || 0,
     approvedToday: Number(a?.n) || 0,
     dayStart: day,
   };
@@ -173,14 +182,15 @@ export type SeenOpts = {
   title?: string;
   postId?: number;
   now?: number;
+  gay?: boolean;
 };
 
 export function seenInsert(db: D1DatabaseLike, id: string, status: string, opts: SeenOpts = {}) {
   const now = opts.now ?? Date.now();
   return db
     .prepare(
-      `insert into videy_seen (id_lc, id, status, channel, queued, reason, video_id, title, post_id, first_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id_lc) do nothing`,
+      `insert into videy_seen (id_lc, id, status, channel, queued, reason, video_id, title, post_id, first_at, updated_at, gay)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id_lc) do nothing`,
     )
     .bind(
       id.toLowerCase(),
@@ -194,6 +204,7 @@ export function seenInsert(db: D1DatabaseLike, id: string, status: string, opts:
       opts.postId || null,
       now,
       now,
+      opts.gay ? 1 : 0,
     );
 }
 
@@ -257,7 +268,7 @@ export async function queueAllPending(db: D1DatabaseLike, limit = 5000): Promise
   const res = await db
     .prepare(
       `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
-              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason, coalesce(gay,0) as gay
        from videy_queue order by added_at asc, num asc limit ?`,
     )
     .bind(Math.max(1, Math.min(8000, Math.floor(Number(limit) || 5000))))
@@ -267,6 +278,30 @@ export async function queueAllPending(db: D1DatabaseLike, limit = 5000): Promise
 
 export function queueDelete(db: D1DatabaseLike, id: string) {
   return db.prepare("delete from videy_queue where id_lc = ?").bind(id.toLowerCase());
+}
+
+export function seenDelete(db: D1DatabaseLike, id: string) {
+  return db.prepare("delete from videy_seen where id_lc = ?").bind(id.toLowerCase());
+}
+
+export function clearBlockAuthors(db: D1DatabaseLike) {
+  return db.prepare("delete from videy_block_author");
+}
+
+export type SeenRejectRow = { id: string; channel: string; reason: string };
+
+/** Rows the old hard gay filter marked rejected (not owner reviews). */
+export async function gayFilterRejected(db: D1DatabaseLike): Promise<SeenRejectRow[]> {
+  const res = await db
+    .prepare(
+      `select id, coalesce(channel,'') as channel, coalesce(reason,'') as reason
+       from videy_seen
+       where status = 'rejected'
+         and (reason = 'gay-author' or reason like 'gay:%' or reason = 'sweep:gay-author' or reason like 'sweep:gay:%')
+       limit 5000`,
+    )
+    .all<SeenRejectRow>();
+  return res.results || [];
 }
 
 export async function nextNum(db: D1DatabaseLike): Promise<number> {
@@ -289,9 +324,10 @@ export async function queueRows(db: D1DatabaseLike, offset: number, limit: numbe
   const res = await db
     .prepare(
       `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
-              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason, coalesce(gay,0) as gay
        from videy_queue
        order by case
+         when coalesce(gay,0) = 1 then 2
          when title not like 'Bokep Videy Indo %'
           and lower(trim(title)) != lower(id)
           and instr(trim(title), ' ') > 0
@@ -310,7 +346,7 @@ export async function queueGet(db: D1DatabaseLike, ids: string[]): Promise<Queue
   const res = await db
     .prepare(
       `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
-              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason, coalesce(gay,0) as gay
        from videy_queue where id_lc in (${ids.map(() => "?").join(",")})`,
     )
     .bind(...ids.map((id) => id.toLowerCase()))
@@ -333,13 +369,14 @@ export function queueInsert(
     flagged?: boolean;
     reason?: string;
     now?: number;
+    gay?: boolean;
   },
 ) {
   const now = row.now ?? Date.now();
   return db
     .prepare(
-      `insert into videy_queue (id, id_lc, num, title, caption, channel, post_id, posted_at, added_at, category, flagged, reason)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing`,
+      `insert into videy_queue (id, id_lc, num, title, caption, channel, post_id, posted_at, added_at, category, flagged, reason, gay)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing`,
     )
     .bind(
       row.id,
@@ -354,6 +391,7 @@ export function queueInsert(
       row.category || "videy",
       row.flagged ? 1 : 0,
       row.reason || null,
+      row.gay ? 1 : 0,
     );
 }
 

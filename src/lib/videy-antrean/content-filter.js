@@ -1,14 +1,18 @@
 /**
  * Shared content rules for Antrean Videy (collector + API + tests).
- *  - Drop gay / male-male / trans-fetish posts (text, hashtags, handle, display name).
+ *  - Tag gay / male-male posts (text, hashtags, handle, display name, known authors).
+ *    They are not dropped; the collector applies a small daily/run cap instead.
  *  - Lemmy: only NSFW communities or NSFW posts; drop news/general.
  *  - Nostr: require a videy link plus an adult signal; drop news/general.
- * No I/O here. Author blocklists may be passed in (config seed + D1).
+ * No I/O here.
  */
 import { sourceGroup } from "./config.js";
 
-/** Known posters of gay content, from real queue review (7 Dec 2026). */
-export const BLOCKED_AUTHORS = {
+/**
+ * Authors whose posts should be tagged gay (quota, not a block).
+ * From the 7 Dec 2026 queue review: URL-only posters with no caption to match.
+ */
+export const GAY_AUTHOR_HINTS = {
   bsky: ["mrincognito85.bsky.social", "domtopatl.bsky.social"],
   nostr: [],
 };
@@ -142,15 +146,12 @@ export function handleLooksGay(handle, displayName = "") {
 /**
  * @param {string} source
  * @param {string} author
- * @param {Record<string, string[]>} [extra] extra blocklists from D1
  */
-export function isBlockedAuthor(source, author, extra = {}) {
+export function isGayAuthor(source, author) {
   const src = String(source || "");
   const a = String(author || "").toLowerCase();
   if (!a) return false;
-  const seed = BLOCKED_AUTHORS[src] || [];
-  const more = extra[src] || [];
-  return [...seed, ...more].some((x) => authorMatch(String(x), a));
+  return (GAY_AUTHOR_HINTS[src] || []).some((x) => authorMatch(String(x), a));
 }
 
 function authorMatch(stored, author) {
@@ -175,17 +176,31 @@ export function hasAdultSignal(text, opts = {}) {
 }
 
 /**
+ * Tag a post as gay for the soft daily/run quota. Never a reason to drop it.
+ * @param {{source?: string, channel?: string, author?: string, handle?: string, displayName?: string, text?: string, title?: string, caption?: string, tags?: string[]}} item
+ */
+export function isGayItem(item = {}) {
+  const src = item.source || sourceGroup(item.channel) || "";
+  const author = String(item.author || item.handle || authorFromChannel(item.channel) || "").toLowerCase();
+  if (isGayAuthor(src, author)) return true;
+  if (handleLooksGay(item.handle || author, item.displayName || "")) return true;
+  return Boolean(gayHit(blobOf(item)));
+}
+
+/** True when videy_seen.reason was written by the old hard gay filter, not by the owner. */
+export function isBotGayRejectReason(reason) {
+  const r = String(reason || "");
+  return r === "gay-author" || r.startsWith("gay:") || r === "sweep:gay-author" || r.startsWith("sweep:gay:");
+}
+
+/**
  * Why this item should not enter (or stay in) the review queue. Empty string = keep.
- * @param {{source?: string, channel?: string, author?: string, handle?: string, displayName?: string, text?: string, title?: string, caption?: string, tags?: string[], nsfw?: boolean, blockedAuthors?: Record<string, string[]>}} item
+ * Gay matches are not a drop reason.
+ * @param {{source?: string, channel?: string, author?: string, handle?: string, displayName?: string, text?: string, title?: string, caption?: string, tags?: string[], nsfw?: boolean}} item
  */
 export function dropReason(item = {}) {
   const src = item.source || sourceGroup(item.channel) || "";
-  const author = String(item.author || item.handle || authorFromChannel(item.channel) || "").toLowerCase();
   const text = blobOf(item);
-  if (isBlockedAuthor(src, author, item.blockedAuthors || {})) return "gay-author";
-  if (handleLooksGay(item.handle || author, item.displayName || "")) return "gay-author";
-  const hit = gayHit(text);
-  if (hit) return `gay:${hit}`;
   if (src === "lemmy") {
     if (item.nsfw !== true) return "not-nsfw";
     if (isNewsOrNonPorn(text)) return "news";
