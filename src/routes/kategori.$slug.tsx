@@ -250,6 +250,7 @@ function RankingPage({
   loaderData: unknown;
   onPage: (next: number) => void;
 }) {
+  const publicHref = usePublicHref();
   const language = usePublicLanguage();
   const localText = usePublicText();
   const period = periodFromKey(periode);
@@ -311,6 +312,16 @@ function RankingPage({
               );
             })}
           </nav>
+          {rank.kind === "views" && page === 1 ? (
+            <div className="mt-2 flex flex-wrap gap-x-4 text-sm">
+              <a href={publicHref("/cari/bokep-videy-indo")} className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2">
+                {localText("Lihat Videy Indo paling ditonton →")}
+              </a>
+              <a href={publicHref("/kategori/videy")} className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2">
+                {localText("Video Videy Indo terbaru →")}
+              </a>
+            </div>
+          ) : null}
           {info ? (
             <p className="mt-2 text-xs text-zinc-500">
               {localText("Pertambahan")} {rank.kind === "views" ? localText("tayangan") : "suka"} {fmtDay(info.from)} – {fmtDay(info.to)}
