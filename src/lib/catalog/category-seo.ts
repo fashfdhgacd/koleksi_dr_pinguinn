@@ -290,14 +290,12 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
     title: `Bokep Indo Terbaru ${YEAR} - Video Pilihan Lainnya | ${TITLE_SUFFIX}`,
     description: `Bokep indo terbaru ${YEAR}: video pilihan lain yang tetap seru, langsung tonton di HP tanpa download.`,
   },
-  // 2026-11-30: visible <title>/<meta> on /kategori/videy come from overview-copy.ts (LocaleHead).
-  // This block is the JSON-LD / page-1 route-head fallback. Keep h1; drop "Viral" and "Link Videy"
-  // (those queries are tiny). Title follows the same query wording as the overview title.
+  // The localized overview adds the live catalog count when the loader provides it.
   videy: {
-    h1: "Bokep Videyindo & Videy Indo Terbaru",
-    intro: "Kumpulan bokep Videy Indo dalam satu katalog, diurut dari yang terbaru. Isinya kebanyakan video amatir dan viral Indonesia yang dulu beredar di Videy, dengan judul yang sudah dirapikan.",
-    title: `Bokep Videyindo & Videy Indo Terbaru | ${TITLE_SUFFIX}`,
-    description: "Bokep Videyindo dan Videy Indo terbaru di Koleksi Dr. Pinguin: video Videy amatir dan viral Indonesia, diurut dari yang baru masuk. 18+.",
+    h1: "Video Videy Indo",
+    intro: "Klip Videy Indo diurutkan dari yang baru masuk katalog. Durasi dan kualitas tercantum di halaman tonton jika datanya tersedia.",
+    title: `Video Videy Indo | ${TITLE_SUFFIX}`,
+    description: "Jelajahi video Videy Indo di Koleksi Dr. Pinguin, diurutkan dari yang baru masuk. Durasi dan kualitas tercantum jika tersedia. Khusus dewasa 18+.",
   },
   bokep: {
     h1: "Koleksi Dr. Pinguin Bokep",

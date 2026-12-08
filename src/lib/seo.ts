@@ -2,6 +2,7 @@ import type { PublicLanguage } from "./public-locale";
 import { publicationDate } from "./catalog/publication-date.js";
 import { findCategory } from "@/lib/catalog/categories";
 import { curatedDescription } from "@/lib/catalog/video-descriptions";
+import { fallbackTitleNumber } from "./videy-antrean/core.js";
 
 export const SITE_ORIGIN = "https://koleksidrpinguin.com";
 export const SITE_NAME = "Koleksi Dr. Pinguin";
@@ -249,7 +250,7 @@ export type SeoVideoInput = {
 };
 
 export function numberedVideyDescription(item: SeoVideoInput, language: PublicLanguage): string {
-  const number = /^Bokep Videy Indo (\d+)$/i.exec(withoutDomainSuffix(item.title))?.[1];
+  const number = fallbackTitleNumber(withoutDomainSuffix(item.title));
   if (!number) return "";
   const intro = {
     id: `Tonton klip nomor ${number} dari arsip Videy di Koleksi Dr. Pinguin.`,

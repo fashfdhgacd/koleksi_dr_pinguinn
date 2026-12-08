@@ -7,6 +7,7 @@
  * No I/O here.
  */
 import { sourceGroup } from "./config.js";
+import { fallbackTitleNumber } from "./core.js";
 
 /**
  * Authors whose posts should be tagged gay (quota, not a block).
@@ -94,16 +95,14 @@ const NEWS_RE =
 const ADULT_RE =
   /\bbokep\b|\bporno?\b|\bnsfw\b|\bxxx\b|\bsex(?:y|ual)?\b|\bsange\b|\bngentot\b|\bmemek\b|\bcolmek\b|\bmesum\b|\bhijab\b|\bjilbab\b|\btante\b|\b18\s*\+|\bonlyfans\b|\bopenbo\b|\btoket\b|\bcewek\b|\bwanita\b|\bamateur\b|\bmallu\b|\bblowjob\b|\bdoggy\b|\bcreampie\b|\bviral indo\b|\bngocok\b|\bhot (?:girl|wife|mms)\b/i;
 
-const FALLBACK_TITLE_RE = /^Bokep Videy Indo \d{4}$/i;
-
 function norm(s) {
   return String(s || "").replace(/\s+/g, " ").trim();
 }
 
-/** Stored queue titles like "Bokep Videy Indo 0123" are not real captions. */
+/** Ignore generated queue titles when checking the content of a post. */
 function realText(s) {
   const t = norm(s);
-  return FALLBACK_TITLE_RE.test(t) ? "" : t;
+  return fallbackTitleNumber(t) ? "" : t;
 }
 
 function blobOf(item) {

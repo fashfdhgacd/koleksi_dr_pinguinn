@@ -14,6 +14,7 @@ import {
   gayAllowance,
   isRealCaption,
   pickForQuota,
+  preferCaptionedPost,
   shouldMarkMati,
   workerHint,
 } from "./decide.js";
@@ -83,7 +84,7 @@ test("daily cap: per-run share, hard stop at cap, backlog pause, owner clamp", (
 });
 
 test("fallback title and 07.00 WIB day start", () => {
-  assert.equal(fallbackTitle(123), "Bokep Videy Indo 0123");
+  assert.equal(fallbackTitle(123), "Koleksi Videy #0123");
   // 06:59 WIB on 7 Dec still belongs to the 6 Dec (UTC) day; 07:00 WIB starts 7 Dec.
   assert.equal(utcDayStart(Date.parse("2026-12-06T23:59:00Z")), Date.parse("2026-12-06T00:00:00Z"));
   assert.equal(utcDayStart(Date.parse("2026-12-07T00:00:00Z")), Date.parse("2026-12-07T00:00:00Z"));
@@ -157,14 +158,27 @@ test("parses Bluesky and Reddit public JSON into videy ids and captions", () => 
 
 test("fallback title is used instead of the raw videy id", () => {
   assert.equal(isFallbackTitle("Bokep Videy Indo 0216"), true);
+  assert.equal(isFallbackTitle("Koleksi Videy #0216"), true);
   assert.equal(isFallbackTitle("Tante di kos"), false);
   assert.equal(isRealCaption("Tante di kos", "e3L51aGL1"), true);
   assert.equal(isRealCaption("e3L51aGL1", "e3L51aGL1"), false);
   assert.equal(isRealCaption("Bokep Videy Indo 0216", "e3L51aGL1"), false);
+  assert.equal(isRealCaption("Koleksi Videy 0216", "e3L51aGL1"), false);
   assert.equal(isRealCaption("", "e3L51aGL1"), false);
-  assert.equal(displayTitle("e3L51aGL1", "e3L51aGL1", 216), "Bokep Videy Indo 0216");
-  assert.equal(displayTitle("", "e3L51aGL1", 7), "Bokep Videy Indo 0007");
+  assert.equal(displayTitle("e3L51aGL1", "e3L51aGL1", 216), "Koleksi Videy #0216");
+  assert.equal(displayTitle("", "e3L51aGL1", 7), "Koleksi Videy #0007");
   assert.equal(displayTitle("Tante di kos", "e3L51aGL1", 7), "Tante di kos");
+});
+
+test("a duplicate can provide a usable caption for the same exact Videy ID", () => {
+  const bare = { id: "AbCdEfGh1", caption: "" };
+  const titled = { id: bare.id, caption: "Sesi karaoke di Bandung" };
+  assert.equal(preferCaptionedPost(bare, titled), true);
+  assert.equal(preferCaptionedPost({ ...titled, useCaption: false }, titled), true);
+  assert.equal(preferCaptionedPost(titled, { ...titled, caption: "Sesi karaoke" }), false);
+  assert.equal(preferCaptionedPost(bare, { ...titled, useCaption: false }), false);
+  assert.equal(preferCaptionedPost(bare, { ...titled, id: bare.id.toLowerCase() }), false);
+  assert.equal(preferCaptionedPost(bare, { ...titled, caption: "Koleksi Videy #0216" }), false);
 });
 
 test("Worker-only 404 or timeout is never enough to mark Mati (false-dead)", () => {

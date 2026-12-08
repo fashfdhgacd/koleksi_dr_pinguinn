@@ -26,7 +26,7 @@ import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
-import { gayAllowance, isRealCaption, pickForQuota } from "../src/lib/videy-antrean/decide.js";
+import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
@@ -610,13 +610,11 @@ async function main() {
 
   // 3) Gather every new candidate, check captioned links first (so the check budget is
   //    spent on titled posts), then pick the daily quota caption-first across all sources.
-  const candidates = [];
-  const candSeen = new Set();
+  const candidatesById = new Map();
   const pushCand = (id, caption, channel, post, at, useCap, source, extra = {}) => {
-    const k = String(id || "").toLowerCase();
-    if (!id || !unknown.has(id) || candSeen.has(k)) return;
-    candSeen.add(k);
-    candidates.push({
+    if (!id || !unknown.has(id)) return;
+    const key = id.toLowerCase();
+    const candidate = {
       id,
       caption: caption || "",
       channel,
@@ -630,7 +628,11 @@ async function main() {
       tags: extra.tags,
       nsfw: extra.nsfw,
       author: extra.author,
-    });
+    };
+    const first = candidatesById.get(key);
+    if (!first || (preferCaptionedPost(first, candidate) && !shouldDrop(candidate))) {
+      candidatesById.set(key, candidate);
+    }
   };
   for (const r of reads) {
     for (const p of r.fresh) for (const l of postLinks(p)) pushCand(l.id, l.caption, r.name, p.post, p.at, useCaption.get(r.name) !== false, r.name);
@@ -639,6 +641,7 @@ async function main() {
   for (const it of otherItems) {
     pushCand(it.id, it.caption, it.channel, 0, it.at, true, sourceGroup(it.channel) || it.source, it);
   }
+  const candidates = [...candidatesById.values()];
   // Check order: captioned first, then caption-less; inside each tier take one link per source in
   // turn (round-robin over the rotated source order) so a big archive cannot use up the whole
   // check budget before the small sources get looked at.

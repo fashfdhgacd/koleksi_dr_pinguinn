@@ -329,6 +329,7 @@ export async function queueRows(db: D1DatabaseLike, offset: number, limit: numbe
        order by case
          when coalesce(gay,0) = 1 then 2
          when title not like 'Bokep Videy Indo %'
+          and title not like 'Koleksi Videy #%'
           and lower(trim(title)) != lower(id)
           and instr(trim(title), ' ') > 0
           and length(trim(title)) >= 6
