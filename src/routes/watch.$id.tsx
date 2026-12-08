@@ -2,6 +2,7 @@ import { curatedSeoTitle } from "@/lib/catalog/video-descriptions";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { categorySlugFor } from "@/lib/catalog/category-seo";
 import { findCategory } from "@/lib/catalog/categories";
+import { isVideyItem, videyFileOf } from "@/lib/catalog/embed";
 import { queryCatalog } from "@/lib/catalog/service";
 import { jsonLdString } from "@/lib/json-ld";
 import {
@@ -113,22 +114,26 @@ export const Route = createFileRoute("/watch/$id")({
     const image = item ? seoVideoThumbnail(item.id, item.thumbnail) : DEFAULT_OG;
     const url = item ? `${SITE_ORIGIN}/watch/${item.id}` : SITE_ORIGIN;
     const pageUrl = item ? SITE_ORIGIN + localizedPath(`/watch/${item.id}`, match.context.watchLanguage) : url;
-    const server = item && pickServer(item, match.search.s);
-    const embedUrl = item && !isGoneVideo(server?.id ?? item.id)
-      ? (server?.url || item.video_url || item.qualities?.[0]?.url || "").trim() || null
-      : null;
-    const mediaExtension = embedUrl?.match(/\.(mp4|m4v|webm|mov)(?:$|[?#])/i)?.[1]?.toLowerCase();
-    const contentUrl = mediaExtension ? embedUrl : null;
+    const useVideyPlayer = item && isVideyItem(item);
+    const server = item && !useVideyPlayer ? pickServer(item, match.search.s) : null;
+    let mediaUrl: string | null = null;
+    if (item && !isGoneVideo(server?.id ?? item.id)) {
+      mediaUrl = useVideyPlayer
+        ? videyFileOf(item)
+        : (server?.url || item.video_url || item.qualities?.[0]?.url || "").trim() || null;
+    }
+    const mediaExtension = mediaUrl?.match(/\.(mp4|m4v|webm|mov)(?:$|[?#])/i)?.[1]?.toLowerCase();
+    const contentUrl = mediaExtension ? mediaUrl : null;
     const videoType = mediaExtension === "webm" ? "video/webm"
       : mediaExtension === "mov" ? "video/quicktime"
       : mediaExtension ? "video/mp4" : "text/html";
-    const videoMetas = embedUrl && /^https?:\/\//i.test(embedUrl) ? [
-      { property: "og:video", content: embedUrl },
-      ...(/^https:\/\//i.test(embedUrl) ? [{ property: "og:video:secure_url", content: embedUrl }] : []),
+    const videoMetas = mediaUrl && /^https?:\/\//i.test(mediaUrl) ? [
+      { property: "og:video", content: mediaUrl },
+      ...(/^https:\/\//i.test(mediaUrl) ? [{ property: "og:video:secure_url", content: mediaUrl }] : []),
       { property: "og:video:type", content: videoType },
       { property: "og:video:image", content: image },
     ] : [];
-    const jsonLd = item && embedUrl && !item.noindex
+    const jsonLd = item && mediaUrl && !item.noindex
       ? videoJsonLd({
           id: item.id,
           pageUrl,
@@ -136,7 +141,7 @@ export const Route = createFileRoute("/watch/$id")({
           description,
           thumbnail: item.thumbnail,
           category: item.category,
-          embedUrl: contentUrl ? null : embedUrl,
+          embedUrl: contentUrl ? null : mediaUrl,
           contentUrl,
           durationSec: item.duration,
           views: item.views,

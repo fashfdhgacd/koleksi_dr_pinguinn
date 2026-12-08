@@ -1,4 +1,5 @@
 import { DRP_SOURCES, drpKindOfUrl } from "./drp-hosts.js";
+import type { VideoDetail } from "./types";
 
 export type PlayMode = "video" | "iframe";
 
@@ -29,6 +30,22 @@ function videyCdns(id: string): string[] {
   const mov = `https://cdn.videy.co/${id}.mov`;
   const mp4 = `https://cdn.videy.co/${id}.mp4`;
   return id.length === 9 && id.charAt(8) === "2" ? [mov, mp4] : [mp4, mov];
+}
+
+/** These details use the native Videy player on the watch page. */
+export function isVideyItem(item: VideoDetail): boolean {
+  return item.creator === "Videy" || item.category === "videy";
+}
+
+/** Direct file used by both the Videy player and watch-page metadata. */
+export function videyFileOf(item: VideoDetail): string {
+  const urls = [item.video_url, ...item.qualities.map((q) => q.url)].filter((u): u is string => Boolean(u));
+  const direct = urls.find((u) => /^https:\/\/cdn\d*\.videy\.co\/[A-Za-z0-9]+\.(mp4|mov)$/i.test(u));
+  if (direct) return direct.replace(/^https:\/\/cdn\d*\./i, "https://cdn.");
+  // Videy mirror file (cdn2.aceimg.com/<id>.mp4): played exactly as stored.
+  const mirror = urls.find((u) => /^https:\/\/cdn\d*\.aceimg\.com\/[A-Za-z0-9]+\.mp4$/i.test(u));
+  if (mirror) return mirror;
+  return `https://cdn.videy.co/${encodeURIComponent(item.id)}.mp4`;
 }
 
 export function hostLabel(url: string): string {

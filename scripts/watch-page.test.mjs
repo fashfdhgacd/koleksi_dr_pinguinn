@@ -116,6 +116,34 @@ describe("watch page", () => {
     assert.match(html, /<noscript><iframe[^>]+src="https:\/\/playmogo\.com\/e\/test-copy"/);
   });
 
+  it("uses the same direct Videy file in the player, VideoObject, and Open Graph", async () => {
+    const { Route } = await vite.ssrLoadModule("/src/routes/watch.$id.tsx");
+    const { VideyPlayer } = await vite.ssrLoadModule("/src/components/video/videy-player.tsx");
+    const id = "AbCdEfGh2";
+    const watchUrl = `https://videy.co/v/?id=${id}`;
+    const base = { ...video, id, category: "videy", uploadDate: "2026-01-01" };
+    const mirror = `https://cdn2.aceimg.com/${id}.mp4`;
+    const cases = [
+      { url: `https://cdn2.videy.co/${id}.mov`, variants: [], file: `https://cdn.videy.co/${id}.mov`, type: "video/quicktime" },
+      { url: watchUrl, variants: [{ url: mirror }], file: mirror, type: "video/mp4" },
+      { url: watchUrl, variants: [], file: `https://cdn.videy.co/${id}.mp4`, type: "video/mp4" },
+    ];
+    for (const { url, variants, file, type } of cases) {
+      const item = { ...base, video_url: url, qualities: variants };
+      const html = renderToStaticMarkup(createElement(VideyPlayer, { item }));
+      const playerUrl = /<source\s[^>]*src="([^"]+)"/.exec(html)?.[1];
+      const context = Route.options.beforeLoad({ location: { publicHref: `/watch/${id}` } });
+      const head = Route.options.head({ loaderData: { ok: true, type: "detail", item }, match: { context, search: {} } });
+      const structured = JSON.parse(head.scripts[0].children);
+      assert.equal(playerUrl, file);
+      assert.equal(structured.contentUrl, file);
+      assert.equal(structured.embedUrl, undefined);
+      assert.equal(head.meta.find(m => m.property === "og:video").content, file);
+      assert.equal(head.meta.find(m => m.property === "og:video:secure_url").content, file);
+      assert.equal(head.meta.find(m => m.property === "og:video:type").content, type);
+    }
+  });
+
   it("shows the owner's manual description instead of the generated one", async () => {
     const manual = "Deskripsi manual dari pemilik untuk video contoh ini, ditulis sendiri.";
     const html = await renderWatch({ ...video, description: manual });
