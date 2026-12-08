@@ -1,3 +1,4 @@
+import type { PublicLanguage } from "./public-locale";
 import { publicationDate } from "./catalog/publication-date.js";
 import { findCategory } from "@/lib/catalog/categories";
 import { curatedDescription } from "@/lib/catalog/video-descriptions";
@@ -225,8 +226,8 @@ export function manualDescription(item: Pick<SeoVideoInput, "description">): str
  * Manual pemilik (/pemilik) selalu menang. Kalau kosong: teks kurasi per id, lalu kalimat yang
  * beda tiap video (judul sekali, kategori, durasi, sumber). Judul halaman tidak diubah.
  */
-export function publicWatchDescription(item: SeoVideoInput, max = 0): string {
-  const text = editorialWatchDescription(item) || generatedWatchDescription(item);
+export function publicWatchDescription(item: SeoVideoInput, max = 0, language: PublicLanguage = "id"): string {
+  const text = editorialWatchDescription(item) || numberedVideyDescription(item, language) || generatedWatchDescription(item);
   return max > 0 ? clipAtWord(text, max) : text;
 }
 
@@ -246,6 +247,26 @@ export type SeoVideoInput = {
   quality?: string | null;
   subjects?: string[] | null;
 };
+
+export function numberedVideyDescription(item: SeoVideoInput, language: PublicLanguage): string {
+  const number = /^Bokep Videy Indo (\d+)$/i.exec(withoutDomainSuffix(item.title))?.[1];
+  if (!number) return "";
+  const intro = {
+    id: `Tonton klip nomor ${number} dari arsip Videy di Koleksi Dr. Pinguin.`,
+    ms: `Tonton klip nombor ${number} daripada koleksi Videy di Koleksi Dr. Pinguin.`,
+    en: `Watch clip ${number} from the Videy archive on Koleksi Dr. Pinguin.`,
+  };
+  const seconds = Math.floor(item.duration || 0);
+  const duration = Number.isFinite(seconds) && seconds > 0
+    ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+    : "";
+  const quality = item.quality?.trim();
+  const details = [
+    duration && `${{ id: "Durasi", ms: "Tempoh", en: "Runtime" }[language]} ${duration}`,
+    quality && /^\d{3,4}p$|^(?:HD|Full HD|UHD|4K)$/i.test(quality) && quality,
+  ].filter(Boolean);
+  return details.length ? `${intro[language]} ${details.join(" · ")}.` : intro[language];
+}
 
 /** Teks kurasi per id, hanya kalau lolos filter yang sama dengan deskripsi manual. */
 function curatedWatchText(id?: string | null): string {

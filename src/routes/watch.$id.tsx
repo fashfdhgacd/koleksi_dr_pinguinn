@@ -101,11 +101,13 @@ export const Route = createFileRoute("/watch/$id")({
             title: cleanDisplayTitle(item.title),
             category: item.category,
             duration: item.duration,
+            quality: item.quality,
             description: item.description,
             creator: item.creator,
             year: item.year,
           },
           160,
+          match.context.watchLanguage,
         )
       : "Koleksi bokep Indo Dr. Pinguin. Konten 18+.";
     const image = item ? seoVideoThumbnail(item.id, item.thumbnail) : DEFAULT_OG;
