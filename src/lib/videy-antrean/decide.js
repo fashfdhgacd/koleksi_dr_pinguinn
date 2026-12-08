@@ -1,17 +1,14 @@
 /**
  * Pure rules for Antrean Videy (no I/O). Used by the collector, the /pemilik API, and tests.
  */
-import { fallbackTitle, isUsableTitle } from "./core.js";
+import { fallbackTitle, fallbackTitleNumber, isUsableTitle } from "./core.js";
 
 /** Client and server approve at most this many items per HTTP call so a Worker request stays short. */
 export const APPROVE_CHUNK = 5;
 
-/** Fallback pattern: "Bokep Videy Indo 0123". */
-export const FALLBACK_TITLE_RE = /^Bokep Videy Indo \d{4}$/i;
-
 /** @param {unknown} title */
 export function isFallbackTitle(title) {
-  return FALLBACK_TITLE_RE.test(String(title || "").trim());
+  return Boolean(fallbackTitleNumber(title));
 }
 
 /**
@@ -24,6 +21,17 @@ export function isRealCaption(title, id = "") {
   if (!t || isFallbackTitle(t)) return false;
   if (id && t.toLowerCase() === String(id).toLowerCase()) return false;
   return isUsableTitle(t);
+}
+
+/**
+ * A later post can supply a title only for the exact same, case-sensitive media ID.
+ * @param {{id: string, caption?: string, useCaption?: boolean}} first
+ * @param {{id: string, caption?: string, useCaption?: boolean}} later
+ */
+export function preferCaptionedPost(first, later) {
+  return first.id === later.id &&
+    later.useCaption !== false && isRealCaption(later.caption, later.id) &&
+    (first.useCaption === false || !isRealCaption(first.caption, first.id));
 }
 
 /**

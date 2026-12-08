@@ -128,6 +128,16 @@ describe("watch page", () => {
 describe("manual description (seo.ts)", () => {
   const base = { id: "test-video", title: "Judul Contoh", category: "jilbab", duration: 120 };
 
+  it("uses localized descriptions for both numbered Videy title formats", async () => {
+    const { publicWatchDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    for (const title of ["Bokep Videy Indo 1251", "Koleksi Videy #1251"]) {
+      const item = { ...base, title: `${title} - koleksidrpinguin.com`, category: "videy", quality: "720p" };
+      assert.match(publicWatchDescription(item, 160, "id"), /nomor 1251.*Durasi 2:00 · 720p/);
+      assert.match(publicWatchDescription(item, 160, "ms"), /nombor 1251.*Tempoh 2:00 · 720p/);
+      assert.match(publicWatchDescription(item, 160, "en"), /clip 1251.*Runtime 2:00 · 720p/);
+    }
+  });
+
   it("uses a non-empty manual description for the page text and meta", async () => {
     const { publicWatchDescription, resolveVideoSeoDescription } =
       await vite.ssrLoadModule("/src/lib/seo.ts");

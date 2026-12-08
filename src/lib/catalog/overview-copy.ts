@@ -12,15 +12,21 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     en: { heading: "Koleksi Dr. Pinguin: Indo, Malay, JAV & AI Videos", intro: "Koleksi Dr. Pinguin collects Indonesian, Malay, Videy, JAV, AI drama, and hentai videos in one catalogue. Videos come from IndoAV, UserBokep, Videy, and other hosts. New titles are added every day and play directly on your phone. Adults 18+ only.", description: "Koleksi Dr. Pinguin: # Indonesian, Malay, Videy, JAV, AI drama and hentai videos on koleksidrpinguin.com, newest first. Updated daily, adults 18+ only." },
   },
   "/kategori/videy": {
-    // 2026-12-06: GSC 6 Nov–5 Dec, all on this page at position 8–9: "bokep videyindo" 279 impressions,
-    // "bokep videy indo" 251, "videy indo bokep" 163, "bokep videy" 153, "videyindo bokep" 149,
-    // "bokepvidey" 76 (position 18), "bokep indo videyindo" 69, "videybokep" 16. About half of them come
-    // from outside MY/ID/SG. Indonesian title leads with "videyindo" (the top query); Malay title uses the
-    // same Indonesian words because Malaysian searchers type them. No instructional copy.
-    id: { heading: "Bokep Videyindo & Videy Indo Terbaru", title: "Bokep Videyindo & Videy Indo Terbaru", intro: "Kumpulan bokep Videy Indo dalam satu katalog, diurut dari yang terbaru. Isinya kebanyakan video amatir dan viral Indonesia yang dulu beredar di Videy, dengan judul yang sudah dirapikan. Sering dicari juga sebagai videyindo, bokepvidey atau videy bokep.", description: "Bokep Videyindo dan Videy Indo terbaru di Koleksi Dr. Pinguin: # video Videy amatir dan viral Indonesia, diurut dari yang baru masuk. 18+." },
-    ms: { heading: "Bokep Videy Indo & Videyindo Terkini", title: "Bokep Videy Indo & Videyindo Terkini", intro: "Koleksi bokep Videy Indo dalam satu katalog, disusun dari yang terbaharu. Kebanyakannya video amatur dan viral Indonesia yang pernah tersebar di Videy, dengan tajuk yang sudah dikemas kini.", description: "Bokep Videy Indo dan Videyindo terkini di Koleksi Dr. Pinguin: # video Videy amatur dan viral Indonesia, disusun dari yang terbaharu. 18+." },
-    // GSC 6 Nov–5 Dec 2026: "videyindo porn" 34 impressions and "videyindo xxx" 9, mostly US, at position ~8 with 0 clicks.
-    en: { heading: "Latest Videy Indo Videos", title: "Videy Indo & Videyindo Porn Videos", intro: "Indonesian Videy and Videyindo clips in one place, newest first. Mostly amateur and viral videos from Indonesia.", description: "Videy Indo and Videyindo porn videos on Koleksi Dr. Pinguin. # Indonesian Videy clips, newest first, streamable on your phone. 18+." },
+    id: {
+      heading: "Video Videy Indo",
+      intro: "Klip Videy Indo diurutkan dari yang baru masuk katalog. Durasi dan kualitas tercantum di halaman tonton jika datanya tersedia.",
+      description: "Jelajahi # video Videy Indo di Koleksi Dr. Pinguin, diurutkan dari yang baru masuk. Durasi dan kualitas tercantum jika tersedia. Khusus dewasa 18+.",
+    },
+    ms: {
+      heading: "Klip Videy Indo",
+      intro: "Klip Videy Indo yang baru ditambah muncul di awal senarai. Halaman tontonan memaparkan tempoh dan resolusi jika maklumat itu tersedia.",
+      description: "Terokai # klip Videy Indo, dengan klip yang baru ditambah dipaparkan dahulu. Tempoh dan resolusi dinyatakan jika tersedia. Untuk dewasa 18+ sahaja.",
+    },
+    en: {
+      heading: "Videy Indo Videos",
+      intro: "Browse the Videy Indo catalogue with the latest additions first. Where available, the watch page lists each clip’s runtime and resolution.",
+      description: "Browse # Videy Indo clips, starting with the latest additions. Watch pages show runtime and resolution when available. For adults 18 and over.",
+    },
   },
   "/kategori/ojol": {
     // 2026-12-06: GSC 6 Nov–5 Dec: "bokep ojol indo" (11 impressions, position 12), "bokep ojol terbaru" (5, 18),

@@ -166,10 +166,15 @@ export function isUsableTitle(s) {
   return letters >= 6 && words >= 2;
 }
 
-/** Fallback title when a link has no usable caption: "Bokep Videy Indo 0123". */
+/** Collection number from a current or legacy fallback title. @param {unknown} title */
+export function fallbackTitleNumber(title) {
+  return /^(?:Koleksi Videy #?|Bokep Videy Indo )(\d+)$/i.exec(String(title || "").trim())?.[1] || "";
+}
+
+/** Fallback title when a link has no usable caption. */
 /** @param {number} n */
 export function fallbackTitle(n) {
-  return `Bokep Videy Indo ${String(Math.max(0, Math.floor(Number(n) || 0)) % 10000).padStart(4, "0")}`;
+  return `Koleksi Videy #${String(Math.max(0, Math.floor(Number(n) || 0)) % 10000).padStart(4, "0")}`;
 }
 
 /** Start (epoch ms) of the TrafficStars / UTC day that contains `ms` (= 07.00 WIB). */
