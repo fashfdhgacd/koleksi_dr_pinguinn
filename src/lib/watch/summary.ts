@@ -1,9 +1,9 @@
-import { cleanDisplayTitle, editorialWatchDescription, withoutDomainSuffix } from "@/lib/seo";
+import { cleanDisplayTitle, editorialWatchDescription, numberedVideyDescription, withoutDomainSuffix } from "@/lib/seo";
 import type { VideoDetail } from "@/lib/catalog/types";
 import type { PublicLanguage } from "@/lib/public-locale";
 
 export function watchSummary(item: VideoDetail, language: PublicLanguage, translate: (text: string) => string): string {
-  const authored = editorialWatchDescription(item);
+  const authored = editorialWatchDescription(item) || numberedVideyDescription(item, language);
   if (authored) return authored;
 
   const title = cleanDisplayTitle(withoutDomainSuffix(item.title));
