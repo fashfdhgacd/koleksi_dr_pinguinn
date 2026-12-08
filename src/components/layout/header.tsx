@@ -1,13 +1,13 @@
+import { usePublicText } from "@/lib/public-ui";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutGrid, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useDebounce } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
 import { BRAND_LOGO_SRC } from "@/lib/brand-logo";
 import { prefetchCatalog } from "@/lib/catalog/client";
-import { langSwitchForPath } from "@/lib/catalog/en-landing";
+import { LanguageSwitcher } from "./language-switcher";
 import { DEFAULT_PAGE_SIZE } from "@/lib/catalog/types";
 
 const QUICK_CATS = [
@@ -15,39 +15,11 @@ const QUICK_CATS = [
   { slug: "paling-ditonton", label: "Paling Banyak Ditonton" },
   { slug: "jav", label: "Jav" },
   { slug: "hentai", label: "Hentai" },
-  { slug: "ai-plus", label: "AI+" },
+  { slug: "ai-plus", label: "AI Drama" },
   { slug: "videy", label: "drpinguin videy" },
   { slug: "paling-disukai", label: "Paling Banyak Disukai" },
 ] as const;
 
-function LangSwitcher() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { lang, idHref, enHref } = langSwitchForPath(pathname);
-  const item = (href: string, label: string, current: boolean, hrefLang: string) => (
-    <a
-      href={href}
-      hrefLang={hrefLang}
-      lang={hrefLang}
-      aria-current={current ? "page" : undefined}
-      className={
-        current
-          ? "pixel rounded-none px-1.5 py-0.5 text-[11px] text-foreground"
-          : "pixel rounded-none px-1.5 py-0.5 text-[11px] text-white/70 hover:text-white"
-      }
-    >
-      {label}
-    </a>
-  );
-  return (
-    <nav aria-label="Language" className="flex shrink-0 items-center gap-0.5 border-l border-white/30 pl-2 sm:pl-3">
-      {item(idHref, "ID", lang === "id", "id")}
-      <span aria-hidden="true" className="text-[11px] text-white/40">
-        /
-      </span>
-      {item(enHref, "EN", lang === "en", "en")}
-    </nav>
-  );
-}
 
 export function Header({
   query,
@@ -56,11 +28,15 @@ export function Header({
   query?: string;
   category?: string;
 }) {
+  const localText = usePublicText();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Watch pages: the quick-nav chip row (and its outbound IndoAV chip) only pushes the player down.
+  const onWatchPage = pathname.startsWith("/watch/");
   const onCategoriesPage = pathname === "/kategori" || pathname.startsWith("/kategori/");
   const [draft, setDraft] = useState(query ?? "");
-  const debounced = useDebounce(draft, 400);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const submitted = useRef<string | undefined>(undefined);
   const quickActive = Boolean(category && QUICK_CATS.some((c) => c.slug === category));
   // Quick-nav row collapses on scroll-down and returns on scroll-up (or near the
   // top), so the sticky header stops eating ~17-30% of a phone viewport. The row
@@ -112,28 +88,31 @@ export function Header({
     };
   }, []);
 
-  useEffect(() => {
-    setDraft(query ?? "");
-  }, [query]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   useEffect(() => {
-    const next = debounced.trim();
-    const current = (query ?? "").trim();
-    if (next === current) return;
-    if (next.length === 1) return;
-    void navigate({
-      to: "/",
-      search: (prev) => {
-        if ((prev.q ?? "").trim() === next) return prev;
-        return {
-          ...prev,
-          q: next || undefined,
-          category: undefined,
-          page: undefined,
-        };
-      },
-    });
-  }, [debounced, navigate, query]);
+    const current = query ?? "";
+    if (submitted.current !== current) {
+      clearTimeout(timer.current);
+      setDraft(current);
+    }
+    submitted.current = undefined;
+  }, [query]);
+
+  function searchTitles(value: string) {
+    clearTimeout(timer.current);
+    const next = value.trim();
+    submitted.current = next;
+    void navigate({ to: "/", search: { q: next || undefined } });
+  }
+
+  function editSearch(value: string) {
+    setDraft(value);
+    clearTimeout(timer.current);
+    const next = value.trim();
+    if (next.length === 1 || next === (submitted.current ?? query ?? "")) return;
+    timer.current = setTimeout(() => searchTitles(value), 400);
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
@@ -141,12 +120,12 @@ export function Header({
         <Link
           to="/"
           search={{ q: undefined, category: undefined }}
-          aria-label="Koleksi Dr. Pinguin Bokep, M.S.B. (beranda)"
+          aria-label={localText("Koleksi Dr. Pinguin Bokep, M.S.B. (beranda)")}
           className="flex shrink-0 items-center gap-2"
         >
           <img
             src={BRAND_LOGO_SRC}
-            alt="Koleksi Dr. Pinguin Bokep"
+            alt={localText("Koleksi Dr. Pinguin Bokep")}
             width={32}
             height={32}
             style={{ imageRendering: "pixelated" }}
@@ -164,46 +143,42 @@ export function Header({
           className="relative min-w-0 flex-1"
           onSubmit={(e) => {
             e.preventDefault();
-            const next = draft.trim();
-            void navigate({
-              to: "/",
-              search: next ? { q: next, category: undefined } : { q: undefined, category: undefined },
-            });
+            searchTitles(draft);
           }}
         >
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted sm:left-3" />
           <Input
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Cari judul…"
+            onChange={(e) => editSearch(e.target.value)}
+            placeholder={localText("Cari judul…")}
             className="pixel h-10 rounded-none border border-white/40 bg-black pl-9 pr-9 text-xs shadow-none placeholder:text-white/45 focus-visible:border-white/80 focus-visible:ring-0 sm:h-11 sm:pl-10 sm:pr-10 sm:text-sm"
             type="search"
             enterKeyHint="search"
             autoComplete="off"
-            aria-label="Cari judul"
+            aria-label={localText("Cari judul")}
           />
           {draft ? (
             <button
               type="button"
               className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center text-muted"
-              onClick={() => setDraft("")}
-              aria-label="Hapus pencarian"
+              onClick={() => editSearch("")}
+              aria-label={localText("Hapus pencarian")}
             >
               <X className="size-4" />
             </button>
           ) : null}
         </form>
 
-        <LangSwitcher />
+        <LanguageSwitcher />
 
-        <Button variant="ghost" size="icon" asChild aria-label="Semua kategori" className="size-10 shrink-0 rounded-none border border-white/40 hover:border-white/80 hover:bg-transparent sm:size-11">
+        <Button variant="ghost" size="icon" asChild aria-label={localText("Semua kategori")} className="size-10 shrink-0 rounded-none border border-white/40 hover:border-white/80 hover:bg-transparent sm:size-11">
           <Link to="/kategori">
             <LayoutGrid className="size-5" />
           </Link>
         </Button>
       </div>
 
-      <nav
+      {onWatchPage ? null : <nav
         className={cn(
           // overflow-anchor:none — without it the browser's scroll anchoring
           // compensates for the collapsed row's height change by shifting
@@ -211,7 +186,7 @@ export function Header({
           "mx-auto max-w-[1600px] overflow-hidden px-3 [overflow-anchor:none] transition-[max-height,opacity] duration-200 ease-out sm:px-6",
           navHidden ? "max-h-0 opacity-0" : "max-h-20 opacity-100",
         )}
-        aria-label="Navigasi cepat"
+        aria-label={localText("Navigasi cepat")}
         // Clipped chips must leave the tab order and AT tree while hidden.
         inert={navHidden}
       >
@@ -222,8 +197,18 @@ export function Header({
               search={{ q: undefined, category: undefined }}
               className={chipClass(!query && !category && !onCategoriesPage)}
             >
-              Terbaru
+              {localText("Terbaru")}
             </Link>
+          </li>
+          <li className="shrink-0">
+            <a
+              href="https://www.indoav.com/"
+              target="_blank"
+              rel="noopener"
+              className={chipClass(false)}
+            >
+              IndoAV
+            </a>
           </li>
           {QUICK_CATS.map((cat) => (
             <li key={cat.slug} className="shrink-0">
@@ -248,17 +233,17 @@ export function Header({
                   })
                 }
               >
-                {cat.label}
+                {localText(cat.label)}
               </Link>
             </li>
           ))}
           <li className="shrink-0">
             <Link to="/kategori" className={chipClass(onCategoriesPage && !quickActive)}>
-              Kategori
+              {localText("Kategori")}
             </Link>
           </li>
         </ul>
-      </nav>
+      </nav>}
     </header>
   );
 }

@@ -1,5 +1,8 @@
+import type { PublicLanguage } from "./public-locale";
+import { publicationDate } from "./catalog/publication-date.js";
 import { findCategory } from "@/lib/catalog/categories";
 import { curatedDescription } from "@/lib/catalog/video-descriptions";
+import { fallbackTitleNumber } from "./videy-antrean/core.js";
 
 export const SITE_ORIGIN = "https://koleksidrpinguin.com";
 export const SITE_NAME = "Koleksi Dr. Pinguin";
@@ -16,17 +19,17 @@ export const SITE_LOGO = `${SITE_ORIGIN}/icon-512.png`;
 
 /** Snippet beranda: update harian + streaming tanpa VPN (pola growth, teks sendiri). */
 export const HOME_DESCRIPTION =
-  "Nonton bokep indo terbaru, update setiap hari, di koleksidrpinguin.com. Streaming lancar di HP tanpa VPN dan tanpa daftar akun. Khusus dewasa 18+.";
+  "Bokep Dr Pinguin: video bokep Indo, Videy Indo, JAV, AI drama, Malaysia dan hentai terbaru di koleksidrpinguin.com. Update setiap hari, khusus dewasa 18+.";
 
 /** Judul beranda. Brand di depan, frasa update harian, tetap di bawah 60 karakter. */
-export const HOME_TITLE = "Koleksi Dr. Pinguin - Bokep Indo Update Setiap Hari";
+export const HOME_TITLE = "Koleksi Dr. Pinguin: Bokep Indo, Videy, JAV & AI Terbaru";
 
 /** H1 beranda, selaras dengan judul tab. */
-export const HOME_H1 = "Bokep Indo Terbaru Update Setiap Hari";
+export const HOME_H1 = "Koleksi Dr. Pinguin: Bokep Indo, Videy, JAV & AI Terbaru";
 
 /** Kalimat pendek di bawah H1 beranda. */
 export const HOME_INTRO =
-  "Bokep indo terbaru di Koleksi Dr. Pinguin, ditambah setiap hari dari katalog sendiri. Putar langsung di HP tanpa VPN, tanpa aplikasi, dan tanpa login. Konten khusus 18+.";
+  "Bokep Dr Pinguin mengumpulkan bokep Indo, Videy Indo, JAV, bokep AI drama, Malaysia, dan hentai dalam satu katalog. Videonya berasal dari IndoAV, UserBokep, Videy, dan sumber lain. Judul baru masuk setiap hari dan bisa diputar langsung di HP. Khusus dewasa 18+.";
 
 function categoryLabel(slugOrLabel?: string | null): string {
   const key = (slugOrLabel || "").trim().toLowerCase();
@@ -135,6 +138,17 @@ function seoBaseTitle(raw?: string | null): string {
   return withoutDomainSuffix(cleanDisplayTitle(withoutDomainSuffix(raw)));
 }
 
+/**
+ * Video name for VideoObject.name and video:title: the real title without the site brand stuck in it
+ * (" - koleksidrpinguin.com", "(Koleksi Dr. Pinguin Bokep, M.S.B.)" anywhere in the title). 12k
+ * sitemap titles carried the brand; repeating it in every video name reads as keyword stuffing.
+ */
+export function structuredVideoName(raw?: string | null): string {
+  const base = seoBaseTitle(raw);
+  const t = base.replace(/\s*[([]\s*(?:koleksi\s+)?dr\.?\s*pinguin[^)\]]*[)\]]/gi, " ").replace(/\s+/g, " ").trim();
+  return t || base;
+}
+
 export function videoSeoTitle(title: string, category?: string | null): string {
   const base = seoBaseTitle(title);
   const label = videoTextLabel(category);
@@ -213,13 +227,13 @@ export function manualDescription(item: Pick<SeoVideoInput, "description">): str
  * Manual pemilik (/pemilik) selalu menang. Kalau kosong: teks kurasi per id, lalu kalimat yang
  * beda tiap video (judul sekali, kategori, durasi, sumber). Judul halaman tidak diubah.
  */
-export function publicWatchDescription(item: SeoVideoInput, max = 0): string {
-  const manual = manualDescription(item);
-  if (manual) return max > 0 ? clipAtWord(manual, max) : manual;
-  const curated = curatedWatchText(item.id);
-  if (curated) return max > 0 ? clipAtWord(curated, max) : curated;
-  const text = generatedWatchDescription(item);
+export function publicWatchDescription(item: SeoVideoInput, max = 0, language: PublicLanguage = "id"): string {
+  const text = editorialWatchDescription(item) || numberedVideyDescription(item, language) || generatedWatchDescription(item);
   return max > 0 ? clipAtWord(text, max) : text;
+}
+
+export function editorialWatchDescription(item: SeoVideoInput): string {
+  return manualDescription(item) || curatedWatchText(item.id);
 }
 
 export type SeoVideoInput = {
@@ -234,6 +248,26 @@ export type SeoVideoInput = {
   quality?: string | null;
   subjects?: string[] | null;
 };
+
+export function numberedVideyDescription(item: SeoVideoInput, language: PublicLanguage): string {
+  const number = fallbackTitleNumber(withoutDomainSuffix(item.title));
+  if (!number) return "";
+  const intro = {
+    id: `Tonton klip nomor ${number} dari arsip Videy di Koleksi Dr. Pinguin.`,
+    ms: `Tonton klip nombor ${number} daripada koleksi Videy di Koleksi Dr. Pinguin.`,
+    en: `Watch clip ${number} from the Videy archive on Koleksi Dr. Pinguin.`,
+  };
+  const seconds = Math.floor(item.duration || 0);
+  const duration = Number.isFinite(seconds) && seconds > 0
+    ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+    : "";
+  const quality = item.quality?.trim();
+  const details = [
+    duration && `${{ id: "Durasi", ms: "Tempoh", en: "Runtime" }[language]} ${duration}`,
+    quality && /^\d{3,4}p$|^(?:HD|Full HD|UHD|4K)$/i.test(quality) && quality,
+  ].filter(Boolean);
+  return details.length ? `${intro[language]} ${details.join(" · ")}.` : intro[language];
+}
 
 /** Teks kurasi per id, hanya kalau lolos filter yang sama dengan deskripsi manual. */
 function curatedWatchText(id?: string | null): string {
@@ -449,30 +483,9 @@ function normalizeEmbedUrl(url: string): string {
   }
 }
 
-/** createdAt (detik/ms/ISO) -> ISO 8601 dengan zona WIB; undefined kalau tidak valid. */
-function realUploadDate(raw?: string | number | null): string | undefined {
-  if (raw == null || raw === "") return undefined;
-  let ms: number;
-  if (typeof raw === "number") ms = raw < 1e12 ? raw * 1000 : raw;
-  else if (/^\d+$/.test(raw.trim())) {
-    const n = Number(raw.trim());
-    ms = n < 1e12 ? n * 1000 : n;
-  } else ms = Date.parse(raw);
-  if (!Number.isFinite(ms) || ms < Date.UTC(2015, 0, 1) || ms > Date.now() + 86_400_000) return undefined;
-  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-}
-
-function uploadDateFromId(id: string): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  const day = (Math.abs(h) % 28) + 1;
-  const month = (Math.abs(h >> 5) % 12) + 1;
-  const year = 2025 + (Math.abs(h >> 9) % 2);
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T00:00:00+07:00`;
-}
-
 export function videoJsonLd(input: {
   id: string;
+  pageUrl?: string;
   title: string;
   description: string;
   thumbnail?: string | null;
@@ -488,8 +501,10 @@ export function videoJsonLd(input: {
   const embed = (input.embedUrl || "").trim();
   const content = (input.contentUrl || "").trim();
   const thumb = seoVideoThumbnail(input.id, input.thumbnail);
-  const pageUrl = `${SITE_ORIGIN}/watch/${input.id}`;
+  const pageUrl = input.pageUrl ?? `${SITE_ORIGIN}/watch/${input.id}`;
   const label = videoTextLabel(input.category);
+  const uploaded = publicationDate(input.uploadDate);
+  if (!uploaded) return null;
 
   return {
     "@context": "https://schema.org",
@@ -497,7 +512,7 @@ export function videoJsonLd(input: {
     name: String(input.title || "Video").trim(),
     description: (input.description || "").trim().slice(0, 300),
     thumbnailUrl: thumb,
-    uploadDate: realUploadDate(input.uploadDate) || uploadDateFromId(input.id),
+    uploadDate: uploaded,
     inLanguage: "id",
     isPartOf: { "@id": `${HOME_CANONICAL}#website` },
     copyrightHolder: { "@id": `${HOME_CANONICAL}#organization` },
@@ -530,7 +545,7 @@ export function videoJsonLd(input: {
           },
         }
       : {}),
-    ...(embed ? { embedUrl: normalizeEmbedUrl(embed) } : {}),
+    ...(embed && embed !== content ? { embedUrl: normalizeEmbedUrl(embed) } : {}),
     ...(content ? { contentUrl: content } : {}),
     ...(input.durationSec && input.durationSec > 0
       ? { duration: `PT${Math.round(input.durationSec)}S` }

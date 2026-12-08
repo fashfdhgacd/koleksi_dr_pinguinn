@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JustpasteClient, JustpasteError } from "./lib/justpaste-client.mjs";
+import {
+  FIXED_TAGS, MAX_TAGS, POPULAR_COOLDOWN_DAYS, POSTS_PER_DAY, SLOTS_WIB, TAG_POOL, VIDEOS_PER_POST,
+  activeBlock, blockReason, buildTags, emptyState, interleave, normalizeState, parseWatchSitemap, pickBatch,
+  postsLast24h, recordPost, slotDoneToday, slotFor, utmContent, validTag, wibParts,
+} from "./lib/justpaste-post-lib.mjs";
+
+const NOW = Date.parse("2026-12-05T10:05:00Z"); // 17:05 WIB
+
+function seeded(seed = 1) {
+  let a = seed;
+  return () => {
+    a = (a * 1664525 + 1013904223) % 4294967296;
+    return a / 4294967296;
+  };
+}
+
+function catalog(n) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `v${String(i).padStart(3, "0")}`,
+    title: `Judul aman nomor ${i} Bokep Indo`,
+    date: `2026-12-${String(Math.max(1, 5 - Math.floor(i / 20))).padStart(2, "0")}`,
+    category: i % 2 ? "bokep" : "Jilbab",
+  }));
+}
+function stats(cat, topN = 80) {
+  const s = {};
+  cat.forEach((it, i) => {
+    if (i >= cat.length - topN) s[it.id] = [1000 + i * 10, 300, 5];
+  });
+  return s;
+}
+
+test("config: 5 posts/day at 07/12/17/20/23 WIB, 50 videos per post", () => {
+  assert.equal(POSTS_PER_DAY, 5);
+  assert.deepEqual(SLOTS_WIB, [7, 12, 17, 20, 23]);
+  assert.equal(VIDEOS_PER_POST, 50);
+  assert.equal(MAX_TAGS, 6);
+  assert.ok(TAG_POOL.length >= 60);
+  assert.equal(new Set(TAG_POOL).size, TAG_POOL.length);
+  assert.ok(TAG_POOL.every(validTag));
+});
+
+test("slotFor picks the nearest slot, also with jitter and across midnight", () => {
+  assert.equal(slotFor(Date.parse("2026-12-05T00:12:00Z")).label, "s07");
+  assert.equal(slotFor(Date.parse("2026-12-05T05:19:00Z")).label, "s12");
+  assert.equal(slotFor(NOW).label, "s17");
+  assert.equal(slotFor(Date.parse("2026-12-05T13:03:00Z")).label, "s20");
+  assert.equal(slotFor(Date.parse("2026-12-05T16:20:00Z")).label, "s23");
+  assert.equal(slotFor(Date.parse("2026-12-05T17:30:00Z")).label, "s23");
+  assert.equal(utmContent("s20", 7), "s20-t07");
+  assert.deepEqual(wibParts(NOW), { date: "2026-12-05", hour: 17, minute: 5 });
+});
+
+test("parseWatchSitemap keeps /watch/<id> only, decodes entities, reads tag and date", () => {
+  const xml = `<urlset>
+  <url><loc>https://koleksidrpinguin.com/ms/watch/A1</loc><video:video><video:title>x</video:title></video:video></url>
+  <url><loc>https://koleksidrpinguin.com/watch/A1</loc><lastmod>2026-12-01</lastmod><video:video>
+    <video:title>Tom &amp; Jerry &quot;hot&quot;</video:title><video:publication_date>2026-12-04T00:00:00Z</video:publication_date>
+    <video:tag>Jilbab</video:tag><video:tag>x</video:tag></video:video></url>
+  <url><loc>https://koleksidrpinguin.com/en/watch/A1</loc></url></urlset>`;
+  assert.deepEqual(parseWatchSitemap(xml), [{ id: "A1", title: 'Tom & Jerry "hot"', date: "2026-12-04", category: "Jilbab" }]);
+});
+
+test("blockReason: minors, family, non-consent and ages are never posted; hijab/tante/viral are fine", () => {
+  for (const title of [
+    "Bokep Bocil jangan", "Anak SMP di kamar", "Adik tiri sange", "Ibu tiri nakal", "Diperkosa rame rame", "Korban bocor viral",
+    "Cewek 17 tahun colmek", "Ngintip tetangga mandi", "Guru dan murid", "T1KTOK anak sekolah", "Live sama ponakan di dapur", "Sepupu di kamar",
+  ]) {
+    assert.notEqual(blockReason({ id: "x", title, category: "bokep" }), "", title);
+  }
+  for (const title of ["Tante Sisca staycation", "Ukhti hijab ngewe dimobil", "Bokep malaysia viral dimobil", "Meli 3gp Kelas bintang"]) {
+    assert.equal(blockReason({ id: "x", title, category: "bokep" }), "", title);
+  }
+});
+
+test("pickBatch: 38 newest never-posted + 12 popular, strong popular first, no duplicates", () => {
+  const cat = catalog(300);
+  const st = stats(cat);
+  const state = emptyState();
+  const pick = pickBatch(cat, st, state, { now: NOW, random: seeded(3) });
+  assert.equal(pick.items.length, 50);
+  assert.equal(pick.newCount, 38);
+  assert.equal(pick.popularCount, 12);
+  assert.equal(new Set(pick.items.map((x) => x.id)).size, 50);
+  assert.equal(pick.items[0].kind, "popular");
+  const popularViews = pick.items.filter((x) => x.kind === "popular").map((x) => x.views);
+  assert.equal(pick.items[0].views, Math.max(...popularViews));
+  const fresh = pick.items.filter((x) => x.kind === "new").map((x) => x.id);
+  assert.deepEqual(fresh, cat.slice(0, 38).map((x) => x.id), "new videos are the newest, in order");
+  const pops = pick.items.map((x, i) => (x.kind === "popular" ? i : -1)).filter((i) => i > 0);
+  assert.ok(pops[0] <= 8 && pops[pops.length - 1] >= 40, `popular spread: ${pops}`);
+});
+
+test("pickBatch: new videos never repeat; popular ones wait out the cooldown", () => {
+  const cat = catalog(300);
+  const st = stats(cat);
+  const state = emptyState();
+  const seen = new Map();
+  let t = NOW;
+  for (let i = 0; i < 4; i++) {
+    const pick = pickBatch(cat, st, state, { now: t, random: seeded(10 + i) });
+    for (const it of pick.items) {
+      if (it.kind === "new") assert.equal(seen.has(it.id), false, `new ${it.id} repeated`);
+      if (it.kind === "popular" && seen.has(it.id)) assert.fail(`popular ${it.id} repeated within the cooldown`);
+      seen.set(it.id, t);
+    }
+    recordPost(state, { at: new Date(t).toISOString(), date: wibParts(t).date, slot: "s07" }, pick.items.map((x) => x.id), t);
+    t += 3 * 3600_000;
+  }
+  // after the cooldown a popular video may return
+  const later = NOW + (POPULAR_COOLDOWN_DAYS + 1) * 86_400_000;
+  const popularLeft = pickBatch(cat, st, state, { now: later, random: seeded(99) });
+  assert.ok(popularLeft.popularCount >= 12);
+});
+
+test("pickBatch: popular videos fill the post when new ones run short; too few means skip", () => {
+  const cat = catalog(120);
+  const st = stats(cat, 100);
+  const state = emptyState();
+  for (const it of cat.slice(0, 100)) state.lastPosted[it.id] = "2026-11-01";
+  const p = pickBatch(cat, st, state, { now: NOW, random: seeded(5) });
+  assert.equal(p.newCount, 20);
+  assert.equal(p.items.length, 50);
+  const tiny = pickBatch(catalog(10), {}, emptyState(), { now: NOW, random: seeded(5) });
+  assert.equal(tiny.items.length, 10);
+});
+
+test("interleave keeps first and spreads popular evenly", () => {
+  const f = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}` }));
+  const p = [{ id: "p0" }, { id: "p1" }];
+  const out = interleave({ id: "top" }, f, p).map((x) => x.id);
+  assert.equal(out[0], "top");
+  assert.equal(out.length, 11);
+  assert.ok(out.indexOf("p0") < out.indexOf("p1"));
+  assert.ok(out.indexOf("p0") >= 2 && out.indexOf("p1") <= 10);
+});
+
+test("buildTags: always Doni's 6 fixed tags, exact order and capitalization", () => {
+  const items = [
+    { id: "1", title: "Meli 3gp Kelas bintang", category: "Kelas Bintang" },
+    { id: "2", title: "Tante Sisca staycation", category: "Tante" },
+    { id: "3", title: "Ukhti hijab di mobil", category: "Jilbab" },
+  ];
+  const expected = ["Doodstream", "bokep", "bokepindo", "Video", "porn", "viral"];
+  assert.deepEqual([...FIXED_TAGS], expected);
+  assert.equal(MAX_TAGS, 6);
+  for (let i = 1; i <= 10; i++) {
+    const tags = buildTags(items, { now: NOW, random: seeded(i) });
+    assert.deepEqual(tags, expected);
+  }
+  assert.deepEqual(buildTags([], { now: NOW, random: seeded(99) }), expected);
+  // If the cap is ever raised, fixed tags stay first and extras fill the rest.
+  const extra = buildTags(items, { now: NOW, random: seeded(3), max: 8 });
+  assert.deepEqual(extra.slice(0, 6), expected);
+  assert.equal(extra.length, 8);
+  assert.equal(new Set(extra.map((t) => t.toLowerCase())).size, 8);
+  assert.ok(extra.slice(6).every((t) => validTag(t) && t === t.toLowerCase()));
+  assert.equal(validTag("Doodstream"), true);
+  assert.equal(validTag("Video"), true);
+  assert.equal(validTag("bokep indo"), false);
+  assert.equal(validTag("123"), false);
+});
+
+test("state: caps, slot guard, blocks", () => {
+  const state = emptyState();
+  assert.equal(state.enabled, false);
+  recordPost(state, { at: new Date(NOW).toISOString(), date: "2026-12-05", slot: "s17" }, ["a", "b"], NOW);
+  assert.equal(postsLast24h(state, NOW + 3600_000), 1);
+  assert.equal(postsLast24h(state, NOW + 25 * 3600_000), 0);
+  assert.equal(slotDoneToday(state, "s17", NOW + 1000), true);
+  assert.equal(slotDoneToday(state, "s20", NOW + 1000), false);
+  assert.deepEqual(state.lastPosted, { a: "2026-12-05", b: "2026-12-05" });
+  const s = normalizeState({ enabled: true, block: { kind: "captcha", until: new Date(NOW + 3600_000).toISOString() } });
+  assert.equal(activeBlock(s, NOW).kind, "captcha");
+  assert.equal(activeBlock(s, NOW + 7200_000), null);
+  assert.equal(activeBlock({ block: { kind: "login", reason: "x" } }, NOW).kind, "login");
+  assert.equal(normalizeState(null).enabled, false);
+});
+
+function fakeFetch(routes, calls = []) {
+  return async (url, init = {}) => {
+    const path = new URL(url).pathname;
+    calls.push({ path, body: init.body ? JSON.parse(init.body) : null, cookie: init.headers?.cookie || "" });
+    const r = routes[path];
+    const out = typeof r === "function" ? r(init) : r;
+    return new Response(JSON.stringify(out.body ?? {}), {
+      status: out.status ?? 200,
+      headers: { "content-type": "application/json", ...(out.cookie ? { "set-cookie": out.cookie } : {}) },
+    });
+  };
+}
+
+test("client: login ok keeps the cookie, draft, save redirects to the public URL", async () => {
+  const calls = [];
+  const c = new JustpasteClient({
+    fetchImpl: fakeFetch({
+      "/api/v1/login": { body: { success: true }, cookie: "sid=abc123; Path=/; HttpOnly" },
+      "/api/v1/new-article": { body: { article: { id: 5, secureCode: "sc", premiumLevel: "registered" }, premiumUser: { id: 1, active: true } } },
+      "/api/v1/save-article": { body: { action: "redirect", url: "/abcde" } },
+    }, calls),
+  });
+  await c.login("me@example.test", "pw-secret");
+  const d = await c.newArticle();
+  assert.deepEqual([d.id, d.secureCode, d.premiumLevel], [5, "sc", "registered"]);
+  const url = await c.saveArticle(d, { title: "T", html: "<p>x</p>", tags: ["a_b"], privacy: "public" });
+  assert.equal(url, "https://justpaste.it/abcde");
+  const save = calls.find((x) => x.path === "/api/v1/save-article");
+  assert.equal(save.cookie, "sid=abc123");
+  assert.equal(save.body.visibilityLevel, "public");
+  assert.deepEqual(save.body.tags, ["a_b"]);
+  assert.equal(save.body.isLoggedUser, true);
+  assert.equal(save.body.captcha, null);
+});
+
+test("client: rejected login, captcha and validation errors are typed, and never echo the password", async () => {
+  const bad = new JustpasteClient({ fetchImpl: fakeFetch({ "/api/v1/login": { status: 403, body: { email: null, password: "invalidPassword" } } }) });
+  await assert.rejects(bad.login("me@example.test", "pw-secret-123"), (e) => {
+    assert.ok(e instanceof JustpasteError);
+    assert.equal(e.kind, "login");
+    assert.equal(/pw-secret-123|me@example\.test/.test(e.message), false);
+    return true;
+  });
+  const draft = { id: 1, secureCode: "s" };
+  const cap = new JustpasteClient({ fetchImpl: fakeFetch({ "/api/v1/save-article": { body: { action: "captcha" } } }) });
+  await assert.rejects(cap.saveArticle(draft, { title: "t", html: "h" }), (e) => e.kind === "captcha");
+  const val = new JustpasteClient({ fetchImpl: fakeFetch({ "/api/v1/save-article": { body: { success: false, tags: "article.tags.tooMany" } } }) });
+  await assert.rejects(val.saveArticle(draft, { title: "t", html: "h" }), (e) => e.kind === "validation" && /tags:article\.tags\.tooMany/.test(e.message));
+});

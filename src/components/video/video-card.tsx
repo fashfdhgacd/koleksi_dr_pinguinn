@@ -1,4 +1,6 @@
-import { cleanDisplayTitle } from "@/lib/seo";
+import { useState } from "react";
+import { usePublicText } from "@/lib/public-ui";
+import { cleanDisplayTitle, structuredVideoName } from "@/lib/seo";
 import { Link } from "@tanstack/react-router";
 import { Clock, Eye, Heart, Play } from "lucide-react";
 import type { VideoCard as VideoCardType } from "@/lib/catalog/types";
@@ -18,11 +20,16 @@ export function VideoCard({
   video,
   eager = false,
   preload = false,
+  catalog = false,
 }: {
   video: VideoCardType;
   eager?: boolean;
   preload?: VideoCardPreload;
+  catalog?: boolean;
 }) {
+  const [fallback, setFallback] = useState(false);
+  const checkReview = video.isNew && (video.creator === "IndoAV" || video.creator === "UserBokep");
+  const localText = usePublicText();
   // 0 is shown too (own-pageview sources start at 0); null = no count known.
   const views = typeof video.views === "number" && video.views >= 0 ? video.views : null;
   // Likes = source likes (folder stats) + our own D1 likes, 0 when none. Our likes start from the
@@ -38,19 +45,22 @@ export function VideoCard({
       params={{ id: video.id }}
       preload={preload}
       onClick={() => rememberCatalog()}
-      className="group block rounded-xl p-1 transition-colors duration-150 ease-out hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-1.5"
+      className={`group block p-1 transition-colors duration-150 ease-out hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-1.5 ${catalog ? "rounded-none" : "rounded-xl"}`}
     >
-      <div className="relative aspect-video overflow-hidden rounded-xl bg-surface-2">
+      <div className={`relative overflow-hidden bg-surface-2 ${catalog ? "aspect-[16/10] rounded-none" : "aspect-video rounded-xl"}`}>
         <VideoThumb
           src={typeof video.thumbnail === "string" ? video.thumbnail : ""}
-          alt={video.title}
+          alt={structuredVideoName(video.title)}
           videoId={video.id}
+          key={video.id}
+          onFallbackChange={checkReview ? setFallback : undefined}
+          catalog={catalog}
           eager={eager}
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent opacity-80" />
         {video.isNew ? (
           <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground sm:text-[11px]">
-            Baru
+            {localText("Baru")}{checkReview && fallback ? " (Pending Review)" : ""}
           </span>
         ) : null}
         <div className="pointer-events-none absolute inset-0 hidden items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 sm:flex">
@@ -67,24 +77,24 @@ export function VideoCard({
           {typeof video.periodViews === "number" && video.periodLabel ? (
             <span
               className="inline-flex items-center gap-1"
-              aria-label={`${video.periodViews} kali ditonton ${video.periodLabel}`}
+              aria-label={`${video.periodViews} ${localText("kali ditonton")} ${localText(video.periodLabel || "")}`}
             >
               <Eye className="size-3.5" aria-hidden="true" />
-              {video.periodViews.toLocaleString("id-ID")} tayangan {video.periodLabel}
+              {video.periodViews.toLocaleString("id-ID")} {localText("tayangan")} {video.periodLabel}
             </span>
           ) : views != null ? (
-            <span className="inline-flex items-center gap-1" aria-label={`${views} kali ditonton`}>
+            <span className="inline-flex items-center gap-1" aria-label={`${views} ${localText("kali ditonton")}`}>
               <Eye className="size-3.5" aria-hidden="true" />
               {compactNumber(views)}
             </span>
           ) : null}
           {showDuration ? (
-            <span className="inline-flex items-center gap-1" aria-label="Durasi">
+            <span className="inline-flex items-center gap-1" aria-label={localText("Durasi")}>
               <Clock className="size-3.5" aria-hidden="true" />
               {video.durationLabel}
             </span>
           ) : null}
-          <span className="inline-flex items-center gap-1" aria-label={`${likes} suka`}>
+          <span className="inline-flex items-center gap-1" aria-label={`${likes} ${localText("suka")}`}>
             <Heart className="size-3.5" aria-hidden="true" />
             {compactNumber(likes)}
           </span>

@@ -212,7 +212,7 @@ function barNum(n: number): string {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
-// DayRow.day is the WIB calendar date (YYYY-MM-DD).
+// DayRow.day is the TrafficStars / UTC date (YYYY-MM-DD), reset 07.00 WIB.
 function dateText(iso: string): string {
   const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return String(iso);
@@ -269,9 +269,9 @@ function StatCell({ label, value, sub }: { label: string; value: string; sub?: s
 }
 
 
-/** WIB calendar date of `ms` as "19 Okt". */
-function wibDayText(ms: number): string {
-  const d = new Date(ms + 7 * 3600_000);
+/** TrafficStars / UTC date of `ms` as "19 Okt" (the day that resets at 07.00 WIB). */
+function tsDayText(ms: number): string {
+  const d = new Date(ms);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()] || ""}`.trim();
 }
 
@@ -302,8 +302,8 @@ function Chart({ days, hourly }: { days: DayRow[]; hourly: HourRow[] }) {
   }, [showHours, days, hourly]);
   const max = Math.max(1, ...series.map((s) => s.value));
   const bw = W / Math.max(1, series.length);
-  // 24-jam view: where today's 00.00 WIB starts (the slots are oldest first).
-  const midnight = showHours ? hourly.findIndex((r, i) => i > 0 && /^0?0$/.test(String(r.hour).match(/^(\d{1,2})/)?.[1] || "")) : -1;
+  // 24-jam view: where today's TrafficStars day starts (07.00 WIB); slots are oldest first.
+  const midnight = showHours ? hourly.findIndex((r, i) => i > 0 && /^0?7$/.test(String(r.hour).match(/^(\d{1,2})/)?.[1] || "")) : -1;
   const now = Date.now();
   return (
     <>
@@ -334,13 +334,13 @@ function Chart({ days, hourly }: { days: DayRow[]; hourly: HourRow[] }) {
         {showHours ? (
           <>
             <text x={4} y={-20} fontSize={11} className="fill-zinc-500">
-              {midnight > 0 ? `Kemarin · ${wibDayText(now - 86_400_000)}` : `Hari ini · ${wibDayText(now)}`}
+              {midnight > 0 ? `Kemarin · ${tsDayText(now - 86_400_000)}` : `Hari ini · ${tsDayText(now)}`}
             </text>
             {midnight > 0 ? (
               <>
                 <line x1={midnight * bw} x2={midnight * bw} y1={-28} y2={H} stroke="#2dd4bf" strokeOpacity={0.35} strokeDasharray="3 3" />
                 <text x={midnight * bw + 4} y={-20} fontSize={11} className="fill-[#2dd4bf]">
-                  {`Hari ini · ${wibDayText(now)}`}
+                  {`Hari ini · ${tsDayText(now)}`}
                 </text>
               </>
             ) : null}
@@ -487,6 +487,7 @@ function EditRow({
       <div className="basis-full">
         <p className="mb-1 text-[13px] text-zinc-400">
           Tampil juga di kategori (opsional, maks. 6): <span className="tabular-nums">{extra.length}/{MAX_EXTRA}</span>
+          {" "}AI Drama otomatis untuk judul yang ada Episode/Eps/EP/Part. Salah masuk? Ganti kategori utama, atau centang AI Drama di bawah.
         </p>
         <div className="flex flex-wrap gap-1.5">
           {EXTRA_CHOICES.filter((c) => c.slug !== cat).map((c) => (
@@ -1264,7 +1265,7 @@ export function OwnerOverview(props: {
     .slice(0, 8);
   const allCount = Object.values(ov?.bySource || {}).reduce((s, n) => s + n, 0);
 
-  // Hari ini / Kemarin come from the same owner read as 7 hari (WIB calendar days); nothing extra is fetched.
+  // Hari ini / Kemarin come from the same owner read as 7 hari (TrafficStars days, reset 07.00 WIB); nothing extra is fetched.
   const healthMeta = HEALTH_RANGES.find((r) => r.key === healthRange) || HEALTH_RANGES[2];
   const dayData = healthRange === "today" ? playerLog?.today : healthRange === "yesterday" ? playerLog?.yesterday : null;
   const dayMissing = healthRange !== "week" && playerLog != null && !dayData;
@@ -1299,7 +1300,7 @@ export function OwnerOverview(props: {
             {r.label}
           </button>
         ))}
-        {dayData?.day ? <span className="text-[13px] text-zinc-500">{dateText(dayData.day)} WIB</span> : null}
+        {dayData?.day ? <span className="text-[13px] text-zinc-500">{dateText(dayData.day)} (reset 07.00 WIB)</span> : null}
       </div>
       {playerLog == null ? (
         <p className="mt-3 text-sm text-zinc-400">Memuat…</p>
@@ -1365,7 +1366,9 @@ export function OwnerOverview(props: {
           />
         </div>
         <p className="mt-3 text-[13px] text-zinc-400">
-          Angka pengunjung disimpan sementara 5 menit di server (hemat Cloudflare); online dihitung langsung.
+          Hari ini (reset 07.00 WIB, ikut TrafficStars). Angka pengunjung disimpan sementara 5 menit di server (hemat
+          Cloudflare); online dihitung langsung. Puncak live jam 00.00–07.00 dari sebelum perubahan ini tetap di hari
+          kalender WIB-nya.
           {stats?.hint ? ` · ${stats.hint}` : ""}
         </p>
         {error ? <p className="mt-1 text-sm text-red-300">{error}</p> : null}
@@ -1375,7 +1378,7 @@ export function OwnerOverview(props: {
         <Chart days={days} hourly={hourly} />
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-300">
           <span>
-            Hari ini <b className="font-medium text-[#2dd4bf]">{fmt(stats?.viewsToday)}</b> kunjungan halaman (semua halaman, bukan jumlah video diputar)
+            Hari ini (reset 07.00 WIB, ikut TrafficStars) <b className="font-medium text-[#2dd4bf]">{fmt(stats?.viewsToday)}</b> kunjungan halaman (semua halaman, bukan jumlah video diputar)
           </span>
           {busiest ? (
             <span>

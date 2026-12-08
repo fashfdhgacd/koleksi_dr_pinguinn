@@ -4,25 +4,19 @@ import { videyFileOf } from "@/lib/catalog/embed";
 import { sendPlayerLog } from "@/lib/player-log-client";
 import { popTap } from "@/components/ts-videy-popunder";
 import { PopTapLayer } from "@/components/tap-popunder";
-import { loadVast, ping, prerollDue, VAST_TIMEOUT_MS, type VastAd } from "@/components/videy-preroll";
 
 /**
  * Videy player: the cdn mp4 plays straight from Videy in a native <video> (no crossorigin, so
- * nothing passes through our Worker).
- *
- * Pre-roll (videy-preroll.ts, TrafficStars VAST spot 5210886): on about every 2nd Videy play the
- * play tap first fetches the VAST (3.5 s budget) and plays the ad mp4 in the same <video>, with our
- * own Skip button after 5 s (or the VAST skipoffset if shorter); only the small corner "Info" button opens ClickThrough (a tap on the video does nothing).
- * No fill, error, timeout or an ad that does not start within 4 s goes straight to the film.
- * Counters (player-log, once per video per session): pre_req / pre_fill / pre_done (played to the end)
- * / pre_skip (Skip tapped).
+ * nothing passes through our Worker). Playback starts on the play tap; there is no pre-roll.
  *
  * Fullscreen (native video button): a landscape video locks the screen to landscape where the
  * browser allows it, and unlocks on exit.
  *
- * TrafficStars popunder (ts-videy-popunder.tsx): the poster tap opens the direct link AND starts
- * playback in the same gesture (popup blockers require a user gesture, so auto-open is impossible);
- * a one-shot PopTapLayer during playback can add pops #2/#3 within the shared per-video cap.
+ * TrafficStars popunder (ts-videy-popunder.tsx): the first poster/start tap opens the direct link and
+ * does not start playback (the next tap plays). During playback, a one-shot PopTapLayer re-arms
+ * after POP_MIN_GAP_MS (5s) so later player-control taps (play/resume, seek, speed) can add pops
+ * up to POP_MAX_VIDEY (5) per video. After 2 blocked opens the tap is allowed to play so ad-blocker
+ * visitors are never stuck.
  *
  * Kesehatan player (/pemilik): the same /api/player-log beacons as the other hosts, once per video
  * per session (src/lib/player-log-client.ts), host "Videy":
@@ -57,10 +51,8 @@ function fsExit(): void {
   void f?.call(document);
 }
 
-type Phase = "idle" | "ad" | "main";
+type Phase = "idle" | "main";
 
-/** Our own Skip button appears after this many seconds (or the VAST skipoffset if shorter). */
-const SKIP_AFTER_S = 5;
 /** Film position saved to localStorage at most this often, so a reloaded tab — or a visit days
  * later — resumes there. localStorage (not sessionStorage) so the position survives tab/browser
  * restarts; still per-browser, never sent anywhere. */
@@ -85,9 +77,6 @@ function fmtResume(sec: number): string {
   return `${h ? `${h}:` : ""}${mm}:${String(r).padStart(2, "0")}`;
 }
 
-/** The ad media must start playing within this long, else the film plays. */
-const AD_START_MS = 4000;
-
 export function VideyPlayer({ item }: { item: VideoDetail }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -96,10 +85,6 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
   const poster = item.thumbnail || undefined;
   // This play's log state: tap time, first frame seen, already settled (slow2/fail2 sent).
   const track = useRef({ startedAt: 0, alive: false, settled: false });
-  // Current pre-roll (null outside the ad phase); fired quartiles; a token so stale async work quits.
-  const adRef = useRef<{ ad: VastAd; fired: Set<string>; token: number } | null>(null);
-  const tokenRef = useRef(0);
-  const [skipIn, setSkipIn] = useState<number | null>(null);
   const [resumeNote, setResumeNote] = useState<string | null>(null);
 
   const settle = useCallback(
@@ -115,9 +100,6 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
   // New video (SPA navigation, e.g. Tonton juga): the old video is stopped and unloaded,
   // back to the poster.
   useEffect(() => {
-    tokenRef.current += 1;
-    adRef.current = null;
-    setSkipIn(null);
     setPhase("idle");
     setResumeNote(null);
     track.current = { startedAt: 0, alive: false, settled: false };
@@ -223,11 +205,8 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
     };
   }, [item.id, settle]);
 
-  /** Starts the film in the <video> (after the tap, or after / instead of the pre-roll). */
+  /** Starts the film in the <video> after the play tap (and after any popunder on that tap). */
   const playFilm = useCallback(() => {
-    tokenRef.current += 1;
-    adRef.current = null;
-    setSkipIn(null);
     track.current = { startedAt: Date.now(), alive: false, settled: false };
     sendPlayerLog(item.id, "Videy", "start2");
     setPhase("main");
@@ -285,7 +264,7 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
   }, [phase, file, item.id]);
 
   // Keyboard shortcuts while the film plays (desktop): Space/K play-pause, ←/→ seek ±5 s,
-  // ↑/↓ volume, M mute, F fullscreen. Ignored during the ad, while typing, and when the
+  // ↑/↓ volume, M mute, F fullscreen. Ignored while typing, and when the
   // event target is the <video> itself (native controls already handle those keys there).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -326,139 +305,14 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase]);
 
-  const endAd = useCallback(
-    (how: "complete" | "skip" | "fail") => {
-      const cur = adRef.current;
-      if (!cur) return;
-      if (how === "complete") {
-        ping(cur.ad.events.complete);
-        sendPlayerLog(item.id, "Videy", "pre_done");
-      } else if (how === "skip") {
-        ping(cur.ad.events.skip);
-        sendPlayerLog(item.id, "Videy", "pre_skip");
-      }
-      else ping(cur.ad.error.map((u) => u.replace(/\[ERRORCODE\]/gi, "405")));
-      playFilm();
-    },
-    [item.id, playFilm],
-  );
-
-  // Ad phase: quartile tracking, skip countdown, completion and errors.
-  useEffect(() => {
-    if (phase !== "ad") return;
-    const v = videoRef.current;
-    if (!v) return;
-    const onTime = () => {
-      const cur = adRef.current;
-      if (!cur) return;
-      const t = v.currentTime;
-      const d = v.duration;
-      const fire = (ev: string) => {
-        if (cur.fired.has(ev)) return;
-        cur.fired.add(ev);
-        ping(cur.ad.events[ev]);
-      };
-      if (t > 0) fire("start");
-      if (d > 0 && Number.isFinite(d)) {
-        if (t >= d * 0.25) fire("firstQuartile");
-        if (t >= d * 0.5) fire("midpoint");
-        if (t >= d * 0.75) fire("thirdQuartile");
-      }
-      const off = Math.min(SKIP_AFTER_S, cur.ad.skipOffset ?? SKIP_AFTER_S);
-      setSkipIn(Math.max(0, Math.ceil(off - t)));
-    };
-    const onEnded = () => endAd("complete");
-    const onError = () => endAd("fail");
-    v.addEventListener("timeupdate", onTime);
-    v.addEventListener("ended", onEnded);
-    v.addEventListener("error", onError);
-    return () => {
-      v.removeEventListener("timeupdate", onTime);
-      v.removeEventListener("ended", onEnded);
-      v.removeEventListener("error", onError);
-    };
-  }, [phase, endAd]);
-
   const start = useCallback(() => {
     if (phase !== "idle") return;
-    // Popunder + play in the SAME tap: the gesture opens the direct link and playback starts right
-    // away, so every Videy play gets pop #1 (popup blockers require a user gesture — auto-open on
-    // play is impossible). Playback taps can still add pops #2/#3 via PopTapLayer; cap is 3/video.
-    popTap(item.id);
-    if (!prerollDue()) {
-      playFilm();
-      return;
-    }
-    // Pre-roll: fetch the VAST within the budget; anything but a fill plays the film.
-    sendPlayerLog(item.id, "Videy", "pre_req");
-    const token = ++tokenRef.current;
-    setPhase("ad");
-    setSkipIn(null);
-    const v = videoRef.current;
-    if (v) {
-      // Unlock the element inside the tap so the ad can play with sound once it arrives.
-      v.muted = false;
-      v.controls = false;
-    }
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), VAST_TIMEOUT_MS);
-    void loadVast(ctrl.signal).then(({ ad }) => {
-      window.clearTimeout(timer);
-      if (tokenRef.current !== token) return;
-      const el = videoRef.current;
-      if (!ad || !el) {
-        playFilm();
-        return;
-      }
-      sendPlayerLog(item.id, "Videy", "pre_fill");
-      adRef.current = { ad, fired: new Set(), token };
-      el.src = ad.media;
-      el.controls = false;
-      // The ad must actually start soon, otherwise the film plays.
-      const guard = window.setTimeout(() => {
-        if (tokenRef.current === token && adRef.current && !(el.currentTime > 0)) endAd("fail");
-      }, AD_START_MS);
-      const go = () => {
-        window.clearTimeout(guard);
-        if (tokenRef.current !== token) return;
-        ping(ad.impression);
-      };
-      el.play()
-        .then(go)
-        .catch(() => {
-          // Sound not allowed without a fresh gesture: try muted, else the film.
-          if (tokenRef.current !== token) return;
-          el.muted = true;
-          el.play()
-            .then(go)
-            .catch(() => {
-              window.clearTimeout(guard);
-              if (tokenRef.current === token) endAd("fail");
-            });
-        });
-    });
-  }, [phase, item.id, playFilm, endAd]);
-
-  const adClick = useCallback(() => {
-    const cur = adRef.current;
-    if (!cur) return;
-    ping(cur.ad.clickTracking);
-    if (cur.ad.clickThrough) {
-      try {
-        const w = window.open(cur.ad.clickThrough, "_blank");
-        if (w) w.opener = null;
-      } catch {
-        /* blocked */
-      }
-    }
-    const v = videoRef.current;
-    if (v && v.muted) v.muted = false;
-  }, []);
-
-  const unmuteAd = useCallback(() => {
-    const v = videoRef.current;
-    if (v) v.muted = !v.muted;
-  }, []);
+    // First tap is used for the popunder or a blocked retry; the next tap, or a tap after
+    // 2 blocks, plays. Later control taps (play/resume, seek, speed) go through PopTapLayer
+    // (cap 5/video, 5s gap).
+    if (popTap(item.id)) return;
+    playFilm();
+  }, [phase, item.id, playFilm]);
 
   return (
     <div
@@ -478,7 +332,7 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
         <source src={file} />
       </video>
       {phase === "main" ? (
-        // Re-armed popunder tap during playback (shared per-video cap); removes itself after firing.
+        // Re-armed popunder layer during playback (cap 5/video, 5s gap); intercepts later control taps, then removes itself.
         <PopTapLayer
           videoId={item.id}
           host="Videy"
@@ -507,47 +361,6 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
         <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-black/75 px-3 py-1.5 text-xs text-white">
           {resumeNote}
         </div>
-      ) : null}
-      {phase === "ad" ? (
-        <>
-          {/* No full-area click-catcher: a tap on the ad video never opens the advertiser (accidental
-              clicks, e.g. tapping to unmute, inflated CTR). Only the labelled buttons below act. */}
-          <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs text-white">
-            {adRef.current ? "Iklan" : "Memuat…"}
-          </span>
-          {adRef.current ? (
-            <div className="absolute right-2 top-2 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={unmuteAd}
-                className="rounded-md border border-white/30 bg-black/75 px-3 py-1.5 text-xs text-white"
-              >
-                Suara
-              </button>
-            </div>
-          ) : null}
-          {adRef.current?.ad.clickThrough ? (
-            // The only way to the advertiser: a small labelled button (a tap elsewhere does nothing).
-            <button
-              type="button"
-              onClick={adClick}
-              aria-label="Kunjungi pengiklan"
-              className="absolute bottom-3 left-2 rounded-md border border-white/30 bg-black/75 px-3 py-1.5 text-xs text-white"
-            >
-              Kunjungi
-            </button>
-          ) : null}
-          {skipIn !== null ? (
-            <button
-              type="button"
-              disabled={skipIn > 0}
-              onClick={() => endAd("skip")}
-              className="absolute bottom-3 right-0 rounded-l-md border border-white/30 bg-black/75 px-4 py-2 text-sm text-white disabled:opacity-80"
-            >
-              {skipIn > 0 ? `Lewati dalam ${skipIn}` : "Lewati iklan ▸"}
-            </button>
-          ) : null}
-        </>
       ) : null}
     </div>
   );

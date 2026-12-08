@@ -12,6 +12,8 @@ import {
 import siteLikesSnapshot from "./site-likes.json";
 import { isNewUpload } from "./feed-order";
 import { DRP_CATEGORY, DRP_SOURCES, drpKindOfItem } from "./drp-hosts.js";
+import { hasEpisodeMarker, hasEpisodeWord } from "./series";
+import { hasGayCue } from "../bot/category-guard.js";
 
 /** Our own D1 likes (video_likes), 12-hour snapshot written by the stats workflow. Cards only. */
 const SITE_LIKES = siteLikesSnapshot as unknown as Record<string, number>;
@@ -198,6 +200,17 @@ export function isVidey(item: RawItem): boolean {
 export function isDrpBokep(item: RawItem): boolean {
   return Boolean(drpKindOfItem(item));
 }
+/**
+ * Owner rule 2026-11-28: an own-host (DRP) upload with "Episode" in the title goes to AI Drama.
+ * The bot stores category "ai-plus" for those (upload-handler.js); older DRP rows stored "bokep"
+ * stay in /kategori/bokep until the owner moves them, so this only follows the stored category.
+ * Gay titles are not AI Drama: slugOf sends those to AI GAY first.
+ */
+export function isDrpAiEpisode(item: RawItem): boolean {
+  if (!isDrpBokep(item) || !hasEpisodeWord(item.title) || hasGayCue(item.title)) return false;
+  const slug = findCategory(String(item.category || "").toLowerCase().trim())?.slug;
+  return slug === "ai-plus" || slug === "ai-indo";
+}
 export function isSideSilo(item: RawItem): boolean {
   return isPutarin(item) || isStreamtape(item) || isVidey(item);
 }
@@ -276,16 +289,20 @@ function nonJavSlug(item: RawItem): string {
 }
 function slugOfRaw(item: RawItem): string {
   if (isVidey(item)) return "videy";
-  if (isDrpBokep(item)) return DRP_CATEGORY;
   const raw = (item.category || "").toLowerCase().trim();
   const title = item.title || "";
+  // Gay content (title cue or stored AI GAY) wins over the Episode -> AI Drama rule and over
+  // the own-host bokep default. Videy stays a source silo above this. "gaya" is not a cue.
+  if (findCategory(raw)?.slug === "ai-gay" || hasGayCue(title)) return "ai-gay";
+  if (isDrpBokep(item)) return isDrpAiEpisode(item) ? "ai-plus" : DRP_CATEGORY;
   // An explicit AI GAY upload (#aigay / "kategori: ai gay") wins over the host default.
   // Same for the 2026-10-26 SEO categories (#blunder, "kategori: kelas bintang", ...). No stored
   // category of a live video names one of them, so no live video moves.
   const seo = raw ? findCategory(raw)?.slug : undefined;
-  if (seo && seo in SEO_MIN_COUNT) return seo;
+  if (seo && seo in SEO_MIN_COUNT && !(seo === "ai-indo" && !hasEpisodeMarker(title))) return seo;
   if (isPutarin(item)) return "jav";
-  if (isStreamtape(item)) return "ai-plus";
+  // Streamtape used to dump every file into AI+; only episode-marked titles stay in AI Drama.
+  if (isStreamtape(item) && hasEpisodeMarker(title)) return "ai-plus";
   // Explicit source/bot category naming one of the newer categories (bule, bumil, tobrut, ...).
   const alias = RAW_CATEGORY_ALIASES[raw as keyof typeof RAW_CATEGORY_ALIASES];
   if (alias && findCategory(alias)) return alias;
@@ -293,9 +310,14 @@ function slugOfRaw(item: RawItem): string {
   const isSoft = Object.prototype.hasOwnProperty.call(SOFT_RAW_CATEGORY_ALIASES, raw);
   const mapped = raw && raw !== "lainnya" && !isSoft ? findCategory(raw) : undefined;
   if (mapped && mapped.slug !== "lainnya") {
-    // Explicit categories stay; only the generic / unlisted buckets can be refined.
-    if (mapped.slug === "teen-18") return refineCategory("abg", title);
-    return mapped.slug === "amatir" ? refineCategory(mapped.slug, title) : mapped.slug;
+    // Stored "ai-plus" / "ai" is often the old Streamtape default, not an owner choice.
+    if ((mapped.slug === "ai-plus" || mapped.slug === "ai-indo") && !hasEpisodeMarker(title)) {
+      // Fall through to title classification (ownerCategory already won in slugOf).
+    } else {
+      // Explicit categories stay; only the generic / unlisted buckets can be refined.
+      if (mapped.slug === "teen-18") return refineCategory("abg", title);
+      return mapped.slug === "amatir" ? refineCategory(mapped.slug, title) : mapped.slug;
+    }
   }
   const base = classify(title);
   if (!GENERIC_CATEGORY_SLUGS.has(base)) return refineCategory(base, title);
@@ -430,9 +452,10 @@ export function thumbOf(item: RawItem, posters: Record<string, string>): string 
     directPoster(item.poster) ||
     directPoster(item.thumbnail) ||
     (isPutarin(item) ? javCoverFromTitle(String(item.title || "")) : "") ||
-    // Putarin without a known poster: the embed's own image (decrypted server-side). The card tries
-    // R2 first, then /thumb/<id> which resolves the same image once and stores it in R2.
-    (isPutarin(item) && /^[A-Za-z0-9]{6,20}$/.test(id) ? `https://koleksidrpinguin.com/api/puterin-thumb?id=${id}` : "") ||
+    // Putarin without a known poster: /thumb/<id> resolves the embed image once and stores it in R2.
+    // Never emit /api/puterin-thumb — robots.txt blocks /api/ and Google listed those img URLs as
+    // "blocked by robots.txt".
+    (isPutarin(item) && /^[A-Za-z0-9]{6,20}$/.test(id) ? `https://koleksidrpinguin.com/thumb/${encodeURIComponent(id)}` : "") ||
     ""
   );
 }

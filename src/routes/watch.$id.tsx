@@ -1,7 +1,8 @@
-import { isVideyItem, videyFileOf } from "@/lib/catalog/embed";
 import { curatedSeoTitle } from "@/lib/catalog/video-descriptions";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { categorySlugFor } from "@/lib/catalog/category-seo";
+import { findCategory } from "@/lib/catalog/categories";
+import { isVideyItem, videyFileOf } from "@/lib/catalog/embed";
 import { queryCatalog } from "@/lib/catalog/service";
 import { jsonLdString } from "@/lib/json-ld";
 import {
@@ -13,10 +14,15 @@ import {
   generatedVideoSeo,
   publicWatchDescription,
   videoJsonLd,
+  structuredVideoName,
   videoSeoTitle,
   seoVideoThumbnail,
 } from "@/lib/seo";
+import { decodePublicPath, localizedPath } from "@/lib/public-locale";
+import { pickServer } from "@/lib/watch/server-source";
+import { isGoneVideo } from "@/lib/catalog/dead-ids";
 import { WatchPage } from "@/lib/watch/watch-page";
+import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
 function ogImageType(url: string): string {
@@ -33,7 +39,8 @@ function ogImageType(url: string): string {
 function watchBreadcrumb(category: string | null | undefined, title: string, url: string) {
   const slug = categorySlugFor(category);
   const crumbs: Array<{ name: string; url: string }> = [{ name: "Beranda", url: SITE_ORIGIN }];
-  if (slug && category) crumbs.push({ name: String(category), url: `${SITE_ORIGIN}/kategori/${slug}` });
+  // Category label as on the category page ("Jilbab", not the raw slug "jilbab").
+  if (slug && category) crumbs.push({ name: findCategory(slug)?.label || String(category), url: `${SITE_ORIGIN}/kategori/${slug}` });
   crumbs.push({ name: title, url });
   return {
     "@context": "https://schema.org",
@@ -51,6 +58,7 @@ export const Route = createFileRoute("/watch/$id")({
   validateSearch: (search: Record<string, unknown>): WatchSearch => ({
     s: typeof search.s === "string" && /^[A-Za-z0-9_-]{3,64}$/.test(search.s) ? search.s : undefined,
   }),
+  beforeLoad: ({ location }) => ({ watchLanguage: decodePublicPath(location.publicHref.split(/[?#]/)[0]).language }),
   loader: async ({ params }) => {
     const id = (params.id || "").trim();
     if (!id) return { ok: false as const, error: "ID kosong", code: "bad_request" as const };
@@ -73,7 +81,7 @@ export const Route = createFileRoute("/watch/$id")({
     }
     return res;
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, match }) => {
     const ok = loaderData && loaderData.ok === true && loaderData.type === "detail";
     const item = ok ? loaderData.item : null;
     // Placeholder / non-Latin titles get a search-friendly generated title (head only; H1 unchanged).
@@ -94,39 +102,46 @@ export const Route = createFileRoute("/watch/$id")({
             title: cleanDisplayTitle(item.title),
             category: item.category,
             duration: item.duration,
+            quality: item.quality,
             description: item.description,
             creator: item.creator,
             year: item.year,
           },
           160,
+          match.context.watchLanguage,
         )
       : "Koleksi bokep Indo Dr. Pinguin. Konten 18+.";
     const image = item ? seoVideoThumbnail(item.id, item.thumbnail) : DEFAULT_OG;
     const url = item ? `${SITE_ORIGIN}/watch/${item.id}` : SITE_ORIGIN;
-    const embedUrl = item
-      ? (item.video_url || item.qualities?.[0]?.url || "").trim() || null
-      : null;
-    const contentUrl = item && isVideyItem(item)
-      ? videyFileOf(item)
-      : embedUrl && /\.(mp4|webm|mov)($|\?)/i.test(embedUrl) ? embedUrl : null;
-    // Direct mp4 (Videy) only: lets WhatsApp/Telegram/iMessage render a playable video
-    // preview instead of a static thumbnail. Iframe embeds can't be og:video.
-    const videoMetas =
-      contentUrl ?
-        [
-          { property: "og:video", content: contentUrl },
-          { property: "og:video:secure_url", content: contentUrl },
-          { property: "og:video:type", content: /\.mov(?:$|\?)/i.test(contentUrl) ? "video/quicktime" : /\.webm(?:$|\?)/i.test(contentUrl) ? "video/webm" : "video/mp4" },
-        ]
-      : [];
-    const jsonLd = item
+    const pageUrl = item ? SITE_ORIGIN + localizedPath(`/watch/${item.id}`, match.context.watchLanguage) : url;
+    const useVideyPlayer = item && isVideyItem(item);
+    const server = item && !useVideyPlayer ? pickServer(item, match.search.s) : null;
+    let mediaUrl: string | null = null;
+    if (item && !isGoneVideo(server?.id ?? item.id)) {
+      mediaUrl = useVideyPlayer
+        ? videyFileOf(item)
+        : (server?.url || item.video_url || item.qualities?.[0]?.url || "").trim() || null;
+    }
+    const mediaExtension = mediaUrl?.match(/\.(mp4|m4v|webm|mov)(?:$|[?#])/i)?.[1]?.toLowerCase();
+    const contentUrl = mediaExtension ? mediaUrl : null;
+    const videoType = mediaExtension === "webm" ? "video/webm"
+      : mediaExtension === "mov" ? "video/quicktime"
+      : mediaExtension ? "video/mp4" : "text/html";
+    const videoMetas = mediaUrl && /^https?:\/\//i.test(mediaUrl) ? [
+      { property: "og:video", content: mediaUrl },
+      ...(/^https:\/\//i.test(mediaUrl) ? [{ property: "og:video:secure_url", content: mediaUrl }] : []),
+      { property: "og:video:type", content: videoType },
+      { property: "og:video:image", content: image },
+    ] : [];
+    const jsonLd = item && mediaUrl && !item.noindex
       ? videoJsonLd({
           id: item.id,
-          title: cleanDisplayTitle(item.title),
+          pageUrl,
+          title: structuredVideoName(item.title),
           description,
           thumbnail: item.thumbnail,
           category: item.category,
-          embedUrl: contentUrl ? null : embedUrl,
+          embedUrl: contentUrl ? null : mediaUrl,
           contentUrl,
           durationSec: item.duration,
           views: item.views,
@@ -160,18 +175,20 @@ export const Route = createFileRoute("/watch/$id")({
         { name: "twitter:description", content: description },
         { name: "twitter:image", content: image },
         { name: "twitter:image:alt", content: OG_SITE_NAME },
-        { name: "robots", content: item && !item.noindex ? "index,follow,max-video-preview:120" : "noindex,follow" },
+        { name: "robots", content: item && !item.noindex ? "index,follow,max-image-preview:large,max-video-preview:120" : "noindex,follow" },
         { name: "rating", content: "adult" },
         ...videoMetas,
       ],
       links: [{ rel: "canonical", href: url }],
-      scripts: jsonLd
+      scripts: item
         ? [
-            { type: "application/ld+json", children: jsonLdString(jsonLd) },
+            ...(jsonLd ? [{ type: "application/ld+json", children: jsonLdString(jsonLd) }] : []),
             {
               type: "application/ld+json",
-              children: jsonLdString(watchBreadcrumb(item!.category, cleanDisplayTitle(item!.title), url)),
+              children: jsonLdString(watchBreadcrumb(item.category, structuredVideoName(item.title), url)),
             },
+            // Remembers a player tap made before hydration (early-play-tap.ts); no data inside.
+            { children: EARLY_TAP_SCRIPT },
           ]
         : [],
     };

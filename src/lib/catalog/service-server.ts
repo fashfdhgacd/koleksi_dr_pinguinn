@@ -4,6 +4,7 @@ import {
   listCategory,
   listFeatured,
   listLatest,
+  publicVideoTotal,
   listListedCategories,
   terbaruCoverSource,
   listRelated,
@@ -215,15 +216,17 @@ export async function queryCatalogServer(query: CatalogQuery, signal?: AbortSign
       }
       case "home": {
         // Hero: one video per WIB time slot (hero-pick.ts); old featured list only as a fallback.
-        const [featured, latest] = await Promise.all([
+        const [featured, latest, siteTotal] = await Promise.all([
           heroFeatured(signal),
           listLatest(page ?? 1, limit ?? DEFAULT_PAGE_SIZE, signal),
+          publicVideoTotal(),
         ]);
         return {
           ok: true,
           type,
           featured: featured.items,
           latest: { ...latest, items: await withVideyViews(latest.items) },
+          siteTotal,
           categories: PUBLIC_CATEGORY_LIST,
         };
       }

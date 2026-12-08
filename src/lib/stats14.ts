@@ -2,13 +2,16 @@
  * "Statistik 14 hari" for /pemilik: pure helpers (no server imports), shared by the D1 reader
  * (stats14-d1.ts), the owner API and the panel. Tested in stats14.test.ts.
  *
- * Data model: one row per (WIB day, kind, key) in analytics_daily_breakdown, filled from the existing
+ * Data model: one row per (TrafficStars / UTC day, kind, key) in analytics_daily_breakdown, filled from the existing
  * analytics_events rows (no new per-visit writes). `views` = pageviews (sum of sample weights),
  * `uniq` = distinct visitors that day (weighted). Kinds:
  *   device  — mobile / desktop / tablet / bot / other
  *   src     — classified referrer (SOURCE_KEYS); "internal" = moving between pages of the site
  *   ref     — raw external referrer host (top REF_PER_DAY per day; days folded before Nov 2026 only
  *             kept hosts of the "other" source — refPeriods fills named sources from "src")
+ *   rgrp    — visitor-source group (search/social/paste/direct/other) plus "ext" (any non-internal
+ *             entry); uniq is distinct visitors per group per day, so one person in two hosts of the
+ *             same group counts once
  *   country — two-letter code ("" = unknown)
  *   browser — chrome / safari / ...
  *   path    — top PATHS_PER_DAY pages per day
@@ -21,7 +24,7 @@ export const STATS14_DAYS = 14;
 export const PATHS_PER_DAY = 150;
 export const REF_PER_DAY = 40;
 export const UTM_PER_DAY = 50;
-export const BREAKDOWN_KINDS = ["device", "src", "ref", "country", "browser", "path", "utm"] as const;
+export const BREAKDOWN_KINDS = ["device", "src", "ref", "country", "browser", "path", "utm", "rgrp"] as const;
 export type BreakdownKind = (typeof BREAKDOWN_KINDS)[number];
 
 export const SOURCE_KEYS = [
@@ -99,6 +102,10 @@ export function foldDayRows(day: string, rows: DimVisitorRow[]): BreakdownRow[] 
     add("device", r.device || "other", r);
     const src = classifySource(r.ref);
     add("src", src, r);
+    if (src !== "internal") {
+      add("rgrp", refGroup(r.ref), r);
+      add("rgrp", "ext", r);
+    }
     if (src !== "direct" && src !== "internal") add("ref", String(r.ref || "").toLowerCase().replace(/\.$/, "").slice(0, 80), r);
     add("country", (r.country || "").toUpperCase().slice(0, 2), r);
     add("browser", r.browser || "other", r);
@@ -141,7 +148,7 @@ export function foldUtmRows(day: string, rows: UtmVisitorRow[]): BreakdownRow[] 
   return out.slice(0, UTM_PER_DAY);
 }
 
-/** WIB day keys ending at `today`, `days` long, oldest first. */
+/** Day keys ending at `today` (YYYY-MM-DD), `days` long, oldest first. Used for TrafficStars / UTC days too. */
 export function wibDayList(today: string, days: number): string[] {
   const t = Date.parse(`${today}T00:00:00Z`);
   return Array.from({ length: days }, (_, i) =>
@@ -183,18 +190,50 @@ export const REF_GROUP_LABELS: Record<RefGroupKey, string> = {
   direct: "Langsung",
   other: "Lainnya",
 };
-export type RefSource = { key: string; group: RefGroupKey; views: number; prev: number };
+export type RefSource = { key: string; group: RefGroupKey; views: number; prev: number; uniq: number; prevUniq: number };
 export type RefPeriod = {
   key: "today" | "yesterday" | "7d" | "14d";
   label: string;
   prevLabel: string;
   /** External sources (incl. "(direct)"), most views first. */
   sources: RefSource[];
-  groups: { key: RefGroupKey; label: string; views: number; prev: number }[];
-  /** Pageviews from moving between pages of the site (referrer = own domain). */
-  internal: { views: number; prev: number };
+  groups: { key: RefGroupKey; label: string; views: number; prev: number; uniq: number; prevUniq: number }[];
+  /** Pageviews and distinct visitors from moving between pages of the site (referrer = own domain). */
+  internal: { views: number; prev: number; uniq: number; prevUniq: number };
+  /** External + direct entries (not in-site navigation): views and distinct visitors. */
+  external: { views: number; prev: number; uniq: number; prevUniq: number };
   campaigns: (TopItem & { prev: number })[];
+  /**
+   * "Jumlah orang": distinct visitors and pageviews in the period and the period before. Hari ini /
+   * kemarin = distinct visitors that TrafficStars day (reset 07.00 WIB); 7/14 hari = distinct visitors over the whole period when
+   * `exact` (one owner-only query), else the per-day numbers added up (a returning visitor counts once
+   * per day).
+   */
+  people: { uniq: number; views: number; prevUniq: number; prevViews: number; exact: boolean };
+  /** "Asal pengunjung": every country (two-letter code, "" = unknown), most people first. */
+  countries: { key: string; uniq: number; views: number; prevUniq: number }[];
+  /**
+   * Popunder tabs opened (player-log pop_n1..n6, TrafficStars or the ExoClick fallback), Videy vs other
+   * hosts, plus how many of them the ExoClick fallback opened (pop_x1..x6; the rest, including all rows
+   * from before the fallback existed, are TrafficStars), how many taps failed with both brands
+   * (pop_f1/f2), first entitled play taps (tap_e) and first play taps on a video already at its cap
+   * (tap_r); null when not read.
+   */
+  pops: { videy: number; other: number; prevVidey: number; prevOther: number; exo: number; prevExo: number; wynq: number; prevWynq: number; fail: number; prevFail: number; tap: number; prevTap: number; revisit: number; prevRevisit: number } | null;
 };
+
+/** Distinct visitors over a multi-day period (and the one before), from one aggregate read. */
+export type PeriodDistinct = Partial<Record<RefPeriod["key"], { cur: number; prev: number }>>;
+/**
+ * One player_errors aggregate for a day and host: `n` = popunder tabs opened (any brand), `exo` = of
+ * those, opened by the ExoClick fallback, `wynq` = opened by the Wynq fallback, `fail` = taps where nothing opened, `tap` = first
+ * entitled play taps (tap_e), `revisit` = first play taps on a video already at its cap (tap_r).
+ * `day` follows the TrafficStars / UTC calendar (reset 07.00 WIB) for pop/tap events written after
+ * that change; older rows used the WIB calendar day.
+ */
+export type PopDayRow = { day: string; host: string; n: number; exo?: number; wynq?: number; fail?: number; tap?: number; revisit?: number };
+/** Extra (optional) inputs for the per-period cards. */
+export type RefExtras = { dayTotals?: DayTotal[]; distinct?: PeriodDistinct; pops?: PopDayRow[] | null; /** UTC / TrafficStars day key used only for `pops`. */ popToday?: string };
 
 /** Group a referrer host into Pencarian / Sosial / Tempel / Langsung / Lainnya. */
 export function refGroup(host: string): RefGroupKey {
@@ -224,28 +263,146 @@ const SRC_HOST: Partial<Record<SourceKey, string>> = {
   direct: "(direct)",
 };
 
-/** Pageviews per external source host for one day: "ref" rows, topped up from "src" totals. */
-function dayHosts(rows: BreakdownRow[]): Map<string, number> {
-  const hosts = new Map<string, number>();
-  const covered = new Map<string, number>();
+type HostTot = { views: number; uniq: number };
+
+/** Pageviews and distinct visitors per external source host for one day: "ref" rows, topped up from "src" totals. */
+function dayHosts(rows: BreakdownRow[]): Map<string, HostTot> {
+  const hosts = new Map<string, HostTot>();
+  const covered = new Map<string, HostTot>();
+  const add = (m: Map<string, HostTot>, k: string, views: number, uniq: number) => {
+    const e = m.get(k) || { views: 0, uniq: 0 };
+    e.views += views;
+    e.uniq += uniq;
+    m.set(k, e);
+  };
   for (const r of rows) {
     if (r.kind !== "ref") continue;
-    hosts.set(r.key, (hosts.get(r.key) || 0) + (Number(r.views) || 0));
-    const src = classifySource(r.key);
-    covered.set(src, (covered.get(src) || 0) + (Number(r.views) || 0));
+    add(hosts, r.key, Number(r.views) || 0, Number(r.uniq) || 0);
+    add(covered, classifySource(r.key), Number(r.views) || 0, Number(r.uniq) || 0);
   }
   for (const r of rows) {
     if (r.kind !== "src") continue;
     const host = SRC_HOST[r.key as SourceKey];
     if (!host) continue;
-    const rest = (Number(r.views) || 0) - (covered.get(r.key) || 0);
-    if (rest > 0) hosts.set(host, (hosts.get(host) || 0) + rest);
+    const cov = covered.get(r.key) || { views: 0, uniq: 0 };
+    const views = Math.max(0, (Number(r.views) || 0) - cov.views);
+    const uniq = Math.max(0, (Number(r.uniq) || 0) - cov.uniq);
+    if (views > 0 || uniq > 0) add(hosts, host, views, uniq);
   }
   return hosts;
 }
 
+export const PERIOD_KEYS = ["today", "yesterday", "7d", "14d"] as const;
+export type PeriodKey = (typeof PERIOD_KEYS)[number];
+export const PERIOD_LABELS: Record<PeriodKey, { label: string; prevLabel: string }> = {
+  today: { label: "Hari ini", prevLabel: "kemarin" },
+  yesterday: { label: "Kemarin", prevLabel: "2 hari lalu" },
+  "7d": { label: "7 hari", prevLabel: "7 hari sebelumnya" },
+  "14d": { label: "14 hari", prevLabel: "14 hari sebelumnya" },
+};
+
+/** WIB days of a period and of the period before it (same rule as buildRefPeriods), oldest first. */
+export function periodDays(today: string, key: PeriodKey): { cur: string[]; prev: string[] } {
+  const len = key === "7d" ? 7 : key === "14d" ? 14 : 1;
+  const all = wibDayList(today, STATS14_DAYS * 2);
+  const end = key === "yesterday" ? all.length - 1 : all.length;
+  return { cur: all.slice(end - len, end), prev: all.slice(Math.max(0, end - 2 * len), end - len) };
+}
+
+/** Start of a UTC calendar day ('YYYY-MM-DD') as epoch ms. Same boundary as TrafficStars (07.00 WIB). */
+export function utcDayStartMs(day: string): number {
+  return Date.parse(`${day}T00:00:00Z`);
+}
+
+/** UTC calendar day 'YYYY-MM-DD'. Same boundary as utcDate() in ts-popunder.ts (TrafficStars, reset 07.00 WIB). */
+export function utcDayKey(ts = Date.now()): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/**
+ * Daily folds (breakdown / summary) computed before this instant used the WIB midnight window.
+ * Treat them as stale so the first owner read refolds up to 28–30 days on the TrafficStars day.
+ * Bumped when the fold shape changes (TrafficStars day, then rgrp unique visitors) so the first
+ * owner read refolds the window once.
+ */
+export const TS_DAY_FOLDED_SINCE = Date.parse("2026-11-29T20:15:00Z");
+
+/** Whether a stored daily fold must be recomputed for the TrafficStars day. */
+export function isPastWibMidnightFold(
+  updatedAt: number | undefined,
+  day: string,
+  today: string,
+  now: number,
+  opts: { todayMs: number; settleMs: number },
+): boolean {
+  if (updatedAt === undefined) return true;
+  if (updatedAt < TS_DAY_FOLDED_SINCE) return true;
+  if (day >= today) return now - updatedAt >= opts.todayMs;
+  return updatedAt < utcDayStartMs(day) + 86_400_000 + opts.settleMs;
+}
+
+/** Period day lists using the TrafficStars / UTC day boundary. */
+export function tsPeriodDays(now: number, key: PeriodKey): { cur: string[]; prev: string[] } {
+  return periodDays(utcDayKey(now), key);
+}
+
+/** Inclusive start / exclusive end (epoch ms) of a TrafficStars period and the one before it. */
+export function tsPeriodRange(now: number, key: PeriodKey): {
+  today: string;
+  cur: string[];
+  prev: string[];
+  c0: number;
+  c1: number;
+  p0: number;
+} {
+  const today = utcDayKey(now);
+  const { cur, prev } = periodDays(today, key);
+  const c0 = utcDayStartMs(cur[0]);
+  const c1 = utcDayStartMs(cur[cur.length - 1]) + 86_400_000;
+  const p0 = prev.length ? utcDayStartMs(prev[0]) : c0;
+  return { today, cur, prev, c0, c1, p0 };
+}
+
+export const POP_PERIOD_NOTE = "reset 07.00 WIB, ikut TrafficStars";
+
+export function popPeriodLabel(key: PeriodKey): string {
+  return `${PERIOD_LABELS[key].label} (${POP_PERIOD_NOTE})`;
+}
+
+/** All player_errors events are stored on the TrafficStars / UTC day (reset 07.00 WIB). Kept as a list of pop/tap names for callers that still import it. */
+export const POP_UTC_DAY_EVENTS = [
+  "pop_n1",
+  "pop_n2",
+  "pop_n3",
+  "pop_n4",
+  "pop_n5",
+  "pop_n6",
+  "pop_x1",
+  "pop_x2",
+  "pop_x3",
+  "pop_x4",
+  "pop_x5",
+  "pop_x6",
+  "pop_w1",
+  "pop_w2",
+  "pop_w3",
+  "pop_w4",
+  "pop_w5",
+  "pop_w6",
+  "pop_f1",
+  "pop_f2",
+  "tap_e",
+  "tap_r",
+] as const;
+
+/** Day key written to player_errors. Every event uses the TrafficStars / UTC day (reset 07.00 WIB). */
+export function playerLogDay(_event?: string, ts = Date.now()): string {
+  return utcDayKey(ts);
+}
+
 /** Build the per-period "Sumber" data from the 28 days of breakdown rows. */
-export function buildRefPeriods(today: string, rows: BreakdownRow[]): RefPeriod[] {
+export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: RefExtras = {}): RefPeriod[] {
+  const totalsByDay = new Map((extras.dayTotals || []).map((d) => [d.day, d]));
   const all = wibDayList(today, STATS14_DAYS * 2);
   const byDay = new Map<string, BreakdownRow[]>();
   for (const r of rows) {
@@ -253,15 +410,22 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[]): RefPeriod[
     if (l) l.push(r);
     else byDay.set(r.day, [r]);
   }
-  const hostCache = new Map<string, Map<string, number>>();
+  const hostCache = new Map<string, Map<string, HostTot>>();
   const hostsOf = (d: string) => {
     let m = hostCache.get(d);
     if (!m) hostCache.set(d, (m = dayHosts(byDay.get(d) || [])));
     return m;
   };
   const sumHosts = (days: string[]) => {
-    const m = new Map<string, number>();
-    for (const d of days) for (const [k, v] of hostsOf(d)) m.set(k, (m.get(k) || 0) + v);
+    const m = new Map<string, HostTot>();
+    for (const d of days) {
+      for (const [k, v] of hostsOf(d)) {
+        const e = m.get(k) || { views: 0, uniq: 0 };
+        e.views += v.views;
+        e.uniq += v.uniq;
+        m.set(k, e);
+      }
+    }
     return m;
   };
   const sumKind = (days: string[], kind: BreakdownKind, key?: string) => {
@@ -277,6 +441,8 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[]): RefPeriod[
     return m;
   };
   const n = all.length;
+  // Popunder / tap totals follow the TrafficStars day (UTC, reset 07.00 WIB) when popToday is set.
+  const popAll = extras.popToday && extras.popToday !== today ? wibDayList(extras.popToday, STATS14_DAYS * 2) : all;
   const defs: { key: RefPeriod["key"]; label: string; prevLabel: string; len: number }[] = [
     { key: "today", label: "Hari ini", prevLabel: "kemarin", len: 1 },
     { key: "yesterday", label: "Kemarin", prevLabel: "2 hari lalu", len: 1 },
@@ -291,31 +457,115 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[]): RefPeriod[
     const p = sumHosts(prev);
     const keys = new Set([...c.keys(), ...p.keys()]);
     const sources: RefSource[] = [...keys]
-      .map((k) => ({ key: k, group: refGroup(k), views: Math.round(c.get(k) || 0), prev: Math.round(p.get(k) || 0) }))
-      .filter((s) => s.views > 0 || s.prev > 0)
-      .sort((a, b) => b.views - a.views || b.prev - a.prev);
-    const groups = (Object.keys(REF_GROUP_LABELS) as RefGroupKey[]).map((g) => ({
-      key: g,
-      label: REF_GROUP_LABELS[g],
-      views: sources.filter((s) => s.group === g).reduce((a, s) => a + s.views, 0),
-      prev: sources.filter((s) => s.group === g).reduce((a, s) => a + s.prev, 0),
-    }));
-    const ic = sumKind(cur, "src", "internal").get("internal")?.views || 0;
-    const ip = sumKind(prev, "src", "internal").get("internal")?.views || 0;
+      .map((k) => {
+        const curH = c.get(k) || { views: 0, uniq: 0 };
+        const prevH = p.get(k) || { views: 0, uniq: 0 };
+        return {
+          key: k,
+          group: refGroup(k),
+          views: Math.round(curH.views),
+          prev: Math.round(prevH.views),
+          uniq: Math.round(curH.uniq),
+          prevUniq: Math.round(prevH.uniq),
+        };
+      })
+      .filter((s) => s.views > 0 || s.prev > 0 || s.uniq > 0 || s.prevUniq > 0)
+      .sort((a, b) => b.views - a.views || b.uniq - a.uniq || b.prev - a.prev);
+    const rg = sumKind(cur, "rgrp");
+    const rpg = sumKind(prev, "rgrp");
+    const groups = (Object.keys(REF_GROUP_LABELS) as RefGroupKey[]).map((g) => {
+      const fromHosts = {
+        views: sources.filter((s) => s.group === g).reduce((a, s) => a + s.views, 0),
+        prev: sources.filter((s) => s.group === g).reduce((a, s) => a + s.prev, 0),
+        uniq: sources.filter((s) => s.group === g).reduce((a, s) => a + s.uniq, 0),
+        prevUniq: sources.filter((s) => s.group === g).reduce((a, s) => a + s.prevUniq, 0),
+      };
+      // rgrp uniq is deduped per group per day; fall back to summing hosts when that day was folded before rgrp existed.
+      return {
+        key: g,
+        label: REF_GROUP_LABELS[g],
+        views: fromHosts.views,
+        prev: fromHosts.prev,
+        uniq: Math.round(rg.has(g) ? rg.get(g)?.uniq || 0 : fromHosts.uniq),
+        prevUniq: Math.round(rpg.has(g) ? rpg.get(g)?.uniq || 0 : fromHosts.prevUniq),
+      };
+    });
+    const ic = sumKind(cur, "src", "internal").get("internal") || { views: 0, uniq: 0 };
+    const ip = sumKind(prev, "src", "internal").get("internal") || { views: 0, uniq: 0 };
+    const extViews = sources.reduce((a, s) => a + s.views, 0);
+    const extPrev = sources.reduce((a, s) => a + s.prev, 0);
+    const external = {
+      views: extViews,
+      prev: extPrev,
+      uniq: Math.round(rg.has("ext") ? rg.get("ext")?.uniq || 0 : groups.reduce((a, g) => a + g.uniq, 0)),
+      prevUniq: Math.round(rpg.has("ext") ? rpg.get("ext")?.uniq || 0 : groups.reduce((a, g) => a + g.prevUniq, 0)),
+    };
     const cc = sumKind(cur, "utm");
     const cp = sumKind(prev, "utm");
     const campaigns = [...cc.entries()]
       .map(([key, e]) => ({ key, label: utmLabel(key), views: e.views, uniq: e.uniq, prev: cp.get(key)?.uniq || 0 }))
       .sort((a, b) => b.uniq - a.uniq || b.views - a.views)
       .slice(0, 20);
+    const sumTot = (days: string[], f: "views" | "uniq") => days.reduce((a, d) => a + (totalsByDay.get(d)?.[f] || 0), 0);
+    const dist = def.len > 1 ? extras.distinct?.[def.key] : undefined;
+    const people = {
+      uniq: Math.round(dist ? dist.cur : sumTot(cur, "uniq")),
+      views: Math.round(sumTot(cur, "views")),
+      prevUniq: Math.round(dist ? dist.prev : sumTot(prev, "uniq")),
+      prevViews: Math.round(sumTot(prev, "views")),
+      exact: def.len === 1 || Boolean(dist),
+    };
+    const kc = sumKind(cur, "country");
+    const kp = sumKind(prev, "country");
+    const countries = [...kc.entries()]
+      .map(([key, e]) => ({ key, uniq: Math.round(e.uniq), views: Math.round(e.views), prevUniq: Math.round(kp.get(key)?.uniq || 0) }))
+      .filter((c) => c.uniq > 0 || c.views > 0)
+      .sort((a, b) => b.uniq - a.uniq || b.views - a.views);
+    let pops: RefPeriod["pops"] = null;
+    if (extras.pops) {
+      const popEnd = def.key === "yesterday" ? popAll.length - 1 : popAll.length;
+      const cs = new Set(popAll.slice(popEnd - def.len, popEnd));
+      const ps = new Set(popAll.slice(Math.max(0, popEnd - 2 * def.len), popEnd - def.len));
+      pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
+      for (const r of extras.pops) {
+        const n = Math.max(0, Number(r.n) || 0);
+        const exo = Math.max(0, Number(r.exo) || 0);
+        const wynq = Math.max(0, Number(r.wynq) || 0);
+        const fail = Math.max(0, Number(r.fail) || 0);
+        const tap = Math.max(0, Number(r.tap) || 0);
+        const revisit = Math.max(0, Number(r.revisit) || 0);
+        const v = r.host === "Videy";
+        if (cs.has(r.day)) {
+          if (v) pops.videy += n;
+          else pops.other += n;
+          pops.exo += exo;
+          pops.wynq += wynq;
+          pops.fail += fail;
+          pops.tap += tap;
+          pops.revisit += revisit;
+        } else if (ps.has(r.day)) {
+          if (v) pops.prevVidey += n;
+          else pops.prevOther += n;
+          pops.prevExo += exo;
+          pops.prevWynq += wynq;
+          pops.prevFail += fail;
+          pops.prevTap += tap;
+          pops.prevRevisit += revisit;
+        }
+      }
+    }
     return {
       key: def.key,
       label: def.label,
       prevLabel: def.prevLabel,
       sources: sources.slice(0, 100),
       groups,
-      internal: { views: Math.round(ic), prev: Math.round(ip) },
+      internal: { views: Math.round(ic.views), prev: Math.round(ip.views), uniq: Math.round(ic.uniq), prevUniq: Math.round(ip.uniq) },
+      external,
       campaigns,
+      people,
+      countries,
+      pops,
     };
   });
 }
@@ -378,6 +628,7 @@ export function buildStats14(
   rows: BreakdownRow[],
   dayTotals: DayTotal[],
   now = Date.now(),
+  extras: Omit<RefExtras, "dayTotals"> = {},
 ): Stats14 {
   const all = wibDayList(today, STATS14_DAYS * 2);
   const prevDays = all.slice(0, STATS14_DAYS);
@@ -415,7 +666,7 @@ export function buildStats14(
     countries: top(rows, "country", cur, 10, "uniq"),
     browsers: top(rows, "browser", cur, 8, "uniq"),
     campaigns: top(rows, "utm", cur, 20, "uniq").map((c) => ({ ...c, label: utmLabel(c.key) })),
-    refPeriods: buildRefPeriods(today, rows),
+    refPeriods: buildRefPeriods(today, rows, { ...extras, dayTotals }),
     updatedAt: new Date(now).toISOString(),
   };
 }

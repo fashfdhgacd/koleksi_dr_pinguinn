@@ -3,18 +3,18 @@ import { isOwnerKey, ownerKeyFrom, ownerSecret } from "@/lib/owner-auth";
 import { readyD1 } from "@/lib/analytics-d1";
 import { STATS14_TODAY_MS, readStats14 } from "@/lib/stats14-d1";
 import type { Stats14 } from "@/lib/stats14";
-import { wibDayKey } from "@/lib/traffic-valve";
+import { utcDayKey } from "@/lib/stats14";
 import { toTopVideos, watchIdFromPath, withVideoTitles } from "@/lib/owner-top-videos";
 
 /**
  * Owner-only "Statistik 14 hari" (/pemilik): visitors per day, devices, top pages, sources, countries
- * and browsers over 14 WIB days (+ the 14 days before, for the comparison). Read-only on the
+ * and browsers over 14 TrafficStars / UTC days (+ the 14 days before, for the comparison). Read-only on the
  * existing analytics data (see stats14-d1.ts). The result is shared across isolates in this data
  * centre for CACHE_SEC via the Cache API under /api/owner…, which the worker entry never serves from
  * cache, so it can't leak publicly. Loaded only when the owner opens the section; no polling.
  */
 const CACHE_SEC = Math.round(STATS14_TODAY_MS / 1000);
-const CACHE_PATH = "/api/owner-stats14-cache-v2";
+const CACHE_PATH = "/api/owner-stats14-cache-v5";
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
@@ -55,7 +55,7 @@ async function load(origin: string): Promise<Stats14 & { cached?: boolean }> {
   }
   const db = await readyD1();
   if (!db) throw new Error("d1_not_bound");
-  const data = await withPageTitles(await readStats14(db, wibDayKey(), Date.now()));
+  const data = await withPageTitles(await readStats14(db, utcDayKey(), Date.now()));
   if (cache) {
     try {
       await cache.put(

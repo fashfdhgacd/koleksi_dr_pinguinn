@@ -5,13 +5,13 @@
 // /watch, /v, /og/<id>.jpg, plus satelit videyy.icu & videqsss.icu. Exit 1 kalau ada masalah
 // -> job gagal + GitHub email, dan satu Telegram alert lewat /api/owner-tools (token Worker yang
 // sudah ada, tanpa env/KV baru).
-import { BOT_UAS, ogImageOf, requiredSitemapPaths, shareImageProblem, sniffMagic } from "./lib/share-health-lib.mjs";
+import { BOT_UAS, ogImageOf, requiredSitemapPaths, satelliteHomeHealthy, shareImageProblem, sniffMagic } from "./lib/share-health-lib.mjs";
 
 const BASE = (process.env.SITE_URL || "https://koleksidrpinguin.com").replace(/\/$/, "");
 const MIN_WATCH = Number(process.env.MIN_WATCH_URLS || 9000);
 const SAMPLE = Number(process.env.WATCH_SAMPLE || 10);
 const THUMBS = 3;
-// Satellite sites are standalone now (own Worker, own catalog): 200 with no redirect.
+// Satellite homes may 200, or 301/302/308 to /ms on the same host or to koleksidrpinguin.com/ms.
 const SATELLITES = ["videqsss.icu", "videyy.icu"];
 const UA = "koleksi-site-health/1.0 (+github-actions)";
 
@@ -130,8 +130,8 @@ for (const [i, u] of pick.entries()) {
 
 for (const d of SATELLITES) {
   const r = await get(`https://${d}/`, { redirect: "manual" });
-  const ok = r.status === 200;
-  record(`https://${d}/`, r, ok, r.error || (ok ? "" : `harus 200 tanpa redirect, dapat ${r.status}${r.location ? ` -> ${r.location}` : ""}`));
+  const ok = !r.error && satelliteHomeHealthy(r.status, r.location, d);
+  record(`https://${d}/`, r, ok, r.error || (ok ? "" : `harus 200, atau 301/302/308 ke /ms (host sendiri atau koleksidrpinguin.com), dapat ${r.status}${r.location ? ` -> ${r.location}` : ""}`));
 }
 
 // Dead-man check: /api/cron-status publik dan cuma berisi timestamp/status. Cron Worker jalan tiap

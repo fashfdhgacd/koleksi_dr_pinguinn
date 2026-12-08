@@ -26,6 +26,7 @@ import { Route as TemanRouteImport } from './routes/teman'
 import { Route as TentangRouteImport } from './routes/tentang'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAdLogRouteImport } from './routes/api/ad-log'
+import { Route as ApiAntreanVideyRouteImport } from './routes/api/antrean-videy'
 import { Route as ApiCommentsRouteImport } from './routes/api/comments'
 import { Route as ApiCommentsAdminRouteImport } from './routes/api/comments-admin'
 import { Route as ApiDataRouteImport } from './routes/api/data'
@@ -43,6 +44,7 @@ import { Route as ApiOwnerRecentRouteImport } from './routes/api/owner-recent'
 import { Route as ApiOwnerSatelitRouteImport } from './routes/api/owner-satelit'
 import { Route as ApiOwnerStats14RouteImport } from './routes/api/owner-stats14'
 import { Route as ApiOwnerToolsRouteImport } from './routes/api/owner-tools'
+import { Route as ApiOwnerVideosRouteImport } from './routes/api/owner-videos'
 import { Route as ApiOwnerVideyRouteImport } from './routes/api/owner-videy'
 import { Route as ApiPlayerLogRouteImport } from './routes/api/player-log'
 import { Route as ApiPushRouteImport } from './routes/api/push'
@@ -162,6 +164,11 @@ const ApiAdLogRoute = ApiAdLogRouteImport.update({
   path: '/api/ad-log',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAntreanVideyRoute = ApiAntreanVideyRouteImport.update({
+  id: '/api/antrean-videy',
+  path: '/api/antrean-videy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCommentsRoute = ApiCommentsRouteImport.update({
   id: '/api/comments',
   path: '/api/comments',
@@ -245,6 +252,11 @@ const ApiOwnerStats14Route = ApiOwnerStats14RouteImport.update({
 const ApiOwnerToolsRoute = ApiOwnerToolsRouteImport.update({
   id: '/api/owner-tools',
   path: '/api/owner-tools',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOwnerVideosRoute = ApiOwnerVideosRouteImport.update({
+  id: '/api/owner-videos',
+  path: '/api/owner-videos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOwnerVideyRoute = ApiOwnerVideyRouteImport.update({
@@ -433,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/tentang': typeof TentangRoute
   '/terms': typeof TermsRoute
   '/api/ad-log': typeof ApiAdLogRoute
+  '/api/antrean-videy': typeof ApiAntreanVideyRoute
   '/api/comments': typeof ApiCommentsRoute
   '/api/comments-admin': typeof ApiCommentsAdminRoute
   '/api/data': typeof ApiDataRoute
@@ -450,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/api/owner-satelit': typeof ApiOwnerSatelitRoute
   '/api/owner-stats14': typeof ApiOwnerStats14Route
   '/api/owner-tools': typeof ApiOwnerToolsRoute
+  '/api/owner-videos': typeof ApiOwnerVideosRoute
   '/api/owner-videy': typeof ApiOwnerVideyRoute
   '/api/player-log': typeof ApiPlayerLogRoute
   '/api/push': typeof ApiPushRoute
@@ -500,6 +514,7 @@ export interface FileRoutesByTo {
   '/tentang': typeof TentangRoute
   '/terms': typeof TermsRoute
   '/api/ad-log': typeof ApiAdLogRoute
+  '/api/antrean-videy': typeof ApiAntreanVideyRoute
   '/api/comments': typeof ApiCommentsRoute
   '/api/comments-admin': typeof ApiCommentsAdminRoute
   '/api/data': typeof ApiDataRoute
@@ -517,6 +532,7 @@ export interface FileRoutesByTo {
   '/api/owner-satelit': typeof ApiOwnerSatelitRoute
   '/api/owner-stats14': typeof ApiOwnerStats14Route
   '/api/owner-tools': typeof ApiOwnerToolsRoute
+  '/api/owner-videos': typeof ApiOwnerVideosRoute
   '/api/owner-videy': typeof ApiOwnerVideyRoute
   '/api/player-log': typeof ApiPlayerLogRoute
   '/api/push': typeof ApiPushRoute
@@ -570,6 +586,7 @@ export interface FileRoutesById {
   '/tentang': typeof TentangRoute
   '/terms': typeof TermsRoute
   '/api/ad-log': typeof ApiAdLogRoute
+  '/api/antrean-videy': typeof ApiAntreanVideyRoute
   '/api/comments': typeof ApiCommentsRoute
   '/api/comments-admin': typeof ApiCommentsAdminRoute
   '/api/data': typeof ApiDataRoute
@@ -587,6 +604,7 @@ export interface FileRoutesById {
   '/api/owner-satelit': typeof ApiOwnerSatelitRoute
   '/api/owner-stats14': typeof ApiOwnerStats14Route
   '/api/owner-tools': typeof ApiOwnerToolsRoute
+  '/api/owner-videos': typeof ApiOwnerVideosRoute
   '/api/owner-videy': typeof ApiOwnerVideyRoute
   '/api/player-log': typeof ApiPlayerLogRoute
   '/api/push': typeof ApiPushRoute
@@ -641,6 +659,7 @@ export interface FileRouteTypes {
     | '/tentang'
     | '/terms'
     | '/api/ad-log'
+    | '/api/antrean-videy'
     | '/api/comments'
     | '/api/comments-admin'
     | '/api/data'
@@ -658,6 +677,7 @@ export interface FileRouteTypes {
     | '/api/owner-satelit'
     | '/api/owner-stats14'
     | '/api/owner-tools'
+    | '/api/owner-videos'
     | '/api/owner-videy'
     | '/api/player-log'
     | '/api/push'
@@ -708,6 +728,7 @@ export interface FileRouteTypes {
     | '/tentang'
     | '/terms'
     | '/api/ad-log'
+    | '/api/antrean-videy'
     | '/api/comments'
     | '/api/comments-admin'
     | '/api/data'
@@ -725,6 +746,7 @@ export interface FileRouteTypes {
     | '/api/owner-satelit'
     | '/api/owner-stats14'
     | '/api/owner-tools'
+    | '/api/owner-videos'
     | '/api/owner-videy'
     | '/api/player-log'
     | '/api/push'
@@ -777,6 +799,7 @@ export interface FileRouteTypes {
     | '/tentang'
     | '/terms'
     | '/api/ad-log'
+    | '/api/antrean-videy'
     | '/api/comments'
     | '/api/comments-admin'
     | '/api/data'
@@ -794,6 +817,7 @@ export interface FileRouteTypes {
     | '/api/owner-satelit'
     | '/api/owner-stats14'
     | '/api/owner-tools'
+    | '/api/owner-videos'
     | '/api/owner-videy'
     | '/api/player-log'
     | '/api/push'
@@ -847,6 +871,7 @@ export interface RootRouteChildren {
   TentangRoute: typeof TentangRoute
   TermsRoute: typeof TermsRoute
   ApiAdLogRoute: typeof ApiAdLogRoute
+  ApiAntreanVideyRoute: typeof ApiAntreanVideyRoute
   ApiCommentsRoute: typeof ApiCommentsRoute
   ApiCommentsAdminRoute: typeof ApiCommentsAdminRoute
   ApiDataRoute: typeof ApiDataRoute
@@ -864,6 +889,7 @@ export interface RootRouteChildren {
   ApiOwnerSatelitRoute: typeof ApiOwnerSatelitRoute
   ApiOwnerStats14Route: typeof ApiOwnerStats14Route
   ApiOwnerToolsRoute: typeof ApiOwnerToolsRoute
+  ApiOwnerVideosRoute: typeof ApiOwnerVideosRoute
   ApiOwnerVideyRoute: typeof ApiOwnerVideyRoute
   ApiPlayerLogRoute: typeof ApiPlayerLogRoute
   ApiPushRoute: typeof ApiPushRoute
@@ -1013,6 +1039,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdLogRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/antrean-videy': {
+      id: '/api/antrean-videy'
+      path: '/api/antrean-videy'
+      fullPath: '/api/antrean-videy'
+      preLoaderRoute: typeof ApiAntreanVideyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/comments': {
       id: '/api/comments'
       path: '/api/comments'
@@ -1130,6 +1163,13 @@ declare module '@tanstack/react-router' {
       path: '/api/owner-tools'
       fullPath: '/api/owner-tools'
       preLoaderRoute: typeof ApiOwnerToolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/owner-videos': {
+      id: '/api/owner-videos'
+      path: '/api/owner-videos'
+      fullPath: '/api/owner-videos'
+      preLoaderRoute: typeof ApiOwnerVideosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/owner-videy': {
@@ -1445,6 +1485,7 @@ const rootRouteChildren: RootRouteChildren = {
   TentangRoute: TentangRoute,
   TermsRoute: TermsRoute,
   ApiAdLogRoute: ApiAdLogRoute,
+  ApiAntreanVideyRoute: ApiAntreanVideyRoute,
   ApiCommentsRoute: ApiCommentsRoute,
   ApiCommentsAdminRoute: ApiCommentsAdminRoute,
   ApiDataRoute: ApiDataRoute,
@@ -1462,6 +1503,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOwnerSatelitRoute: ApiOwnerSatelitRoute,
   ApiOwnerStats14Route: ApiOwnerStats14Route,
   ApiOwnerToolsRoute: ApiOwnerToolsRoute,
+  ApiOwnerVideosRoute: ApiOwnerVideosRoute,
   ApiOwnerVideyRoute: ApiOwnerVideyRoute,
   ApiPlayerLogRoute: ApiPlayerLogRoute,
   ApiPushRoute: ApiPushRoute,

@@ -1,3 +1,13 @@
+# Catch-all for crawlers without their own group. Exactly one * group
+# (Yandex rejects a second). The group must start with User-agent (RFC 9309).
+User-agent: *
+Allow: /api/og
+Allow: /og.jpg
+Allow: /brand-poster.jpg
+Allow: /
+Disallow: /api/
+Disallow: /pemilik
+
 User-agent: Googlebot
 Allow: /api/og
 Allow: /
@@ -39,7 +49,7 @@ Allow: /api/og
 Allow: /
 Disallow: /api/
 Disallow: /pemilik
-Clean-param: utm_*
+Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content
 
 User-agent: Bravebot
 Allow: /api/og
@@ -68,14 +78,6 @@ Disallow: /pemilik
 User-agent: Yeti
 Allow: /api/og
 Allow: /
-Disallow: /api/
-Disallow: /pemilik
-
-User-agent: *
-Allow: /
-Allow: /api/og
-Allow: /og.jpg
-Allow: /brand-poster.jpg
 Disallow: /api/
 Disallow: /pemilik
 

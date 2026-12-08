@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isSameOrigin, ogImageOf, requiredSitemapPaths, shareImageProblem, sniffMagic } from "./lib/share-health-lib.mjs";
+import { isSameOrigin, ogImageOf, requiredSitemapPaths, satelliteHomeHealthy, shareImageProblem, sniffMagic } from "./lib/share-health-lib.mjs";
 
 const html = `
 <meta property="og:image" content="https://koleksidrpinguin.com/og/9yMfGMDRKJKo.jpg"/>
@@ -63,4 +63,22 @@ test("watch pages and seoVideoThumbnail point at same-origin /og/<id>.jpg", () =
   // head() calls this helper; if it is missing the route falls back to the site-wide OG title.
   assert.match(watch, /function watchBreadcrumb\(/);
   assert.match(watch, /jsonLdString\(watchBreadcrumb\(/);
+});
+
+test("satellite homepage may 200 or permanently/temporarily redirect to /ms", () => {
+  const host = "videyy.icu";
+  assert.equal(satelliteHomeHealthy(200, "", host), true);
+  assert.equal(satelliteHomeHealthy(302, "/ms", host), true);
+  assert.equal(satelliteHomeHealthy(301, "https://videyy.icu/ms", host), true);
+  assert.equal(satelliteHomeHealthy(308, "https://videyy.icu/ms/", host), true);
+  assert.equal(satelliteHomeHealthy(302, "https://koleksidrpinguin.com/ms", host), true);
+  assert.equal(satelliteHomeHealthy(301, "https://koleksidrpinguin.com/ms/", "videqsss.icu"), true);
+  assert.equal(satelliteHomeHealthy(302, "/ms?utm=1", host), true);
+  assert.equal(satelliteHomeHealthy(302, "/", host), false);
+  assert.equal(satelliteHomeHealthy(302, "/en", host), false);
+  assert.equal(satelliteHomeHealthy(302, "https://example.com/ms", host), false);
+  assert.equal(satelliteHomeHealthy(307, "/ms", host), false);
+  assert.equal(satelliteHomeHealthy(404, "", host), false);
+  assert.equal(satelliteHomeHealthy(500, "/ms", host), false);
+  assert.equal(satelliteHomeHealthy(302, "", host), false);
 });

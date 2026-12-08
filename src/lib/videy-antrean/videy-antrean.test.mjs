@@ -1,0 +1,489 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
+import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
+import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
+import { dropReason, gayHit, hasAdultSignal, handleLooksGay, isGayItem, isBotGayRejectReason } from "./content-filter.js";
+import {
+  APPROVE_CHUNK,
+  approveDecision,
+  approveReasonId,
+  chunkItems,
+  displayTitle,
+  isFallbackTitle,
+  gayAllowance,
+  isRealCaption,
+  pickForQuota,
+  preferCaptionedPost,
+  shouldMarkMati,
+  workerHint,
+} from "./decide.js";
+
+const WRAP = VIDEY_ANTREAN.idWrapperHosts;
+
+test("videy ids from every supported link shape, casing kept", () => {
+  assert.equal(videyIdFromUrl("https://videy.co/v/?id=AbCdEfGh1"), "AbCdEfGh1");
+  assert.equal(videyIdFromUrl("http://videy.co/v?id=AbCdEfGh2"), "AbCdEfGh2");
+  assert.equal(videyIdFromUrl("https://cdn2.videy.co/AbCdEfGh1.mp4"), "AbCdEfGh1");
+  assert.equal(videyIdFromUrl("https://providey.pages.dev/CkfYJxfZ1", WRAP), "CkfYJxfZ1");
+  assert.equal(videyIdFromUrl("https://providey.pages.dev/CkfYJxfZ1"), "");
+  assert.equal(videyIdFromUrl("https://cdn.videy.it/v/ODRcstwr"), "");
+  assert.equal(videyIdFromUrl("https://videy.co/v/?id=short1"), "");
+  assert.equal(videyIdFromUrl("https://evil.example/?id=AbCdEfGh1"), "");
+});
+
+test("caption per link: text before each link, whole caption for a single link", () => {
+  const multi = "Cewek hijab di kos https://videy.co/v/?id=AAAAAAAA1\nPasangan mesum hotel https://videy.co/v/?id=BBBBBBBB1 https://s.shopee.co.id/x";
+  assert.deepEqual(linksWithCaptions(multi), [
+    { id: "AAAAAAAA1", caption: "Cewek hijab di kos" },
+    { id: "BBBBBBBB1", caption: "Pasangan mesum hotel" },
+  ]);
+  const one = "https://videy.co/v/?id=CCCCCCCC1\nViral tante cantik banget";
+  assert.deepEqual(linksWithCaptions(one), [{ id: "CCCCCCCC1", caption: "Viral tante cantik banget" }]);
+  const dupes = "https://videy.co/v/?id=DDDDDDDD1 https://cdn.videy.co/DDDDDDDD1.mp4";
+  assert.equal(linksWithCaptions(dupes).length, 1);
+});
+
+test("caption cleanup drops links, handles, emojis and promo lines", () => {
+  assert.equal(cleanCaption("🔥🔥 Ukhti jilbab viral @admin_vip 💦"), "Ukhti jilbab viral");
+  assert.equal(cleanCaption("JOIN VIP sekarang t.me/abc\nTante hot di mobil"), "Tante hot di mobil");
+  assert.equal(cleanCaption("𝐓𝐚𝐧𝐭𝐞 𝐒𝐞𝐱𝐲 𝐌𝐮𝐥𝐮𝐬"), "Tante Sexy Mulus");
+  assert.equal(cleanCaption("🔥"), "");
+  assert.equal(cleanCaption("ok"), "");
+  assert.equal(cleanCaption("videy.co/v/?id=AAAAAAAA1"), "");
+  assert.equal(cleanCaption("Tante di kos videy.co/v/?id=AAAAAAAA1"), "Tante di kos");
+});
+
+test("telegram preview parsing", () => {
+  const html = `
+  <div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="chan_a/12">
+  <div class="tgme_widget_message_text js-message_text" dir="auto">Mbak kos <a href="https://videy.co/v/?id=EEEEEEEE1">videy.co/v/?id=EEEE…</a></div>
+  <a class="tgme_widget_message_date"><time datetime="2026-12-06T05:03:00+00:00" class="time">05:03</time></a></div></div>
+  <div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="chan_a/11">
+  <div class="tgme_widget_message_text js-message_text" dir="auto">no link here</div>
+  <time datetime="2026-12-05T05:03:00+00:00"></time></div></div>`;
+  const posts = parseTelegramPage(html);
+  assert.deepEqual(posts.map((p) => p.post), [11, 12]);
+  assert.equal(posts[1].channel, "chan_a");
+  assert.equal(posts[1].at, Date.parse("2026-12-06T05:03:00Z"));
+  assert.deepEqual(linksWithCaptions(posts[1].text), [{ id: "EEEEEEEE1", caption: "Mbak kos" }]);
+});
+
+test("daily cap: per-run share, hard stop at cap, backlog pause, owner clamp", () => {
+  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: 125, reason: "" });
+  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 450, pending: 0 }), { allowed: 50, reason: "" });
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
+  assert.equal(runAllowance({ dailyCap: 900, todayCount: 500, pending: 0 }).allowed, 0);
+  assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 950 }).allowed, 50);
+  assert.equal(runAllowance({ dailyCap: 100, todayCount: 0, pending: 0 }).allowed, 25);
+  assert.equal(clampDailyCap(9999), 500);
+  assert.equal(clampDailyCap(-3), 0);
+  assert.equal(clampDailyCap("abc"), 500);
+});
+
+test("fallback title and 07.00 WIB day start", () => {
+  assert.equal(fallbackTitle(123), "Koleksi Videy #0123");
+  // 06:59 WIB on 7 Dec still belongs to the 6 Dec (UTC) day; 07:00 WIB starts 7 Dec.
+  assert.equal(utcDayStart(Date.parse("2026-12-06T23:59:00Z")), Date.parse("2026-12-06T00:00:00Z"));
+  assert.equal(utcDayStart(Date.parse("2026-12-07T00:00:00Z")), Date.parse("2026-12-07T00:00:00Z"));
+});
+
+test("source group, rotation, and fair per-source budgets", () => {
+  assert.equal(sourceGroup("bsky/alice.bsky.social"), "bsky");
+  assert.equal(sourceGroup("reddit/nsfw"), "reddit");
+  assert.equal(sourceGroup("onvidey"), "onvidey");
+  const a = rotateSources(VIDEY_ANTREAN.sources, 0).map((s) => s.id);
+  const b = rotateSources(VIDEY_ANTREAN.sources, 6 * 3600 * 1000).map((s) => s.id);
+  assert.equal(a.length, VIDEY_ANTREAN.sources.length);
+  assert.ok(VIDEY_ANTREAN.sources.some((s) => s.id === "lemmy") && VIDEY_ANTREAN.sources.some((s) => s.id === "nostr"));
+  assert.equal(b[0], a[1]);
+  assert.deepEqual(new Set(a), new Set(b));
+  const { budget, fair, ceiling } = sourceBudgets({
+    dailyCap: 500,
+    todayBySource: { vidiyviral: 167, onvidey: 24, adg9233: 29, cdn_video: 17, videy_co_video: 13 },
+    runAllowed: 125,
+    now: 6 * 3600 * 1000,
+  });
+  assert.equal(fair, Math.ceil(500 / VIDEY_ANTREAN.sources.length));
+  assert.equal(ceiling, 200);
+  assert.equal(budget.vidiyviral, 0);
+  assert.ok(budget.bsky >= 8);
+  assert.ok(budget.reddit >= 8 && budget.lemmy >= 8 && budget.nostr >= 8 && budget.masto >= 0);
+  assert.ok(budget.onvidey <= 40);
+  assert.equal(Object.values(budget).reduce((s, n) => s + n, 0), 125);
+});
+
+test("parses Bluesky and Reddit public JSON into videy ids and captions", () => {
+  const bsky = parseBskySearch({
+    posts: [
+      {
+        author: { handle: "alice.test" },
+        record: { text: "Tante di kos https://videy.co/v/?id=AAAAAAAA1", createdAt: "2026-12-06T10:00:00.000Z" },
+      },
+      {
+        author: { handle: "bob.test" },
+        record: { text: "https://cdn.videy.co/BBBBBBBB1.mp4", createdAt: "2026-12-06T11:00:00.000Z" },
+      },
+    ],
+    cursor: "abc",
+  });
+  assert.equal(bsky.cursor, "abc");
+  assert.equal(bsky.items.length, 2);
+  assert.equal(bsky.items[0].id, "AAAAAAAA1");
+  assert.equal(bsky.items[0].channel, "bsky/alice.test");
+  assert.equal(bsky.items[0].caption, "Tante di kos");
+  assert.equal(bsky.items[1].caption, "");
+  const reddit = parseRedditListing({
+    data: {
+      children: [
+        {
+          kind: "t3",
+          data: {
+            title: "Pasangan mesum hotel",
+            selftext: "link: https://videy.co/v/?id=CCCCCCCC1",
+            subreddit: "tes",
+            created_utc: 1765000000,
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(reddit.items[0].id, "CCCCCCCC1");
+  assert.equal(reddit.items[0].channel, "reddit/tes");
+  assert.equal(reddit.items[0].caption, "Pasangan mesum hotel");
+});
+
+
+test("fallback title is used instead of the raw videy id", () => {
+  assert.equal(isFallbackTitle("Bokep Videy Indo 0216"), true);
+  assert.equal(isFallbackTitle("Koleksi Videy #0216"), true);
+  assert.equal(isFallbackTitle("Tante di kos"), false);
+  assert.equal(isRealCaption("Tante di kos", "e3L51aGL1"), true);
+  assert.equal(isRealCaption("e3L51aGL1", "e3L51aGL1"), false);
+  assert.equal(isRealCaption("Bokep Videy Indo 0216", "e3L51aGL1"), false);
+  assert.equal(isRealCaption("Koleksi Videy 0216", "e3L51aGL1"), false);
+  assert.equal(isRealCaption("", "e3L51aGL1"), false);
+  assert.equal(displayTitle("e3L51aGL1", "e3L51aGL1", 216), "Koleksi Videy #0216");
+  assert.equal(displayTitle("", "e3L51aGL1", 7), "Koleksi Videy #0007");
+  assert.equal(displayTitle("Tante di kos", "e3L51aGL1", 7), "Tante di kos");
+});
+
+test("a duplicate can provide a usable caption for the same exact Videy ID", () => {
+  const bare = { id: "AbCdEfGh1", caption: "" };
+  const titled = { id: bare.id, caption: "Sesi karaoke di Bandung" };
+  assert.equal(preferCaptionedPost(bare, titled), true);
+  assert.equal(preferCaptionedPost({ ...titled, useCaption: false }, titled), true);
+  assert.equal(preferCaptionedPost(titled, { ...titled, caption: "Sesi karaoke" }), false);
+  assert.equal(preferCaptionedPost(bare, { ...titled, useCaption: false }), false);
+  assert.equal(preferCaptionedPost(bare, { ...titled, id: bare.id.toLowerCase() }), false);
+  assert.equal(preferCaptionedPost(bare, { ...titled, caption: "Koleksi Videy #0216" }), false);
+});
+
+test("Worker-only 404 or timeout is never enough to mark Mati (false-dead)", () => {
+  assert.equal(workerHint("dead"), "unverified");
+  assert.equal(workerHint("unknown"), "unverified");
+  assert.equal(workerHint("alive"), "alive");
+  assert.equal(shouldMarkMati({ worker: "dead" }), false);
+  assert.equal(shouldMarkMati({ worker: "dead", collectorHttp: "dead" }), false);
+  assert.equal(shouldMarkMati({ worker: "dead", collectorHttp: "unknown", ffmpeg: "fail" }), false);
+  // Two independent collector checks (HTTP + ffmpeg) may mark dead.
+  assert.equal(shouldMarkMati({ collectorHttp: "dead", ffmpeg: "fail" }), true);
+  // A frame that actually decoded in the owner's browser is proof of life.
+  assert.equal(shouldMarkMati({ browser: "ok", collectorHttp: "dead", ffmpeg: "fail", worker: "dead" }), false);
+  // A panel frame that errors can mark Mati.
+  assert.equal(shouldMarkMati({ browser: "fail" }), true);
+});
+
+test("bulk approve of 50 is sent in chunks of 5, with reasons and retry", () => {
+  assert.equal(APPROVE_CHUNK, 5);
+  const ids = Array.from({ length: 50 }, (_, i) => `id${i}`);
+  const chunks = chunkItems(ids, APPROVE_CHUNK);
+  assert.equal(chunks.length, 10);
+  assert.equal(chunks[0].length, 5);
+  assert.equal(chunks[9].length, 5);
+  assert.deepEqual(chunks.flat(), ids);
+  // A timed-out or unverified chunk is a retry, not a hard fail / not Mati.
+  assert.equal(approveReasonId("retry"), "Belum bisa dipastikan, coba lagi");
+  assert.equal(approveReasonId("mati"), "Mati");
+  assert.equal(approveReasonId("exists"), "Sudah ada di katalog");
+  assert.equal(approveReasonId("ok"), "Masuk katalog");
+  // Partial failure: first 3 chunks ok, later timeout -> retry those 25 without losing the first 25.
+  const failed = chunks.slice(5).flat();
+  assert.equal(failed.length, 25);
+  const retried = chunkItems(failed, APPROVE_CHUNK);
+  assert.equal(retried.length, 5);
+});
+
+test("approve is idempotent: already in the catalog or a second click does not duplicate", () => {
+  assert.equal(approveDecision({ inQueue: true, inCatalog: false }), "upload");
+  assert.equal(approveDecision({ inQueue: true, inCatalog: true, seenStatus: "queued" }), "exists");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: true, seenStatus: "approved" }), "exists");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: false, seenStatus: "approved" }), "republish");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: false, seenStatus: "rejected" }), "rejected");
+  assert.equal(approveDecision({ inQueue: false, inCatalog: false }), "missing");
+  // Double-click: first call uploaded, second sees it in the catalog.
+  assert.equal(approveDecision({ inQueue: false, inCatalog: true, seenStatus: "approved" }), "exists");
+});
+
+test("captioned posts fill the daily quota first, across every source", () => {
+  const items = [
+    { id: "AAAAAAAA1", caption: "", source: "onvidey" },
+    { id: "BBBBBBBB1", caption: "Tante di kos", source: "onvidey" },
+    { id: "CCCCCCCC1", caption: "", source: "bsky" },
+    { id: "DDDDDDDD1", caption: "Pasangan mesum hotel", source: "reddit" },
+    { id: "EEEEEEEE1", caption: "", source: "vidiyviral" },
+    { id: "FFFFFFFF1", caption: "Cewek hijab viral", source: "vidiyviral" },
+  ];
+  const picked = pickForQuota(items, {
+    allowance: 3,
+    budget: { onvidey: 2, bsky: 2, reddit: 2, vidiyviral: 2 },
+    order: ["onvidey", "vidiyviral", "bsky", "reddit"],
+  });
+  assert.deepEqual(picked.map((i) => i.id), ["BBBBBBBB1", "FFFFFFFF1", "DDDDDDDD1"]);
+  // Only after captioned ones are taken do caption-less links get a seat.
+  const rest = pickForQuota(items, {
+    allowance: 5,
+    budget: { onvidey: 2, bsky: 2, reddit: 2, vidiyviral: 2 },
+    order: ["onvidey", "vidiyviral", "bsky", "reddit"],
+  });
+  assert.deepEqual(rest.map((i) => i.id), ["BBBBBBBB1", "FFFFFFFF1", "DDDDDDDD1", "AAAAAAAA1", "EEEEEEEE1"]);
+});
+
+test("leftover honors the daily ceiling, then fills leftover cap if no other source has items", () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({ id: `AAAAAAA${i}1`.slice(0, 9), caption: "Judul yang bagus sekali", source: "a" }));
+  const picked = pickForQuota(items, { allowance: 10, budget: { a: 2, b: 0 }, order: ["a", "b"], ceilingLeft: { a: 4 } });
+  // Ceiling would have stopped at 4; the final pass finishes the run so the daily cap is not wasted.
+  assert.equal(picked.length, 10);
+});
+
+test("when only over-ceiling sources still have links, the rest of the run is split between them", () => {
+  let n = 0;
+  const many = (source, count) =>
+    Array.from({ length: count }, () => {
+      n += 1;
+      return { id: `${n.toString(36).padStart(8, "a")}1`, caption: "", source };
+    });
+  // Same shape as 7 Dec 2026 after 375/500: onvidey and vidiyviral already at/near the 200 ceiling,
+  // other sources dry, 125 run allowance still left. Must fill all 125, not stop at 26.
+  const items = [...many("onvidey", 80), ...many("vidiyviral", 80)];
+  const picked = pickForQuota(items, {
+    allowance: 125,
+    budget: { onvidey: 0, vidiyviral: 0 },
+    order: ["onvidey", "vidiyviral"],
+    ceilingLeft: { onvidey: 25, vidiyviral: 1 },
+  });
+  assert.equal(picked.length, 125);
+  const count = {};
+  for (const i of picked) count[i.source] = (count[i.source] || 0) + 1;
+  assert.equal(count.onvidey, 75); // 25 under the ceiling + 50 of the remaining 99
+  assert.equal(count.vidiyviral, 50); // 1 under the ceiling + 49 of the remaining 99
+});
+
+test("runAllowance still pauses at the cap and at a 1000-item backlog", () => {
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
+  assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }).allowed, 125);
+});
+
+test("parses Lemmy search JSON and Nostr notes, titled posts keep their title", () => {
+  const lemmy = {
+    posts: [
+      { post: { name: "Cewek hijab lagi mandi di kos", url: "https://cdn.videy.co/AbCdEfGh1.mp4", body: "", published: "2026-12-01T00:00:00Z" }, community: { name: "indo" } },
+      { post: { name: "x", url: "https://example.com", body: "" }, community: { name: "indo" } },
+    ],
+    comments: [{ comment: { content: "cek ini https://videy.co/watch?id=ZyXwVuTs1", published: "2026-12-02T00:00:00Z" }, community: { name: "indo" } }],
+  };
+  const l = parseLemmySearch(lemmy, []);
+  assert.deepEqual(l.items.map((i) => i.id), ["AbCdEfGh1", "ZyXwVuTs1"]);
+  assert.equal(l.items[0].caption, "Cewek hijab lagi mandi di kos");
+  assert.equal(l.items[0].channel, "lemmy/indo");
+  assert.equal(sourceGroup(l.items[0].channel), "lemmy");
+  const n = parseNostrEvents([{ content: "Pasangan nakal di hotel https://cdn.videy.co/QwErTyUi1.mp4", created_at: 1796000000, pubkey: "abcdef0123456789" }, { content: "no link" }], []);
+  assert.equal(n.items.length, 1);
+  assert.equal(n.items[0].id, "QwErTyUi1");
+  assert.equal(sourceGroup(n.items[0].channel), "nostr");
+  // Garbage in, nothing out (a failing source must not throw).
+  assert.deepEqual(parseLemmySearch(null, []).items, []);
+  assert.deepEqual(parseNostrEvents(/** @type {any} */ (null), []).items, []);
+});
+
+test("leftover fill is spread evenly and would have failed on the 108/125 Bluesky dump", () => {
+  let n = 0;
+  /** @param {string} source @param {number} count @param {string} caption */
+  const many = (source, count, caption) =>
+    Array.from({ length: count }, () => {
+      n += 1;
+      return { id: `${n.toString(36).padStart(8, "a")}1`, caption, source };
+    });
+  const items = [
+    ...many("bsky", 4, "Judul nyata yang bagus"),
+    ...many("bsky", 113, ""),
+    ...many("lemmy", 1, "Cewek hijab viral nih"),
+    ...many("lemmy", 2, ""),
+    ...many("onvidey", 56, ""),
+    ...many("vidiyviral", 198, ""),
+  ];
+  const budget = { bsky: 14, reddit: 14, lemmy: 14, nostr: 14, onvidey: 14, vidiyviral: 0, adg9233: 22, videy_co_video: 19, cdn_video: 14 };
+  const picked = pickForQuota(items, {
+    allowance: 125,
+    budget,
+    order: ["bsky", "reddit", "lemmy", "nostr", "onvidey", "vidiyviral", "adg9233", "videy_co_video", "cdn_video"],
+    ceilingLeft: { bsky: 200, reddit: 200, lemmy: 200, nostr: 200, onvidey: 200, vidiyviral: 144, adg9233: 200, videy_co_video: 200, cdn_video: 200 },
+  });
+  assert.equal(picked.length, 125);
+  assert.ok(picked.slice(0, 5).every((i) => isRealCaption(i.caption, i.id)));
+  /** @type {Record<string, number>} */
+  const count = {};
+  for (const i of picked) count[i.source] = (count[i.source] || 0) + 1;
+  assert.ok((count.bsky || 0) < 108, `bsky took ${count.bsky}, old leftover dumped 108 of 125`);
+  assert.ok((count.vidiyviral || 0) > 0, "vidiyviral had 198 unused live items and must get leftover");
+  assert.equal(count.lemmy, 3);
+  // After the fair share (bsky 14, lemmy 3, onvidey 14), 94 leftover slots are split
+  // one-by-one across bsky, onvidey, vidiyviral. Counts of those leftover takes differ by at most 1.
+  const leftover = [count.bsky - 14, count.onvidey - 14, count.vidiyviral];
+  assert.ok(leftover.every((v) => v >= 0));
+  assert.ok(Math.max(...leftover) - Math.min(...leftover) <= 1);
+});
+
+test("parses Mastodon public tag JSON and Nostr HTTP search JSON", () => {
+  const masto = parseMastoStatuses(
+    [
+      { content: '<p>Pasangan mesum hotel <a href="https://cdn.videy.co/AaBbCcDd1.mp4">x</a></p>', created_at: "2026-12-01T00:00:00Z", account: { acct: "ani@mastodon.social" } },
+      { content: "<p>no link here</p>", created_at: "2026-12-01T00:00:00Z", account: { acct: "bob" } },
+    ],
+    [],
+  );
+  assert.equal(masto.items.length, 1);
+  assert.equal(masto.items[0].id, "AaBbCcDd1");
+  assert.equal(sourceGroup(masto.items[0].channel), "masto");
+  const wine = parseNostrWineSearch({ data: [{ content: "Tante di kos https://videy.co/v/?id=ZzYyXxWw1", created_at: 1796000000, pubkey: "abcd" }], pagination: { next_url: null } }, []);
+  assert.equal(wine.items.length, 1);
+  assert.equal(wine.items[0].id, "ZzYyXxWw1");
+  assert.deepEqual(parseMastoStatuses(null, []).items, []);
+  assert.deepEqual(parseNostrWineSearch(null, []).items, []);
+});
+
+test("gay matches are tagged, not dropped, and known authors are only a hint", () => {
+  assert.ok(gayHit("bokep gay indo videy"));
+  assert.ok(gayHit("twink cute https://videy.co/v/?id=AAAAAAAA1"));
+  assert.ok(gayHit("sesama jenis di kos"));
+  assert.ok(handleLooksGay("domtopatl.bsky.social", "Dom BB Top"));
+  assert.equal(isGayItem({ source: "bsky", channel: "bsky/mrincognito85.bsky.social", caption: "", title: "Bokep Videy Indo 0123" }), true);
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/mrincognito85.bsky.social", caption: "", title: "Bokep Videy Indo 0123" }), "");
+  assert.equal(isGayItem({ source: "bsky", channel: "bsky/domtopatl.bsky.social", handle: "domtopatl.bsky.social", displayName: "Dom BB Top", caption: "" }), true);
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/domtopatl.bsky.social", handle: "domtopatl.bsky.social", displayName: "Dom BB Top", caption: "" }), "");
+  assert.equal(isGayItem({ source: "bsky", channel: "bsky/pixoviallc.bsky.social", handle: "pixoviallc.bsky.social", displayName: "Pixovia LLC - Adult Mallu", caption: "Mallu girl hijab", title: "Mallu girl hijab" }), false);
+  assert.equal(dropReason({ source: "bsky", channel: "bsky/pixoviallc.bsky.social", handle: "pixoviallc.bsky.social", displayName: "Pixovia LLC - Adult Mallu", caption: "Mallu girl hijab", title: "Mallu girl hijab" }), "");
+  assert.equal(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Tante di kos mesum" }), "");
+  assert.equal(isGayItem({ source: "telegram", channel: "vidiyviral", caption: "Bokep gay Indo viral" }), true);
+  assert.equal(dropReason({ source: "telegram", channel: "vidiyviral", caption: "Bokep gay Indo viral" }), "");
+  assert.equal(gayHit("top of the morning bear market daddy issues"), "");
+  assert.equal(isBotGayRejectReason("gay-author"), true);
+  assert.equal(isBotGayRejectReason("sweep:gay:twink"), true);
+  assert.equal(isBotGayRejectReason(""), false);
+  assert.equal(isBotGayRejectReason("not-adult"), false);
+});
+
+test("Lemmy keeps only NSFW videy posts and drops news/general", () => {
+  const nsfw = parseLemmySearch({
+    posts: [
+      {
+        post: { name: "Tante di kos", url: "https://videy.co/v/?id=NnSsFfWw1", body: "", nsfw: true, published: "2026-12-01T00:00:00Z" },
+        community: { name: "nsfw", nsfw: true },
+      },
+      {
+        post: { name: "Europol predicts 2035 privacy", url: "https://videy.co/v/?id=NnEeWwSs1", body: "news article", nsfw: false, published: "2026-12-01T00:00:00Z" },
+        community: { name: "worldnews", nsfw: false },
+      },
+    ],
+  }).items;
+  assert.equal(nsfw.length, 2);
+  assert.equal(nsfw[0].nsfw, true);
+  assert.equal(dropReason(nsfw[0]), "");
+  assert.equal(dropReason(nsfw[1]), "not-nsfw");
+  assert.equal(dropReason({ source: "lemmy", channel: "lemmy/news", nsfw: true, caption: "Conversing on Censorship livestream", text: "Conversing on Censorship" }), "news");
+});
+
+test("Nostr requires an adult signal besides a videy link and drops news or bare URLs", () => {
+  const bare = parseNostrEvents([{ content: "https://cdn.videy.co/AaBbCcDd1.mp4", created_at: 1796000000, pubkey: "c2b42231aaaa", tags: [["content-warning", ""]] }]).items[0];
+  assert.equal(dropReason(bare), "not-adult");
+  const news = parseNostrEvents([{ content: "Conversing on Censorship VOD https://videy.co/v/?id=BbCcDdEe1", created_at: 1796000000, pubkey: "4ae515ecaaaa" }]).items[0];
+  assert.equal(dropReason(news), "news");
+  const adult = parseNostrEvents([{ content: "Bokep tante hijab https://videy.co/v/?id=CcDdEeFf1", created_at: 1796000000, pubkey: "abcdabcd", tags: [["t", "nsfw"]] }]).items[0];
+  assert.equal(adult.nsfw, true);
+  assert.equal(dropReason(adult), "");
+  const tagged = parseNostrEvents([{ content: "https://cdn.videy.co/DdEeFfGg1.mp4", created_at: 1796000000, pubkey: "11111111", tags: [["t", "nsfw"]] }]).items[0];
+  assert.equal(dropReason(tagged), "");
+  assert.equal(hasAdultSignal("Bokep Videy Indo 0123"), false);
+  assert.equal(dropReason({ source: "nostr", channel: "nostr/c2b42231", title: "Bokep Videy Indo 0042", caption: "" }), "not-adult");
+  assert.equal(dropReason({ source: "nostr", channel: "nostr/abcdabcd", caption: "bokep gay indo", text: "bokep gay indo" }), "");
+  assert.equal(isGayItem({ source: "nostr", channel: "nostr/abcdabcd", caption: "bokep gay indo", text: "bokep gay indo" }), true);
+});
+
+test("Bluesky parser keeps display name for the gay handle filter", () => {
+  const bsky = parseBskySearch({
+    posts: [
+      {
+        author: { handle: "domtopatl.bsky.social", displayName: "Dom BB Top" },
+        record: { text: "https://cdn.videy.co/EeFfGgHh1.mp4", createdAt: "2026-12-06T10:00:00.000Z" },
+      },
+    ],
+  });
+  assert.equal(bsky.items[0].displayName, "Dom BB Top");
+  assert.equal(isGayItem(bsky.items[0]), true);
+  assert.equal(dropReason(bsky.items[0]), "");
+});
+
+test("source list drops the general-news Lemmy instance and keeps Indo Bluesky queries first", () => {
+  const lemmy = VIDEY_ANTREAN.sources.find((s) => s.id === "lemmy");
+  assert.ok(lemmy);
+  assert.ok(!lemmy.instances.includes("discuss.tchncs.de"));
+  const bsky = VIDEY_ANTREAN.sources.find((s) => s.id === "bsky");
+  assert.ok(bsky.queries.some((q) => /tante|hijab|cewek|indo/i.test(q)));
+  const firstIndo = bsky.queries.findIndex((q) => /tante|hijab|cewek|indo/i.test(q));
+  const generic = bsky.queries.indexOf("videy.co");
+  assert.ok(firstIndo >= 0 && (generic < 0 || firstIndo < generic));
+});
+
+test("gay-tagged items take at most 10% of a run and are picked last", () => {
+  assert.equal(gayAllowance(500), 50);
+  assert.equal(gayAllowance(125), 12);
+  const normal = [];
+  const gay = [];
+  for (let i = 0; i < 200; i++) {
+    const n = String(i).padStart(8, "0") + "1";
+    normal.push({ id: "N" + n, caption: "", source: i % 2 ? "onvidey" : "vidiyviral", gay: false });
+  }
+  for (let i = 0; i < 80; i++) {
+    const n = String(i).padStart(8, "0") + "1";
+    gay.push({ id: "G" + n, caption: "bokep gay indo", source: "bsky", gay: true });
+  }
+  const picked = pickForQuota([...gay, ...normal], {
+    allowance: 125,
+    budget: { onvidey: 14, vidiyviral: 14, bsky: 14 },
+    order: ["bsky", "onvidey", "vidiyviral"],
+    ceilingLeft: { onvidey: 200, vidiyviral: 200, bsky: 200 },
+    gayRun: 12,
+    gayLeft: 50,
+  });
+  assert.equal(picked.length, 125);
+  const gayPicked = picked.filter((i) => i.gay);
+  const normalPicked = picked.filter((i) => !i.gay);
+  assert.equal(gayPicked.length, 12);
+  assert.equal(normalPicked.length, 113);
+  assert.ok(picked.slice(0, 113).every((i) => !i.gay));
+  assert.ok(picked.slice(113).every((i) => i.gay));
+  const over = pickForQuota([...gay, ...normal], {
+    allowance: 125,
+    budget: { onvidey: 14, vidiyviral: 14, bsky: 14 },
+    order: ["bsky", "onvidey", "vidiyviral"],
+    ceilingLeft: { onvidey: 200, vidiyviral: 200, bsky: 200 },
+    gayRun: 12,
+    gayLeft: 0,
+  });
+  assert.equal(over.filter((i) => i.gay).length, 0);
+  assert.equal(over.length, 125);
+});

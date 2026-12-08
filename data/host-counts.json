@@ -1,54 +1,51 @@
 {
-  "date": "2026-11-20",
+  "date": "2026-12-08",
   "counts": {
-    "Vidara": 106,
+    "Videy": 1732,
+    "Vidara": 432,
+    "Byse": 1098,
+    "LuluStream": 1600,
+    "MXDrop": 310,
+    "IndoAV": 6152,
+    "Streamtape": 1062,
+    "Userbokep": 875,
     "DoodStream": 285,
-    "MXDrop": 239,
-    "Byse": 754,
-    "Streamtape": 951,
-    "LuluStream": 1265,
-    "Videy": 639,
-    "IndoAV": 6113,
-    "Userbokep": 855,
-    "Putarin": 1629
+    "Putarin": 1706
   },
   "recent3d": {
-    "Vidara": 69,
-    "DoodStream": 68,
-    "MXDrop": 69,
-    "Byse": 68,
-    "Streamtape": 69,
-    "LuluStream": 72,
-    "Putarin": 69
+    "Videy": 986,
+    "Vidara": 13,
+    "Byse": 13,
+    "LuluStream": 13
   },
   "topHosts": {
-    "Vidara": [
-      "vidara.to"
-    ],
-    "DoodStream": [
-      "playmogo.com"
-    ],
-    "MXDrop": [
-      "mxdrop.sx"
-    ],
-    "Byse": [
-      "bysejikuar.com"
-    ],
-    "Streamtape": [
-      "streamtape.com"
-    ],
-    "LuluStream": [
-      "lplaygo.com"
-    ],
     "Videy": [
       "videy.co",
       "cdn2.aceimg.com"
     ],
+    "Vidara": [
+      "vidara.to"
+    ],
+    "Byse": [
+      "bysejikuar.com"
+    ],
+    "LuluStream": [
+      "lplaygo.com"
+    ],
+    "MXDrop": [
+      "mxdrop.sx"
+    ],
     "IndoAV": [
       "tv1.indoav.app"
     ],
+    "Streamtape": [
+      "streamtape.com"
+    ],
     "Userbokep": [
       "tv1.userbokep.com"
+    ],
+    "DoodStream": [
+      "playmogo.com"
     ],
     "Putarin": [
       "puterin.biz"

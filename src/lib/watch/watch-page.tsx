@@ -1,3 +1,6 @@
+import { usePublicLanguage } from "@/lib/public-ui";
+import { collectionLabel } from "@/lib/page-copy";
+import { usePublicHref, usePublicText } from "@/lib/public-ui";
 import { useCallback, useEffect, useState } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
 import { Shell } from "@/components/layout/shell";
@@ -13,7 +16,7 @@ import { hostLabel, isVideyItem } from "@/lib/catalog/embed";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchCatalog } from "@/lib/catalog/client";
 import type { VideoCard, VideoDetail } from "@/lib/catalog/types";
-import { cleanDisplayTitle, publicWatchDescription } from "@/lib/seo";
+import { cleanDisplayTitle, withoutDomainSuffix } from "@/lib/seo";
 import { shareIntentUrls, videoShareUrl } from "@/lib/share-url";
 import { landingForCategory } from "@/lib/catalog/landing";
 import { isSeoBlockedId } from "@/lib/catalog/seo-block";
@@ -24,7 +27,10 @@ import { PushButton } from "@/components/video/push-button";
 import { ReportSheet } from "@/components/report-sheet";
 import { rememberWatched } from "@/components/video/recently-watched";
 import { DRP_CATEGORY, DRP_SOURCES, drpKindOfUrl } from "@/lib/catalog/drp-hosts.js";
-import deadSources from "@/lib/catalog/dead-sources.json";
+import { isGoneVideo } from "@/lib/catalog/dead-ids";
+import { itemForServer, pickServer } from "./server-source";
+
+import { watchSummary } from "./summary";
 
 const routeApi = getRouteApi("/watch/$id");
 function shareUrl(id: string): string {
@@ -32,7 +38,6 @@ function shareUrl(id: string): string {
 }
 
 const VIDEY_LABEL = "drpinguin videy";
-
 
 const DRP_LABELS = new Set<string>(Object.values(DRP_SOURCES));
 
@@ -47,54 +52,21 @@ function isDrpHostItem(item: VideoDetail): boolean {
   return [item.video_url, ...item.qualities.map((q) => q.url)].some((u) => Boolean(u && drpKindOfUrl(u)));
 }
 
-type Server = NonNullable<VideoDetail["servers"]>[number];
-
-const GONE_IDS = new Set(Object.keys((deadSources as { gone?: Record<string, unknown> }).gone || {}));
-
-/**
- * Multi-server: the server to play. `?s=` when it is one of this page's servers, else the main
- * copy unless its source is gone (dead-sources.json), else the first live server in order.
- */
-function pickServer(item: VideoDetail, wanted: string | undefined): Server | null {
-  const list = item.servers;
-  if (!list || list.length < 2) return null;
-  const asked = wanted ? list.find((sv) => sv.id === wanted) : undefined;
-  if (asked) return asked;
-  const main = list.find((sv) => sv.id === item.id);
-  if (main && !GONE_IDS.has(main.id)) return main;
-  return list.find((sv) => !GONE_IDS.has(sv.id)) || main || list[0];
-}
-
-/**
- * The item handed to the player for one server: same page data, that copy's id and embed. The
- * player keys logging, the dead-source notice and "coba server lain" on this id; the iframe URL is
- * exactly the one that copy plays on its own.
- */
-function itemForServer(item: VideoDetail, server: Server | null): VideoDetail {
-  if (!server || server.id === item.id) return item;
-  return {
-    ...item,
-    id: server.id,
-    video_url: server.url,
-    qualities: [{ label: item.quality, url: server.url, format: "embed" }],
-    playable: true,
-  };
-}
-
 /** Server buttons under the player (outside it). Plain links: ?s=<copy id>, the main copy without. */
 function ServerButtons({ item, current }: { item: VideoDetail; current: string }) {
+  const localText = usePublicText();
   const list = item.servers || [];
   if (list.length < 2) return null;
   const seen = new Map<string, number>();
   return (
-    <nav aria-label="Pilih server" className="mt-3 flex flex-wrap items-center gap-2">
+    <nav aria-label={localText("Pilih server")} className="mt-3 flex flex-wrap items-center gap-2">
       <span className="text-xs font-medium uppercase tracking-[0.18em] text-muted">Server</span>
       {list.map((sv) => {
         const n = (seen.get(sv.host) || 0) + 1;
         seen.set(sv.host, n);
         const label = n > 1 ? `${sv.host} ${n}` : sv.host;
         const active = sv.id === current;
-        const gone = GONE_IDS.has(sv.id);
+        const gone = isGoneVideo(sv.id);
         return (
           <Link
             key={sv.id}
@@ -106,7 +78,7 @@ function ServerButtons({ item, current }: { item: VideoDetail; current: string }
             // Exact search match: the main copy's link (no ?s) is not "active" while ?s=<copy> plays.
             activeOptions={{ exact: true, includeSearch: true }}
             aria-current={active ? "true" : undefined}
-            title={gone ? `${label} (sumber sudah tidak tersedia)` : label}
+            title={gone ? `${label} (${localText("sumber sudah tidak tersedia")})` : label}
             className={
               "inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium " +
               (active
@@ -147,6 +119,8 @@ function ShareSheet({
   id: string;
   onClose: () => void;
 }) {
+  const publicHref = usePublicHref();
+  const localText = usePublicText();
   const [copied, setCopied] = useState(false);
   const url = shareUrl(id);
 
@@ -171,7 +145,7 @@ function ShareSheet({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      prompt("Salin link ini:", url);
+      prompt(localText("Salin link ini:"), url);
     }
   }
 
@@ -196,23 +170,23 @@ function ShareSheet({
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
       role="dialog"
       aria-modal="true"
-      aria-label="Bagikan video"
+      aria-label={localText("Bagikan video")}
     >
-      <button type="button" className="absolute inset-0 bg-black/70" onClick={onClose} aria-label="Tutup" />
+      <button type="button" className="absolute inset-0 bg-black/70" onClick={onClose} aria-label={localText("Tutup")} />
       <div className="relative z-10 w-full max-w-md rounded-t-2xl border border-border bg-background p-5 shadow-2xl sm:rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted">Bagikan</p>
+            <p className="text-xs font-medium uppercase tracking-wider text-muted">{localText("Bagikan")}</p>
             <p className="mt-1 line-clamp-2 text-base font-medium text-foreground">{title}</p>
-            <p className="mt-1 text-xs text-muted">Link anti blokir / tanpa VPN</p>
+            <p className="mt-1 text-xs text-muted">{localText("Link anti blokir / tanpa VPN")}</p>
           </div>
           <button type="button" onClick={onClose} className="shrink-0 rounded-md px-2 py-1 text-sm text-muted hover:bg-secondary">
-            Tutup
+            {localText("Tutup")}
           </button>
         </div>
         <div className="grid gap-2">
           <a
-            href={intents.telegram}
+            href={publicHref(intents.telegram)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={onClose}
@@ -221,7 +195,7 @@ function ShareSheet({
             Telegram
           </a>
           <a
-            href={intents.x}
+            href={publicHref(intents.x)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={onClose}
@@ -230,7 +204,7 @@ function ShareSheet({
             X
           </a>
           <a
-            href={intents.reddit}
+            href={publicHref(intents.reddit)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={onClose}
@@ -243,7 +217,7 @@ function ShareSheet({
             onClick={() => void copyLink()}
             className={btn + " bg-secondary font-medium text-foreground"}
           >
-            {copied ? "\u2713 Link disalin" : "Salin link"}
+            {copied ? "✓ " + localText("Link disalin") : localText("Salin link")}
           </button>
           {typeof navigator !== "undefined" && typeof navigator.share === "function" ? (
             <button
@@ -251,17 +225,17 @@ function ShareSheet({
               onClick={() => void nativeShare()}
               className={btn + " border border-border font-medium text-foreground"}
             >
-              Bagikan via sistem
+              {localText("Bagikan via sistem")}
             </button>
           ) : null}
         </div>
         <p className="mt-4 break-all text-center text-xs text-muted">{url}</p>
         {intents.whatsapp ? (
           <p className="mt-2 text-center text-[11px] text-muted">
-            <a href={intents.whatsapp} target="_blank" rel="noopener noreferrer" onClick={onClose} className="underline-offset-2 hover:underline">
+            <a href={publicHref(intents.whatsapp)} target="_blank" rel="noopener noreferrer" onClick={onClose} className="underline-offset-2 hover:underline">
               WhatsApp
             </a>
-            <span> (link anti blokir)</span>
+            <span> {localText("(link anti blokir)")}</span>
           </p>
         ) : null}
       </div>
@@ -270,24 +244,26 @@ function ShareSheet({
 }
 
 /** Tanggal unggah yang bisa dibaca (id-ID, WIB). Kosong kalau tidak valid. */
-function uploadDateLabel(raw: string | number | null | undefined): string {
+function uploadDateLabel(raw: string | number | null | undefined, locale: string): string {
   if (raw == null || raw === "") return "";
   const d = new Date(typeof raw === "number" && raw < 1e12 ? raw * 1000 : raw);
   if (Number.isNaN(d.getTime()) || d.getFullYear() < 2015) return "";
-  return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
+  return d.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
 }
 
 /** Fakta singkat per video (durasi, tanggal, sumber). Kategori sudah tampil sebagai chip di atasnya. */
 function VideoFacts({ item }: { item: VideoDetail }) {
-  const date = uploadDateLabel(item.uploadDate);
+  const localText = usePublicText();
+  const locale = usePublicLanguage();
+  const date = uploadDateLabel(item.uploadDate, locale);
   const host = isVideyItem(item) || isDrpHostItem(item) ? "" : hostLabel(catalogPlayUrl(item)).replace("Puterin", "Putarin");
   const rows: Array<[string, string]> = [];
-  if (item.durationLabel) rows.push(["Durasi", item.durationLabel]);
-  if (date) rows.push(["Diunggah", date]);
-  if (host) rows.push(["Sumber", host]);
+  if (item.durationLabel) rows.push([localText("Durasi"), item.durationLabel]);
+  if (date) rows.push([localText("Diunggah"), date]);
+  if (host) rows.push([localText("Sumber"), host]);
   if (!rows.length) return null;
   return (
-    <section aria-label="Info video" className="space-y-2">
+    <section aria-label={localText("Info video")} className="space-y-2">
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">Info</p>
       <dl className="flex flex-wrap gap-2 text-sm">
         {rows.map(([k, v]) => (
@@ -301,7 +277,20 @@ function VideoFacts({ item }: { item: VideoDetail }) {
   );
 }
 
+function RelatedSection({ related }: { related: VideoCard[] }) {
+  const localText = usePublicText();
+  return (
+    <section>
+      <h2 className="mb-3 font-display text-2xl text-foreground sm:mb-5 sm:text-3xl">{localText("Tonton juga")}</h2>
+      <VideoGrid items={related} eagerCount={0} />
+    </section>
+  );
+}
+
 export function WatchPage() {
+  const language = usePublicLanguage();
+  const publicHref = usePublicHref();
+  const localText = usePublicText();
   const { id } = routeApi.useParams();
   const { s: wantedServer } = routeApi.useSearch();
   const loaderData = routeApi.useLoaderData();
@@ -415,6 +404,7 @@ export function WatchPage() {
     };
   }, [id, status]);
 
+  const description = item && watchSummary(item, language, localText);
   const softLoading = status === "loading" && related.length > 0;
   const coldLoading = status === "loading" && related.length === 0;
 
@@ -422,7 +412,7 @@ export function WatchPage() {
     <Shell>
       {coldLoading ? (
         <div className="space-y-8">
-          <Skeleton className="aspect-video rounded-2xl" />
+          <Skeleton className="aspect-video rounded-none" />
           <Skeleton className="h-10 w-2/3 rounded-md" />
           <Skeleton className="h-20 w-full rounded-md" />
           <VideoGridSkeleton count={6} />
@@ -430,39 +420,38 @@ export function WatchPage() {
       ) : status === "error" && !item ? (
         <ErrorState message={error ?? "Gagal memuat video."} onRetry={retry} />
       ) : status === "empty" || (!item && !softLoading) ? (
-        <EmptyState title="Video tidak ditemukan" description="Judul ini tidak ada di katalog atau sudah dihapus." />
+        <EmptyState title={localText("Video tidak ditemukan")} description={localText("Judul ini tidak ada di katalog atau sudah dihapus.")} />
       ) : (
-        <article className="space-y-8" onContextMenu={(e) => e.preventDefault()}>
+        <article className="space-y-3 sm:space-y-8" onContextMenu={(e) => e.preventDefault()}>
           {item ? (() => {
             const server = pickServer(item, wantedServer);
             const playItem = itemForServer(item, server);
             return (
             <>
-          <div className="-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0">
+          {/* sm+ only: height cap 82vh/840px instead of player.tsx's 70vh/720px (~+17% taller, same full width);
+              mobile keeps the original box. Overrides live on this wrapper; player.tsx/iframe untouched. */}
+          <div className="-mx-4 bg-background px-4 py-2 sm:mx-0 sm:px-0 [&_.overflow-hidden:has(>_.aspect-video)]:rounded-none [&_.aspect-video.overflow-hidden]:rounded-none [&_.inset-0.z-20]:rounded-none sm:[&_.aspect-video]:max-h-[min(82vh,840px)]">
             {isVideyItem(item) ? (
               <AdblockGate key={`gate-${item.id}`} videoId={item.id}>
                 <VideyPlayer key={item.id} item={item} />
               </AdblockGate>
-            ) : hostLabel(catalogPlayUrl(playItem)) === "IndoAV" ? (
-              // IndoAV: never gated (host ads + IndoAV view bonus).
-              <div className="relative">
-                <VideoPlayer key={playItem.id} item={playItem} />
-                <PopTapLayer key={`pop-${item.id}`} videoId={item.id} host="IndoAV" />
-              </div>
             ) : (
-              // Other hosts (UserBokep, Putarin/Jav, Streamtape, ...): no adblock gate, only Videy is gated.
-              <div className="relative">
+              // Non-Videy hosts (IndoAV, UserBokep, Putarin/Jav, Streamtape, ...): no adblock gate.
+              // IndoAV and the others get a 1x first-tap popunder via PopTapLayer.
+              // data-kdp-pop: lets the inline early-tap script (early-play-tap.ts) remember a tap made
+              // before hydration; this is our wrapper div, the player iframe is untouched.
+              <div className="relative" data-kdp-pop={item.id}>
                 {/* Player poster = the card's cached poster (R2 / /thumb), so a down image host
                     (img.lulucdn.com) no longer turns it into the penguin. Iframe URLs unchanged. */}
                 <PosterIdContext.Provider value={item.id}>
                   <VideoPlayer key={playItem.id} item={playItem} />
                 </PosterIdContext.Provider>
-                <PopTapLayer key={`pop-${item.id}`} videoId={item.id} host={hostLabel(catalogPlayUrl(playItem)).replace("Puterin", "Putarin")} />
+                <PopTapLayer key={`pop-${item.id}`} videoId={item.id} host={hostLabel(catalogPlayUrl(playItem)).replace("Puterin", "Putarin")} earlyTap />
               </div>
             )}
             {server ? <ServerButtons item={item} current={server.id} /> : null}
             {(() => {
-              const src = catalogPlayUrl(item);
+              const src = catalogPlayUrl(playItem);
               if (!src || /\.(mp4|webm|mov)($|\?)/i.test(src)) return null;
               return (
                 <noscript>
@@ -477,17 +466,18 @@ export function WatchPage() {
               );
             })()}
           </div>
-          <header className="max-w-3xl space-y-3">
+          <header className="max-w-3xl space-y-2 sm:space-y-3">
+            <h1 className="break-words font-display text-2xl leading-tight text-foreground sm:text-5xl">{cleanDisplayTitle(withoutDomainSuffix(item.title))}</h1>
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">
               {isVideyItem(item) ? (
-                <a href="/kategori/videy" className="hover:text-foreground hover:underline">
+                <a href={publicHref("/kategori/videy")} className="hover:text-foreground hover:underline">
                   {VIDEY_LABEL}
                 </a>
               ) : (() => {
                 const slug = categorySlugFor(item.category);
                 return slug ? (
-                  <a href={`/kategori/${slug}`} className="hover:text-foreground hover:underline">
-                    {item.category}
+                  <a href={publicHref(`/kategori/${slug}`)} className="hover:text-foreground hover:underline">
+                    {localText(item.category || "")}
                   </a>
                 ) : (
                   item.category
@@ -504,22 +494,24 @@ export function WatchPage() {
                 />
               </span>
             </p>
-            <h1 className="font-display text-3xl leading-tight text-foreground sm:text-5xl">{cleanDisplayTitle(item.title)}</h1>
             {item.episodes && item.episodes.length > 1 ? <EpisodeStrip episodes={item.episodes} currentId={item.id} /> : null}
-            <p className="text-sm leading-relaxed text-muted">{publicWatchDescription(item)}</p>
-            <nav aria-label="Kategori dan pencarian" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          </header>
+          {related.length ? <RelatedSection related={related} /> : null}
+          <div className="max-w-3xl space-y-2 sm:space-y-3">
+            {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
+            <nav aria-label={localText("Kategori dan pencarian")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {(() => {
                 const slug = categorySlugFor(item.category);
                 const landing = slug ? landingForCategory(slug) : undefined;
                 return (
                   <>
                     {slug ? (
-                      <a href={`/kategori/${slug}`} className="underline underline-offset-2 hover:text-foreground">
-                        Kategori {item.category}
+                      <a href={publicHref(`/kategori/${slug}`)} className="underline underline-offset-2 hover:text-foreground">
+                        {localText("Kategori")} {localText(item.category || "")}
                       </a>
                     ) : null}
-                    <a href={landing ? `/cari/${landing.slug}` : "/cari"} className="underline underline-offset-2 hover:text-foreground">
-                      {landing ? landing.h1 : "Pencarian populer"}
+                    <a href={publicHref(landing ? `/cari/${landing.slug}` : "/cari")} className="underline underline-offset-2 hover:text-foreground">
+                      {landing ? (language === "id" ? landing.h1 : collectionLabel(landing.slug, language)) : localText("Pencarian populer")}
                     </a>
                   </>
                 );
@@ -527,16 +519,16 @@ export function WatchPage() {
             </nav>
             <PushButton />
             {item.categories && item.categories.length ? (
-              <nav aria-label="Kategori" className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">Kategori</p>
+              <nav aria-label={localText("Kategori")} className="space-y-2">
+                <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">{localText("Kategori")}</p>
                 <ul className="flex flex-wrap gap-2">
                   {item.categories.map((c) => (
                     <li key={c.slug}>
                       <a
-                        href={`/kategori/${c.slug}`}
+                        href={publicHref(`/kategori/${c.slug}`)}
                         className="inline-flex h-10 items-center rounded-full bg-secondary px-4 text-sm font-medium text-foreground hover:bg-primary hover:text-primary-foreground"
                       >
-                        {c.label}
+                        {localText(c.label)}
                       </a>
                     </li>
                   ))}
@@ -544,14 +536,14 @@ export function WatchPage() {
               </nav>
             ) : null}
             {item.sameCategory && item.sameCategory.length ? (
-              <nav aria-label="Video lain di kategori ini" className="space-y-2">
+              <nav aria-label={localText("Video lain di kategori ini")} className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">
-                  Lainnya di {item.category || "kategori ini"}
+                  {localText("Lainnya di")} {localText(item.category || "kategori ini")}
                 </p>
                 <ul className="space-y-1 text-sm">
                   {item.sameCategory.filter((v) => !isSeoBlockedId(v.id)).map((v) => (
                     <li key={v.id}>
-                      <a href={`/watch/${v.id}`} className="text-foreground/80 underline-offset-2 hover:text-primary hover:underline">
+                      <a href={publicHref(`/watch/${v.id}`)} className="text-foreground/80 underline-offset-2 hover:text-primary hover:underline">
                         {cleanDisplayTitle(v.title)}
                       </a>
                     </li>
@@ -566,7 +558,7 @@ export function WatchPage() {
                 className="h-12 min-w-[140px] rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground active:scale-[0.98]"
                 onClick={() => setShareOpen(true)}
               >
-                Bagikan
+                {localText("Bagikan")}
               </button>
               {isVideyItem(playItem) || isDrpHostItem(playItem) ? null : <button
                 type="button"
@@ -577,35 +569,31 @@ export function WatchPage() {
                   if (src) window.open(src, "_blank", "noopener"); // keep referrer so hoster sees koleksidrpinguin.com
                 }}
               >
-                Buka Sumber
+                {localText("Buka Sumber")}
               </button>}
               <CatalogBackLink item={item} />
+              <a href={publicHref("/#terbaru")} className="inline-flex min-h-12 items-center rounded-xl px-4 text-base font-medium text-teal-300 underline-offset-2 hover:underline">
+                {localText("Lihat unggahan terbaru")}
+              </a>
               <button
                 type="button"
                 className="h-12 min-w-[120px] rounded-xl border border-border px-5 text-base font-medium text-muted active:scale-[0.98]"
                 onClick={() => setReportOpen(true)}
               >
-                Laporkan
+                {localText("Laporkan")}
               </button>
             </div>
-          </header>
+          </div>
             </>
             );
           })() : (
             <div className="space-y-8">
-              <Skeleton className="aspect-video rounded-2xl" />
+              <Skeleton className="aspect-video rounded-none" />
               <Skeleton className="h-10 w-2/3 rounded-md" />
               <Skeleton className="h-20 w-full rounded-md" />
             </div>
           )}
-          {related.length ? (
-            <section>
-              <h2 className="mb-5 font-display text-3xl text-foreground">Tonton juga</h2>
-              <VideoGrid items={related} eagerCount={0} />
-            </section>
-          ) : item ? null : (
-            <VideoGridSkeleton count={6} />
-          )}
+          {item ? null : related.length ? <RelatedSection related={related} /> : <VideoGridSkeleton count={6} />}
           {item ? <Comments videoId={item.id} /> : null}
           {item ? (
             <ShareSheet open={shareOpen} title={item.title} id={item.id} onClose={closeShare} />
@@ -624,9 +612,10 @@ const EP_ACCENT = "#2dd4bf"; // site teal accent (bg-primary is gray in this the
 const EP_WINDOW = 24;
 
 function EpisodeLink({ id, ep, label, current }: { id: string; ep: number; label?: string; current: boolean }) {
+  const publicHref = usePublicHref();
   return (
     <a
-      href={`/watch/${id}`}
+      href={publicHref(`/watch/${id}`)}
       aria-current={current ? "page" : undefined}
       style={current ? { backgroundColor: EP_ACCENT, borderColor: EP_ACCENT, color: "#09090b" } : undefined}
       className={
@@ -651,6 +640,8 @@ function EpisodeStrip({
   episodes: Array<{ id: string; ep: number; label?: string }>;
   currentId: string;
 }) {
+  const publicHref = usePublicHref();
+  const localText = usePublicText();
   const at = episodes.findIndex((e) => e.id === currentId);
   const next = at >= 0 && at + 1 < episodes.length ? episodes[at + 1] : null;
   const many = episodes.length > EP_WINDOW;
@@ -670,7 +661,7 @@ function EpisodeStrip({
       {many ? (
         <details className="sm:max-w-3xl">
           <summary className="cursor-pointer select-none text-sm font-medium text-[#2dd4bf]">
-            Semua episode ({episodes.length})
+            {localText("Semua episode (")}{episodes.length})
           </summary>
           <div className={EP_GRID + " mt-2"}>
             {episodes.map((e) => (
@@ -681,11 +672,11 @@ function EpisodeStrip({
       ) : null}
       {next ? (
         <a
-          href={`/watch/${next.id}`}
+          href={publicHref(`/watch/${next.id}`)}
           style={{ backgroundColor: EP_ACCENT, color: "#09090b" }}
           className="inline-flex h-10 w-full items-center justify-center rounded-md px-4 text-sm font-semibold hover:opacity-90 active:scale-[0.98] sm:w-auto"
         >
-          Episode selanjutnya (Episode {next.label ?? next.ep}) →
+          {localText("Episode selanjutnya (Episode")} {next.label ?? next.ep}) →
         </a>
       ) : null}
     </nav>

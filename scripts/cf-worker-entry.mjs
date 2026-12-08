@@ -45,6 +45,7 @@
 import nitroHandler from "../node_modules/nitro/dist/presets/cloudflare/runtime/cloudflare-module.mjs";
 import { brandUploadTitle } from "../src/lib/bot/title-brand.js";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
+import { WYNQ_LINK_PATH, WYNQ_POP_PATH, wynqLinkResponse, wynqPopPageResponse } from "../src/lib/wynq-pop-page.js";
 
 /**
  * Longest time (s) a cached HTML page counts as fresh. 600 s (Oct 2026, cost cut, was 180): new uploads
@@ -828,6 +829,13 @@ export default {
       return new Response("forbidden", { status: 403, headers: { "cache-control": "private, no-store" } });
     }
     if (url.pathname === "/api/cron-status" && request.method === "GET") return cronStatus(env);
+    // Wynq third popunder fallback (src/lib/wynq-pop-page.js): opened only by card-popunder.ts firePop
+    // after TrafficStars and ExoClick were both blocked. Answered here without Nitro or the page cache.
+    if (url.pathname === WYNQ_POP_PATH && (request.method === "GET" || request.method === "HEAD")) {
+      const res = wynqPopPageResponse();
+      return request.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
+    }
+    if (url.pathname === WYNQ_LINK_PATH && request.method === "GET") return wynqLinkResponse(request);
     if (request.method === "POST" && url.pathname === "/api/owner-satelit" && request.headers.has("x-online-key")) {
       const response = await nitroHandler.fetch(request, env, context);
       await purgeSatelitConfig(response, env, context).catch(() => undefined);

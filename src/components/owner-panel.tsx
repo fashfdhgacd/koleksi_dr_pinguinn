@@ -14,10 +14,13 @@ import {
 import { OwnerLoginForm } from "@/components/owner-login-form";
 import { OwnerOverview } from "@/components/owner-overview";
 import { OwnerTools } from "@/components/owner-tools";
+import { OwnerJustpaste } from "@/components/owner-justpaste";
 import { OwnerVideyUntitled } from "@/components/owner-videy-untitled";
 import { OwnerVideySuggest } from "@/components/owner-videy-suggest";
 import { OwnerKirimanVidey } from "@/components/owner-kiriman-videy";
+import { OwnerAntreanVidey } from "@/components/owner-antrean-videy";
 import { OwnerVideyPanel } from "@/components/owner-videy-panel";
+import { OwnerStatistik } from "@/components/owner-statistik";
 import { OwnerSatelit } from "@/components/owner-satelit";
 import { PANEL_SITES, type PanelSite } from "@/lib/satelit/config";
 import { OwnerAuthedBottom } from "@/components/owner-authed-bottom";
@@ -272,7 +275,7 @@ export function OwnerDashboard() {
 
   const [site, setSite] = useState<PanelSite>("semua");
   const [tab, setTab] = useState<Tab>("ringkasan");
-  const [seen, setSeen] = useState<Record<Tab, boolean>>({ ringkasan: true, cek: true, video: false, videyy: false, pengaturan: false });
+  const [seen, setSeen] = useState<Record<Tab, boolean>>({ ringkasan: true, cek: true, video: false, antrean: false, videyy: false, statistik: false, pengaturan: false });
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [flagCount, setFlagCount] = useState(0);
   const [commentPending, setCommentPending] = useState(0);
@@ -334,12 +337,14 @@ export function OwnerDashboard() {
     .filter(Boolean)
     .join(" + ");
 
-  const tabs: { id: Tab; label: string; icon: string; badge?: number | null }[] = [
+  const tabs: { id: Tab; label: string; short?: string; icon: string; badge?: number | null }[] = [
     { id: "ringkasan", label: "Ringkasan", icon: "◧" },
     { id: "cek", label: "Perlu dicek", icon: "⚑", badge: (reviewCount || 0) + flagCount + commentPending + reportPending + embedPending || null },
     { id: "video", label: "Video", icon: "▶" },
+    { id: "antrean", label: "Antrean Videy", short: "Antrean", icon: "▣" },
     { id: "videyy", label: "Videyy", icon: "◈" },
-    { id: "pengaturan", label: "Pengaturan", icon: "⚙" },
+    { id: "statistik", label: "Statistik", icon: "▤" },
+    { id: "pengaturan", label: "Pengaturan", short: "Atur", icon: "⚙" },
   ];
 
   if (!authed) {
@@ -554,6 +559,7 @@ export function OwnerDashboard() {
           {/* VIDEO */}
           {seen.video ? (
             <section className={`${show("video")} flex-col gap-4`}>
+              <OwnerJustpaste secret={secret} />
               <Group title="Kelola video">
                 <Collapse id="tools" title="Tambah video dan ambil link">
                   <OwnerTools secret={secret} />
@@ -581,10 +587,24 @@ export function OwnerDashboard() {
             </section>
           ) : null}
 
+          {/* ANTREAN VIDEY: link dari bot, terpisah dari upload & kiriman penonton */}
+          {seen.antrean ? (
+            <section className={`${show("antrean")} flex-col gap-4`}>
+              <OwnerAntreanVidey secret={secret} />
+            </section>
+          ) : null}
+
           {/* VIDEYY: satelit videyy.icu */}
           {seen.videyy ? (
             <section className={`${show("videyy")} flex-col gap-4`}>
               <OwnerVideyPanel secret={secret} />
+            </section>
+          ) : null}
+
+          {/* STATISTIK: orang, negara, popunder, video ditonton */}
+          {seen.statistik ? (
+            <section className={`${show("statistik")} flex-col gap-4`}>
+              <OwnerStatistik secret={secret} />
             </section>
           ) : null}
 
@@ -621,23 +641,23 @@ export function OwnerDashboard() {
         className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#0b0c0d]/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
         aria-label="Menu pemilik"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5">
+        <div className="mx-auto grid max-w-md grid-cols-7">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => goTab(t.id)}
               aria-current={tab === t.id ? "page" : undefined}
-              className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[11px] ${focusRing} ${tab === t.id ? "text-[#5eead4]" : "text-zinc-500"}`}
+              className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-center text-[10px] leading-tight ${focusRing} ${tab === t.id ? "text-[#5eead4]" : "text-zinc-500"}`}
             >
               <span className="text-lg leading-none" aria-hidden="true">{t.icon}</span>
-              {t.label}
+              {t.short || t.label}
               {t.badge ? (
                 <span className="absolute right-[18%] top-1.5">
                   <Badge n={t.badge} />
                 </span>
               ) : null}
-              {tab === t.id ? <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-[#2dd4bf]" aria-hidden="true" /> : null}
+              {tab === t.id ? <span className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-[#2dd4bf]" aria-hidden="true" /> : null}
             </button>
           ))}
         </div>
@@ -648,7 +668,7 @@ export function OwnerDashboard() {
   );
 }
 
-type Tab = "ringkasan" | "cek" | "video" | "videyy" | "pengaturan";
+type Tab = "ringkasan" | "cek" | "video" | "antrean" | "videyy" | "statistik" | "pengaturan";
 
 const shellStyle: React.CSSProperties = {
   backgroundColor: "#08090a",

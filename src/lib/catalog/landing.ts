@@ -20,7 +20,7 @@ export type LandingDef = {
   sources?: string[];
   /** "latest" keeps feed order (newest first); default sorts by views. */
   order?: "views" | "latest";
-  /** No grid ad slots and no card-click popunder on this page (IndoAV source pages stay ad-free). */
+  /** No grid ad slots on this page when set. No current landing uses it. */
   adFree?: boolean;
   /** Optional extra title filter inside the category (case-insensitive). */
   match?: RegExp;
@@ -167,7 +167,7 @@ export const LANDINGS: LandingDef[] = [
     description:
       "Bokep indo AI paling banyak ditonton: video buatan AI berbahasa Indonesia. Streaming di HP tanpa VPN. Khusus 18+.",
     intro:
-      "Bokep indo AI adalah video buatan kecerdasan buatan dengan judul dan cerita berbahasa Indonesia, bukan rekaman orang sungguhan. Halaman ini menampilkan yang paling banyak ditonton di koleksidrpinguin.com dari kategori AI Indo, hanya yang sumbernya IndoAV atau UserBokep, diurutkan dari tayangan terbanyak. Gambarnya hasil generate dewasa, jadi tidak ada identitas pribadi di dalamnya. Videonya ringan dibuka di HP dan langsung bisa diputar tanpa VPN, tanpa aplikasi tambahan, dan tanpa login. Kalau ingin seluruh unggahan dalam urutan terbaru, buka kategori AI Indo lewat tautan di bawah. Simpan alamat situs ini supaya koleksi yang sama mudah ditemukan lagi nanti.",
+      "Bokep indo AI adalah video buatan kecerdasan buatan dengan judul dan cerita berbahasa Indonesia, bukan rekaman orang sungguhan. Halaman ini menampilkan yang paling banyak ditonton di koleksidrpinguin.com dari kategori AI Drama Indo, hanya yang sumbernya IndoAV atau UserBokep, diurutkan dari tayangan terbanyak. Gambarnya hasil generate dewasa, jadi tidak ada identitas pribadi di dalamnya. Videonya ringan dibuka di HP dan langsung bisa diputar tanpa VPN, tanpa aplikasi tambahan, dan tanpa login. Kalau ingin seluruh unggahan dalam urutan terbaru, buka kategori AI Drama Indo lewat tautan di bawah. Simpan alamat situs ini supaya koleksi yang sama mudah ditemukan lagi nanti.",
     queries: ["bokep indo ai", "video ai indonesia", "bokep ai indo"],
   },
   {
@@ -295,19 +295,19 @@ export const LANDINGS: LandingDef[] = [
   // Source pages (2026-11-20, owner request): GSC 90 d "userbokep" 101 imp / 12 clicks (pos 10.4, lands
   // on /), "indoav" 27 imp / 10 clicks (pos 52), "bokep indoav" 8 imp, "indoav stw" 6 imp. Navigational
   // domain queries (indoav.com, userbokep.com) are not targeted. Copy says these are videos FROM the
-  // source, collected here; never that this site is IndoAV or UserBokep. Ad-free (IndoAV no-ads rule).
+  // source, collected here; never that this site is IndoAV or UserBokep.
+  // IndoAV and UserBokep source pages use the same banners as other catalog pages.
   {
     slug: "bokep-indoav-terbaru",
     category: ALL_CATEGORIES,
     sources: ["IndoAV"],
     order: "latest",
-    adFree: true,
     h1: "Bokep IndoAV Terbaru: Koleksi Video dari IndoAV",
     title: "Bokep IndoAV Terbaru – Koleksi Video dari IndoAV | koleksidrpinguin.com",
     description:
       "Bokep IndoAV terbaru: kumpulan video yang bersumber dari IndoAV, diurutkan dari yang baru masuk. Streaming di HP tanpa login. Khusus 18+.",
     intro:
-      "Halaman ini berisi kumpulan video terbaru di koleksidrpinguin.com yang bersumber dari IndoAV. Kami bukan situs IndoAV dan tidak berafiliasi dengan mereka; kami hanya mengumpulkan video dari sumber itu ke satu daftar supaya gampang ditonton. Urutannya dari video yang paling baru masuk, jadi tiap ada tambahan langsung muncul di atas. Isinya rekaman Indonesia dengan pemeran dewasa, dan judul yang tidak pantas sudah disaring. Video diputar langsung di browser HP tanpa daftar akun. Halaman ini tanpa iklan banner. Mau video dari sumber lain juga? Buka halaman UserBokep atau beranda lewat tautan di bawah.",
+      "Halaman ini berisi kumpulan video terbaru di koleksidrpinguin.com yang bersumber dari IndoAV. Kami bukan situs IndoAV dan tidak berafiliasi dengan mereka; kami hanya mengumpulkan video dari sumber itu ke satu daftar supaya gampang ditonton. Urutannya dari video yang paling baru masuk, jadi tiap ada tambahan langsung muncul di atas. Isinya rekaman Indonesia dengan pemeran dewasa, dan judul yang tidak pantas sudah disaring. Video diputar langsung di browser HP tanpa daftar akun. Mau video dari sumber lain juga? Buka halaman UserBokep atau beranda lewat tautan di bawah.",
     queries: ["indoav", "bokep indoav", "indoav terbaru", "indoav stw", "bokep indo av terbaru"],
   },
   {
@@ -315,13 +315,12 @@ export const LANDINGS: LandingDef[] = [
     category: ALL_CATEGORIES,
     sources: ["UserBokep"],
     order: "latest",
-    adFree: true,
     h1: "Bokep UserBokep Indo Terbaru: Koleksi Video dari UserBokep",
     title: "Bokep UserBokep Indo Terbaru – Koleksi Video dari UserBokep | koleksidrpinguin.com",
     description:
       "Bokep UserBokep indo terbaru: kumpulan video yang bersumber dari UserBokep, diurutkan dari yang baru masuk. Streaming di HP tanpa login. Khusus 18+.",
     intro:
-      "Halaman ini berisi kumpulan video Indonesia terbaru di koleksidrpinguin.com yang bersumber dari UserBokep. Kami bukan situs UserBokep dan tidak berafiliasi dengan mereka; kami hanya mengumpulkan video dari sumber itu ke satu daftar supaya gampang ditonton. Urutannya dari video yang paling baru masuk, jadi tiap ada tambahan langsung muncul di atas. Isinya rekaman amatir dengan pemeran dewasa, dan judul yang tidak pantas sudah disaring. Video diputar langsung di browser HP tanpa daftar akun. Halaman ini tanpa iklan banner. Mau video dari sumber lain juga? Buka halaman IndoAV atau beranda lewat tautan di bawah.",
+      "Halaman ini berisi kumpulan video Indonesia terbaru di koleksidrpinguin.com yang bersumber dari UserBokep. Kami bukan situs UserBokep dan tidak berafiliasi dengan mereka; kami hanya mengumpulkan video dari sumber itu ke satu daftar supaya gampang ditonton. Urutannya dari video yang paling baru masuk, jadi tiap ada tambahan langsung muncul di atas. Isinya rekaman amatir dengan pemeran dewasa, dan judul yang tidak pantas sudah disaring. Video diputar langsung di browser HP tanpa daftar akun. Mau video dari sumber lain juga? Buka halaman IndoAV atau beranda lewat tautan di bawah.",
     queries: ["userbokep", "bokep userbokep", "userbokep indo", "user bokep"],
   },
 ];
@@ -329,6 +328,24 @@ export const LANDINGS: LandingDef[] = [
 export function findLanding(slug: string | undefined | null): LandingDef | undefined {
   const s = String(slug || "").trim().toLowerCase();
   return LANDINGS.find((l) => l.slug === s);
+}
+
+/** Old /cari slugs that 301 to a current landing. Keep these so GSC 404s of retired URLs resolve. */
+export const RETIRED_LANDINGS: Record<string, string> = {
+  "bokep-indoav-userbokep": "bokep-indoav-terbaru",
+};
+
+export function successorLandingSlug(slug: string | undefined | null): string | undefined {
+  const s = String(slug || "").trim().toLowerCase();
+  const next = RETIRED_LANDINGS[s];
+  return next && findLanding(next) ? next : undefined;
+}
+
+/** True for /cari/<adFree slug> and its /halaman/N pages (any language prefix) when that landing sets adFree.
+ * No landing is ad-free today. */
+export function isAdFreePath(path: string | undefined | null): boolean {
+  const m = /^(?:\/(?:ms|id|en))?\/cari\/([a-z0-9-]+)(?:\/halaman\/[1-9]\d*)?\/?$/i.exec(String(path || "").split(/[?#]/)[0]);
+  return Boolean(m && findLanding(m[1])?.adFree);
 }
 
 /** First genre landing for a category slug, used as the /cari link on a watch page. */

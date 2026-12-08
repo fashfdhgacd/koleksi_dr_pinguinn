@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import cost from "@/lib/owner-cost.json";
 import tsStats from "../../public/data/trafficstars.json";
-import { AD_ZONES } from "@/components/ad-slot";
+import { AD_ZONES } from "@/components/grid-cell";
 import { fmt, ownerToast, wibDateTime } from "@/components/owner-dashboard-shared";
 import { tsDayWindowWib, tsPopunderSummary, type TsJson } from "@/lib/ts-popunder";
 
@@ -33,7 +33,7 @@ export type PlayerLogRow = {
   hidden: boolean;
 };
 
-type PopCounts = { fire: number; ok: number; block: number; cardFire?: number; cardOk?: number; cardBlock?: number; preReq?: number; preFill?: number; preDone?: number; preSkip?: number; n1?: number; n2?: number; n3?: number };
+type PopCounts = { fire: number; ok: number; block: number; cardFire?: number; cardOk?: number; cardBlock?: number; preReq?: number; preFill?: number; preDone?: number; preSkip?: number; n1?: number; n2?: number; n3?: number; n4?: number; n5?: number; n6?: number; exo?: number; wynq?: number; fail?: number };
 
 export type PlayerLogData = {
   ok?: boolean;
@@ -105,7 +105,7 @@ function tsEarnings() {
   };
 }
 
-/** Ad networks as actually wired in code: ExoClick is live whenever ad-slot.tsx has a grid zone. */
+/** Ad networks as actually wired in code: ExoClick is live whenever grid-cell.tsx has a grid zone. */
 function adsLive(): AdRow[] {
   return COST.ads.map((a) =>
     a.name === "ExoClick" && AD_ZONES.length
@@ -493,8 +493,9 @@ export function StatusCard(props: {
   const tsPop = useTsPopunder();
   const siteOk = pop ? (pop.today.ok || 0) + (pop.today.cardOk || 0) : 0;
   const siteBlock = pop ? (pop.today.block || 0) + (pop.today.cardBlock || 0) : 0;
-  // Every opened tab by position (pop_n1..3); 0 until the deploy that logs them has run a while.
-  const siteAll = pop ? (pop.today.n1 || 0) + (pop.today.n2 || 0) + (pop.today.n3 || 0) : 0;
+  // Every opened tab by position (pop_n1..6). n1..n5 still happen (non-Videy 1x, Videy max 5x per
+  // video); n6 stays in the sum so an older row from the 6x era still totals correctly.
+  const siteAll = pop ? (pop.today.n1 || 0) + (pop.today.n2 || 0) + (pop.today.n3 || 0) + (pop.today.n4 || 0) + (pop.today.n5 || 0) + (pop.today.n6 || 0) : 0;
   const rows: { name: string; tone: "ok" | "warn" | "bad" | "idle"; value: string; sub?: string; note?: string }[] = [
     { name: "Bot Telegram", tone: botOk == null ? "idle" : botOk ? "ok" : "warn", value: botOk == null ? "…" : botOk ? "tersambung" : "perlu dicek" },
     {
@@ -514,8 +515,8 @@ export function StatusCard(props: {
     },
     {
       // Main figure = TrafficStars' own report for the popunder spot (what is paid), on TrafficStars'
-      // UTC day (07:00 WIB -> 07:00 WIB). Our own beacons are only a small side note: they start at
-      // 00:00 WIB and count the first ad tab per video per session, so they never match 1:1.
+      // UTC day (07:00 WIB -> 07:00 WIB). Our own beacons use the same day boundary, but still count
+      // the first ad tab per video per session, so they never match 1:1.
       name: "Popunder (TrafficStars)",
       tone: tsPop.today ? "ok" : tsPop.yesterday ? "idle" : "warn",
       value: tsPop.today
@@ -531,20 +532,12 @@ export function StatusCard(props: {
         .filter(Boolean)
         .join(" · "),
       note: pop
-        ? `Hitungan web sendiri (Videy + kartu, mulai 00.00 WIB): ${
+        ? `Hitungan web sendiri (tap pemutar saja, reset 07.00 WIB, ikut TrafficStars): ${
             siteAll > 0
-              ? `${fmt(siteAll)} tab iklan terbuka (ke-1 ${fmt(pop.today.n1 || 0)}, ke-2 ${fmt(pop.today.n2 || 0)}, ke-3 ${fmt(pop.today.n3 || 0)})`
+              ? `${fmt(siteAll)} tab iklan terbuka (ke-1 ${fmt(pop.today.n1 || 0)}, ke-2 ${fmt(pop.today.n2 || 0)}, ke-3 ${fmt(pop.today.n3 || 0)}, ke-4 ${fmt(pop.today.n4 || 0)}, ke-5 ${fmt(pop.today.n5 || 0)}; ke-2 sampai ke-5 cuma dari Videy; ${fmt(Math.max(0, siteAll - (pop.today.exo || 0) - (pop.today.wynq || 0)))} TrafficStars, ${fmt(pop.today.exo || 0)} ExoClick (cadangan), ${fmt(pop.today.wynq || 0)} Wynq (cadangan ke-3))`
               : `${fmt(siteOk)} tab iklan terbuka`
-          }, ${fmt(siteBlock)} diblok browser. Ini bukan angka bayaran: jam mulainya beda 7 jam (TrafficStars mulai 07.00 WIB) dan data TrafficStars baru masuk 2x sehari. Yang dibayar angka TrafficStars di atas.`
+          }, ${fmt(siteBlock)} gagal semua (tidak ada tab yang terbuka). Aturannya: TrafficStars keluar dulu, ExoClick cadangan kalau diblokir, Wynq cadangan ke-3 kalau dua-duanya diblokir (tetap 1 tab per tap);  server biasa 1x per video saat play, Videy maksimal 5x per video (jeda minimal 5 detik). Ini bukan angka bayaran: data TrafficStars baru masuk 2x sehari, dan hitungan web menghitung tab yang window.open-nya mengembalikan jendela yang tidak langsung tertutup. Yang dibayar angka TrafficStars di atas. Data jam 00.00–07.00 dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.`
         : undefined,
-    },
-    {
-      name: "Iklan pembuka Videy hari ini",
-      tone: !pop ? "idle" : (pop.today.preDone || 0) + (pop.today.preSkip || 0) > 0 ? "ok" : (pop.today.preReq || 0) > 0 ? "warn" : "idle",
-      value: pop
-        ? `${fmt(pop.today.preFill || 0)} ada iklan dari ${fmt(pop.today.preReq || 0)} putar, ${fmt(pop.today.preDone || 0)} selesai, ${fmt(pop.today.preSkip || 0)} dilewati`
-        : "…",
-      sub: pop ? `kemarin ${fmt(pop.yesterday.preDone || 0)} selesai, ${fmt(pop.yesterday.preSkip || 0)} dilewati` : undefined,
     },
     {
       // The stamp is written only when the 2-hourly Videy job produced NEW frames, so this is

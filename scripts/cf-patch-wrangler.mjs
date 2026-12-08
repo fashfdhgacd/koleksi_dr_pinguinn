@@ -63,17 +63,25 @@ for (const p of paths) {
     delete j.routes;
   }
 
-  // Keep observability on if present remotely (safer default). Logs are sampled at 10% (Oct 2026,
-  // $20/month ceiling): Workers Logs beyond the included 20M events/month are billed, and at ~1M
-  // requests/day 100% logging would pass that. 10% is still plenty to see CPU time per path.
-  const LOG_SAMPLING = 0.1;
-  if (!j.observability) {
-    j.observability = { enabled: true, head_sampling_rate: LOG_SAMPLING, logs: { enabled: true } };
-  } else {
-    j.observability.enabled = true;
-    j.observability.head_sampling_rate = LOG_SAMPLING;
-    j.observability.logs = { ...(j.observability.logs || {}), enabled: true };
-  }
+  // Observability (pricing from 1 Dec 2026): Paid includes 50 GB ingested and
+  // 10 GB-month storage per account billing cycle, shared by koleksi-dr-pinguinn,
+  // videy-hub, and videqsss. Storage charges start around 43 GB ingested
+  // (7-day retention). Always overwrite the generated file so a previous 10%
+  // or traces-on setting cannot stick. 5% head sampling keeps invocation logs
+  // useful and well under the allowance even if request volume grows. Traces
+  // stay off — they share the same quota, and observability.enabled = true may
+  // start enabling them automatically in a later compatibility_date.
+  const LOG_SAMPLING = 0.05;
+  j.observability = {
+    enabled: true,
+    head_sampling_rate: LOG_SAMPLING,
+    logs: {
+      enabled: true,
+      invocation_logs: true,
+      head_sampling_rate: LOG_SAMPLING,
+    },
+    traces: { enabled: false },
+  };
 
   writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
   console.log(

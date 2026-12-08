@@ -1,173 +1,193 @@
-// TrafficStars direct-link popunder (spot 5210859), shared by every trigger: catalog card / hero click,
-// the one-shot tap layer over iframe players (tap-popunder.tsx) and the Videy player (ts-videy-popunder.tsx).
-// In-video taps keep the per-video cap below (sessionStorage, resets when another video is opened).
-// NON-Videy popunders — catalog / hero clicks AND iframe-player tap layers — are the page popunder:
-// together they stop after PAGE_POP_MAX_PER_DAY successful opens per Asia/Jakarta calendar day
-// (localStorage + cookie, shared by every page and every video), enforced via the `daily` flag.
-// The Videy popunder is the exception: Videy has no in-player ads, so it stays per-video only
-// (POP_MAX_VIDEY per video) and is NOT counted in the daily cap. Videy preroll is a different
-// spot and is not counted either. A blocked window.open counts nothing.
-// Counters: popc_fire / popc_ok / popc_block in player-log (once per video+event per session).
-// Every opened tab is also logged by its position for that video (pop_n1 / pop_n2 / pop_n3, one D1
+// TrafficStars direct-link popunder (spot 5210859) with an ExoClick direct-link popunder as FALLBACK,
+// used only by player-tap paths:
+// the one-shot tap layer over iframe players (tap-popunder.tsx) and the Videy player
+// (ts-videy-popunder.tsx). Catalog, hero, category, pagination, and "Muat lagi"
+// clicks never fire a popunder.
+// In-video taps keep the per-video cap below: each of the last 50 videos keeps its own count for
+// 24h (localStorage, src/lib/pop-memory.ts), so going back to an earlier video does not reset it.
+// There is no daily cap: only the per-video allowance and the minimum gap apply. Blocked tabs consume no slot.
+// Fallback: each entitled tap opens TrafficStars first. If that window.open comes back null or already
+// closed (popup blocker / blocker extension that stubs window.open), the ExoClick link is opened right
+// away in the SAME synchronous click handler (the user activation is still there because nothing opened).
+// Never both: if TrafficStars confirmed open, Exo is not touched. The tap still counts as ONE pop (one
+// slot in kdp_pop_v2), whichever brand opened. Confirmed open: window.open must return a non-null handle
+// that is not closed, and `handle.closed` must still be false after a short confirm in the same click
+// handler (some blockers return a Window and close it immediately). A failed confirm is treated as a
+// block and the next fallback is tried in the same call, same as a null/already-closed open.
+// LIMITATION: if a filter lets the empty tab stay open and then kills the request, or the network serves
+// no ad, that tab still counts: that cannot be detected from this page (cross-origin), and opening a
+// second tab later would be blocked anyway (no gesture left).
+// Third fallback (Nov 30, 2026): if BOTH window.opens came back blocked, the same synchronous handler opens
+// WYNQ_PATH, a tiny first-party page on our own domain (served by scripts/cf-worker-entry.mjs, see
+// src/lib/wynq-pop-page.js) that asks Wynq for its popunder link (placement 0SBV6AS5BEK3V) and moves that
+// tab there. No Wynq script ever runs on our pages (its site tag brought its own full-page click hijack
+// popunder, removed in #277): nothing loads on page load, no listeners, no banners, no push. A first-party
+// URL also gets past blockers that only stop known ad domains. Still ONE tab per entitled tap; a Wynq open
+// uses the same kdp_pop_v2 slot and is logged as pop_w<n>. pop_block / pop_f1 / pop_f2 now mean all three
+// failed.
+// Counters: pop_fire / pop_ok / pop_block in player-log (once per video+event per session).
+// Each open is also logged by its position for that video (pop_n1..pop_n6, one D1
 // upsert per opened tab, same beacon as today), so /pemilik can compare ALL our opens with
 // TrafficStars' paid impressions instead of only the first tab per video.
+// First play taps: tap_e = this tap is entitled to a popunder attempt (the same tap that
+// calls firePop when the video has not popped yet); tap_r = first play tap on a video
+// already in kdp_pop_v2 at its cap (revisit, no pop). Videy taps #2–#5 are not new taps.
 import { sendPlayerLog, type PlayerLogHost } from "@/lib/player-log-client";
-import { nextPagePop, pagePopAllowed, type PagePopDay } from "@/lib/page-pop-cap";
+import { parsePopMemory, popEntry, prunePopMemory, recordPop, type PopEntry } from "@/lib/pop-memory";
 
 const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39ab9f02d1285154b";
+/** ExoClick direct-link popunder (main-site zone 6055468, site 1115596; satellites use their own zones). */
+export const EXO_ZONE = "6055468";
+const EXO_DIRECT_LINK = `https://s.pemsrv.com/v1/link.php?idzone=${EXO_ZONE}&type=8`;
+/** First-party Wynq hand-off page (same path as WYNQ_POP_PATH in src/lib/wynq-pop-page.js). */
+export const WYNQ_PATH = "/static/lk7.html";
 const HOSTS = new Set(["IndoAV", "UserBokep", "Streamtape", "Putarin", "Videy", "Arsip"]);
 
-/** Max popunders per video id. Easy to change. */
-export const POP_MAX_PER_VIDEO = 3;
-/** Minimum time between two popunders on the SAME video (a newly opened video may pop at once). */
-export const POP_MIN_GAP_MS = 20_000;
-/** Videy popunder cap per video (player-attached, not part of the daily page cap). */
-export const POP_MAX_VIDEY = 3;
-/** Per-video cap for a host label. */
+/** Non-Videy player tap layer: one popunder on the first play tap, then the video loads. */
+export const POP_MAX_OTHER = 1;
+/** Minimum time between two Videy popunders on the SAME video (a newly opened video may pop at once). */
+export const POP_MIN_GAP_MS = 5_000;
+/** Videy popunder cap per video. Pop #1 on the
+ * first play/start tap; pops #2 through #5 on later player-control taps (play/resume, seek,
+ * speed) after this gap. */
+export const POP_MAX_VIDEY = 5;
+/** Per-video cap for the player tap layer. */
 export function popMaxFor(host: string): number {
-  return host === "Videy" ? POP_MAX_VIDEY : POP_MAX_PER_VIDEO;
+  return host === "Videy" ? POP_MAX_VIDEY : POP_MAX_OTHER;
 }
 
-const KEY = "kdp_pop_v1";
-type PopState = { id: string; n: number; at: number };
-let mem: PopState = { id: "", n: 0, at: 0 };
+const KEY = "kdp_pop_v2";
+let mem: PopEntry[] = [];
 
-function readState(): PopState {
+function readMemory(now: number): PopEntry[] {
   try {
-    const raw = sessionStorage.getItem(KEY);
-    if (raw) {
-      const v = JSON.parse(raw) as PopState;
-      if (v && typeof v.id === "string" && typeof v.n === "number" && typeof v.at === "number") return v;
-    }
+    const raw = localStorage.getItem(KEY);
+    if (raw !== null) return parsePopMemory(raw, now);
   } catch {
     /* fall back to memory */
   }
-  return mem;
+  return prunePopMemory(mem, now);
 }
 
-function writeState(v: PopState): void {
-  mem = v;
+function writeMemory(list: PopEntry[]): void {
+  mem = list;
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(v));
+    localStorage.setItem(KEY, JSON.stringify(list));
   } catch {
     /* in-memory only */
   }
 }
 
-/**
- * True when a popunder for this video is allowed right now. `daily` triggers (every non-Videy
- * popunder: catalog clicks + iframe-player tap layers) also require a slot left in the shared
- * PAGE_POP_MAX_PER_DAY Jakarta-day counter; Videy passes daily=false and stays per-video only.
- */
-export function canPop(videoId: string, max: number = POP_MAX_PER_VIDEO, daily = false): boolean {
+/** Checks the per-video allowance and the minimum gap. */
+export function canPop(videoId: string, max: number): boolean {
   if (typeof window === "undefined" || !videoId) return false;
-  if (daily && !pagePopAllowed(readPagePop(), Date.now())) return false;
-  const st = readState();
-  if (st.id !== videoId) return true; // another video: fresh count, no gap
-  return st.n < max && Date.now() - st.at >= POP_MIN_GAP_MS;
+  const now = Date.now();
+  const e = popEntry(readMemory(now), videoId, now);
+  if (!e) return true; // this video has not popped yet (or its entry expired): no gap
+  return e.n < max && now - e.at >= POP_MIN_GAP_MS;
 }
 
 /** True when this video can still get a popunder later (count not used up), ignoring the gap. */
-export function popsLeft(videoId: string, max: number = POP_MAX_PER_VIDEO): boolean {
+export function popsLeft(videoId: string, max: number): boolean {
   if (typeof window === "undefined" || !videoId) return false;
-  const st = readState();
-  return (st.id === videoId ? st.n : 0) < max;
+  const now = Date.now();
+  return (popEntry(readMemory(now), videoId, now)?.n ?? 0) < max;
+}
+
+export type PlayTapKind = "entitled" | "revisit" | "later";
+
+/**
+ * Classify (and log) a first play tap. "entitled" (tap_e) = this video has not popped yet, so
+ * the tap may attempt a popunder. "revisit" (tap_r) = kdp_pop_v2 already used up this video's
+ * cap, so no pop. "later" = Videy pops #2–#5 (count not used up, but this is not a new first
+ * tap) — not logged. Once per video+event per session, same beacon path as the other counters.
+ * Does not open a tab and does not change the cap.
+ */
+export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost): PlayTapKind {
+  if (typeof window === "undefined" || !videoId) return "later";
+  const now = Date.now();
+  const n = popEntry(readMemory(now), videoId, now)?.n ?? 0;
+  if (n <= 0) {
+    if (host) sendPlayerLog(videoId, host, "tap_e");
+    return "entitled";
+  }
+  if (n >= max) {
+    if (host) sendPlayerLog(videoId, host, "tap_r");
+    return "revisit";
+  }
+  return "later";
+}
+
+export type PopResult = "ok" | "exo" | "wynq" | "block" | "skip";
+
+/** True when a tab opened (TrafficStars "ok", the ExoClick fallback "exo" or the Wynq fallback "wynq"). */
+export function popOpened(r: PopResult): boolean {
+  return r === "ok" || r === "exo" || r === "wynq";
+}
+
+/** Real clock for the confirm window (tests freeze Date.now). */
+function realNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+/** Keep checking `closed` briefly, still inside the click handler so fallback keeps the gesture. */
+const OPEN_CONFIRM_MS = 16;
+
+/** True when the tab is still open after opener is cleared and a short confirm. */
+function tabConfirmed(w: Window): boolean {
+  try {
+    w.opener = null; // the ad tab cannot reach back into this page
+  } catch {
+    /* ignore */
+  }
+  const start = realNow();
+  for (;;) {
+    if (w.closed) return false;
+    if (realNow() - start >= OPEN_CONFIRM_MS) return true;
+  }
+}
+
+/** window.open that reports a confirmed-open tab (null, already closed, or closed shortly after = blocked). */
+function openTab(url: string): boolean {
+  let w: Window | null = null;
+  try {
+    w = window.open(url, "_blank");
+  } catch {
+    return false;
+  }
+  if (!w || w.closed) return false;
+  return tabConfirmed(w);
 }
 
 /**
- * Opens the direct link synchronously (call inside the click handler). Returns "ok" when a tab
- * opened (counted), "block" when the browser blocked it (not counted), "skip" when the cap says no.
+ * Opens the popunder synchronously (call inside the click handler): TrafficStars first, only if that is
+ * blocked the ExoClick link, and only if that is blocked too the Wynq hand-off page, all in the same call.
+ * Returns "ok" (TrafficStars confirmed open), "exo" (ExoClick fallback confirmed open), "wynq" (Wynq fallback confirmed open);
+ * each counts as this tap's one pop. "block" when none confirmed (not counted), "skip" when the cap says no.
  */
-export function firePop(
-  videoId: string,
-  max: number = POP_MAX_PER_VIDEO,
-  host?: PlayerLogHost,
-  daily = false,
-): "ok" | "block" | "skip" {
-  if (!canPop(videoId, max, daily)) return "skip";
-  let w: Window | null = null;
-  try {
-    w = window.open(DIRECT_LINK, "_blank");
-    if (w) w.opener = null; // the ad tab cannot reach back into this page
-  } catch {
-    w = null;
+export function firePop(videoId: string, max: number, host?: PlayerLogHost): PopResult {
+  if (!canPop(videoId, max)) return "skip";
+  // First entitled play tap (n == 0) logs tap_e. Videy later entitled taps (n > 0) do not.
+  notePlayTap(videoId, max, host);
+  let result: PopResult = "ok";
+  if (!openTab(DIRECT_LINK)) {
+    if (openTab(EXO_DIRECT_LINK)) result = "exo";
+    else if (openTab(WYNQ_PATH)) result = "wynq";
+    else return "block";
   }
-  if (!w) return "block";
-  const st = readState();
-  const n = (st.id === videoId ? st.n : 0) + 1;
-  writeState({ id: videoId, n, at: Date.now() });
-  // Daily-capped triggers consume one slot of the shared Jakarta-day counter.
-  if (daily) writePagePop(nextPagePop(readPagePop(), Date.now()));
-  if (host && n >= 1 && n <= 3) sendPlayerLog(videoId, host, `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3");
-  return "ok";
+  const now = Date.now();
+  const list = recordPop(readMemory(now), videoId, now);
+  writeMemory(list);
+  const n = popEntry(list, videoId, now)?.n ?? 1;
+  if (host && n >= 1 && n <= 6) {
+    sendPlayerLog(videoId, host, `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6");
+    // Which brand opened it (same beacon path, only for the rare fallback): no row = TrafficStars.
+    if (result === "exo") sendPlayerLog(videoId, host, `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6");
+    if (result === "wynq") sendPlayerLog(videoId, host, `pop_w${n}` as "pop_w1" | "pop_w2" | "pop_w3" | "pop_w4" | "pop_w5" | "pop_w6");
+  }
+  return result;
 }
 
 export function popHost(h: string): PlayerLogHost {
   return (HOSTS.has(h) ? h : "Lainnya") as PlayerLogHost;
-}
-
-const PAGE_POP_KEY = "kdp_page_pop_day";
-
-function parsePagePop(raw: string | null): PagePopDay | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as PagePopDay;
-    if (v && typeof v.day === "string" && typeof v.n === "number" && v.n >= 0) return { day: v.day, n: v.n };
-  } catch {
-    /* cookie uses day.n */
-  }
-  const m = /^(\d{4}-\d{2}-\d{2})\.(\d+)$/.exec(raw);
-  return m ? { day: m[1], n: Number(m[2]) } : null;
-}
-
-/** localStorage, with a cookie copy so the same browser still counts if storage throws. */
-function readPagePop(): PagePopDay | null {
-  let stored: PagePopDay | null = null;
-  let cookie: PagePopDay | null = null;
-  try {
-    stored = parsePagePop(localStorage.getItem(PAGE_POP_KEY));
-  } catch {
-    /* private mode */
-  }
-  try {
-    const row = document.cookie.split("; ").find((part) => part.startsWith(`${PAGE_POP_KEY}=`));
-    if (row) cookie = parsePagePop(decodeURIComponent(row.slice(PAGE_POP_KEY.length + 1)));
-  } catch {
-    /* ignore */
-  }
-  if (stored && cookie && stored.day === cookie.day) return stored.n >= cookie.n ? stored : cookie;
-  return stored || cookie;
-}
-
-function writePagePop(state: PagePopDay): void {
-  try {
-    localStorage.setItem(PAGE_POP_KEY, JSON.stringify(state));
-  } catch {
-    /* cookie still records it */
-  }
-  try {
-    document.cookie = `${PAGE_POP_KEY}=${encodeURIComponent(`${state.day}.${state.n}`)}; Max-Age=172800; Path=/; SameSite=Lax`;
-  } catch {
-    /* in-memory only for this hit; the next successful write catches up */
-  }
-}
-
-/**
- * Catalog / hero card click (capture). A daily-capped page popunder: shares the
- * PAGE_POP_MAX_PER_DAY Jakarta-day counter with the iframe-player tap layers.
- * Never prevents navigation. A blocked window.open is not counted.
- */
-export function onCatalogCardClick(event: { target: EventTarget | null }, hostOf: (id: string) => string): void {
-  if (typeof window === "undefined") return;
-  const el = event.target instanceof Element ? event.target : null;
-  if (!el || el.closest("[data-kdp-ad]")) return;
-  const a = el.closest('a[href^="/watch/"]');
-  if (!a) return;
-  const id = decodeURIComponent((a.getAttribute("href") || "").slice("/watch/".length).split(/[?#/]/)[0] || "");
-  if (!id) return;
-  if (!canPop(id, POP_MAX_PER_VIDEO, true)) return;
-  const host = popHost(hostOf(id));
-  sendPlayerLog(id, host, "popc_fire");
-  const opened = firePop(id, POP_MAX_PER_VIDEO, host, true) === "ok";
-  sendPlayerLog(id, host, opened ? "popc_ok" : "popc_block");
 }

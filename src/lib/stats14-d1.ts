@@ -1,7 +1,7 @@
 /**
  * D1 side of "Statistik 14 hari" (/pemilik). Reads the existing analytics_events rows; nothing is
- * written per visit. Each WIB day is folded once into analytics_daily_breakdown (a few hundred small
- * rows) and marked in analytics_breakdown_days:
+ * written per visit. Each TrafficStars / UTC day (reset 07.00 WIB) is folded once into
+ * analytics_daily_breakdown (a few hundred small rows) and marked in analytics_breakdown_days:
  *  - a past day is final once computed STATS14_SETTLE_MS after it ended (late pings), then never
  *    scanned again (it also survives the 90-day prune of analytics_events);
  *  - today is recomputed at most every STATS14_TODAY_MS, and only when the owner opens the section
@@ -10,11 +10,12 @@
  * of today's events. The first read back-fills up to 28 days once.
  */
 import type { D1DatabaseLike } from "@/lib/analytics-d1";
-import { wibDayStartMs } from "@/lib/analytics-d1";
 import {
   type BreakdownRow,
   type DayTotal,
   type DimVisitorRow,
+  type PeriodDistinct,
+  type PopDayRow,
   type Stats14,
   type UtmVisitorRow,
   PATHS_PER_DAY,
@@ -22,6 +23,8 @@ import {
   buildStats14,
   foldDayRows,
   foldUtmRows,
+  isPastWibMidnightFold,
+  utcDayStartMs,
   wibDayList,
 } from "@/lib/stats14";
 
@@ -65,9 +68,9 @@ async function all<T>(db: D1DatabaseLike, sql: string, ...params: unknown[]): Pr
   return res.results || [];
 }
 
-/** Fold one WIB day of analytics_events into breakdown rows (2 indexed range scans). */
+/** Fold one TrafficStars / UTC day of analytics_events into breakdown rows (2 indexed range scans). */
 export async function computeDay(db: D1DatabaseLike, day: string): Promise<BreakdownRow[]> {
-  const t0 = wibDayStartMs(day);
+  const t0 = utcDayStartMs(day);
   const t1 = t0 + DAY_MS;
   const RANGE = `created_at >= ?1 and created_at < ?2 and event_type = 'pageview'`;
   const [dims, paths, utms] = await Promise.all([
@@ -140,16 +143,11 @@ async function storeDay(db: D1DatabaseLike, day: string, rows: BreakdownRow[], n
 /** Days whose breakdown must be (re)computed, newest first. */
 export function staleDays(list: string[], today: string, done: Map<string, number>, now: number): string[] {
   return list
-    .filter((d) => {
-      const at = done.get(d);
-      if (at === undefined) return true;
-      if (d >= today) return now - at >= STATS14_TODAY_MS;
-      return at < wibDayStartMs(d) + DAY_MS + STATS14_SETTLE_MS;
-    })
+    .filter((d) => isPastWibMidnightFold(done.get(d), d, today, now, { todayMs: STATS14_TODAY_MS, settleMs: STATS14_SETTLE_MS }))
     .reverse();
 }
 
-/** 28 WIB days of breakdown rows (computing missing / stale days) + daily totals → panel payload. */
+/** 28 TrafficStars / UTC days of breakdown rows (computing missing / stale days) + daily totals → panel payload. */
 export async function readStats14(db: D1DatabaseLike, today: string, now = Date.now()): Promise<Stats14> {
   await ensureSchema(db);
   const list = wibDayList(today, STATS14_DAYS * 2);
@@ -209,5 +207,103 @@ export async function readStats14(db: D1DatabaseLike, today: string, now = Date.
   const totals = list
     .map((d) => fromSummary.get(d) || fromDevices.get(d))
     .filter((t): t is DayTotal => Boolean(t));
-  return buildStats14(today, breakdown, totals, now);
+  // Optional extras for the "Statistik" tab; a failure only hides that part (never the panel).
+  const [distinct, pops] = await Promise.all([
+    readPeriodDistinct(db, today).catch((err) => {
+      console.error("[stats14] distinct failed", err);
+      return undefined;
+    }),
+    readPopDays(db, first, today).catch(() => null),
+  ]);
+  return buildStats14(today, breakdown, totals, now, { distinct, pops });
+}
+
+export const POP_EVENTS = ["pop_n1", "pop_n2", "pop_n3", "pop_n4", "pop_n5", "pop_n6"] as const;
+/** Same tabs, but only the ones the ExoClick fallback opened (the rest are TrafficStars; old rows have none). */
+export const POP_EXO_EVENTS = ["pop_x1", "pop_x2", "pop_x3", "pop_x4", "pop_x5", "pop_x6"] as const;
+/** Same tabs, but only the ones the Wynq fallback opened (TrafficStars and ExoClick both blocked). */
+export const POP_WYNQ_EVENTS = ["pop_w1", "pop_w2", "pop_w3", "pop_w4", "pop_w5", "pop_w6"] as const;
+/** Taps where TrafficStars, ExoClick and Wynq all failed to open: 1st / 2nd failed try on a video. */
+export const POP_FAIL_EVENTS = ["pop_f1", "pop_f2"] as const;
+export const POP_TAP_EVENTS = ["tap_e"] as const;
+export const POP_REVISIT_EVENTS = ["tap_r"] as const;
+const POP_IN = POP_EVENTS.map((e) => `'${e}'`).join(",");
+const POP_EXO_IN = POP_EXO_EVENTS.map((e) => `'${e}'`).join(",");
+const POP_WYNQ_IN = POP_WYNQ_EVENTS.map((e) => `'${e}'`).join(",");
+const POP_FAIL_IN = POP_FAIL_EVENTS.map((e) => `'${e}'`).join(",");
+const POP_TAP_IN = POP_TAP_EVENTS.map((e) => `'${e}'`).join(",");
+const POP_REVISIT_IN = POP_REVISIT_EVENTS.map((e) => `'${e}'`).join(",");
+/** SQL select list shared by the owner reads: opened, ExoClick fallback, both failed, first play taps. */
+export const POP_SUMS = `sum(case when event in (${POP_IN}) then n else 0 end) as n,
+       sum(case when event in (${POP_EXO_IN}) then n else 0 end) as exo,
+       sum(case when event in (${POP_WYNQ_IN}) then n else 0 end) as wynq,
+       sum(case when event in (${POP_FAIL_IN}) then n else 0 end) as fail,
+       sum(case when event in (${POP_TAP_IN}) then n else 0 end) as tap,
+       sum(case when event in (${POP_REVISIT_IN}) then n else 0 end) as revisit`;
+export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_FAIL_IN},${POP_TAP_IN},${POP_REVISIT_IN}`;
+
+/**
+ * Popunder tabs opened per day and host. Read from the existing player-log daily counters
+ * (player_errors, events pop_n1..pop_n6 = 1st..6th tab opened on a video, since 2 Nov 2026; pop_x1..x6 = the
+ * ones opened by the ExoClick fallback, pop_w1..w6 = the ones opened by the Wynq fallback, pop_f1/f2 = taps where nothing opened, tap_e = first
+ * entitled play tap, tap_r = first play tap on a video already at its cap). Nothing new is written
+ * per visit.
+ */
+export async function readPopDays(db: D1DatabaseLike, first: string, last: string): Promise<PopDayRow[]> {
+  const rows = await all<{ day: string; host: string; n: number; exo: number; wynq: number; fail: number; tap: number; revisit: number }>(
+    db,
+    `select day, host, ${POP_SUMS} from player_errors
+      where day >= ?1 and day <= ?2 and event in (${POP_ALL_IN}) group by day, host`,
+    first,
+    last,
+  );
+  return rows.map((r) => ({
+    day: String(r.day),
+    host: String(r.host || ""),
+    n: Number(r.n) || 0,
+    exo: Number(r.exo) || 0,
+    wynq: Number(r.wynq) || 0,
+    fail: Number(r.fail) || 0,
+    tap: Number(r.tap) || 0,
+    revisit: Number(r.revisit) || 0,
+  }));
+}
+
+/**
+ * Distinct visitors over the 7- and 14-day periods (and the periods before them), from ONE aggregate
+ * read of the last 28 days of pageviews (visitor id = random id kept in the browser's localStorage).
+ * A sampled visitor (traffic-valve.ts) counts with their weight. Owner-only; the API answer is cached at
+ * the edge for 10 minutes, so this never runs per visit.
+ */
+export async function readPeriodDistinct(db: D1DatabaseLike, today: string): Promise<PeriodDistinct> {
+  const days = wibDayList(today, STATS14_DAYS * 2);
+  const n = days.length;
+  const at = (i: number) => utcDayStartMs(days[i]);
+  const end = utcDayStartMs(today) + DAY_MS;
+  const t7 = at(n - 7);
+  const t14 = at(n - 14);
+  const t28 = at(0);
+  const row = await db
+    .prepare(
+      `select coalesce(sum(case when c7 = 1 then vw end), 0) as c7,
+              coalesce(sum(case when p7 = 1 then vw end), 0) as p7,
+              coalesce(sum(case when c14 = 1 then vw end), 0) as c14,
+              coalesce(sum(case when p14 = 1 then vw end), 0) as p14
+         from (
+           select max(${W}) as vw,
+                  max(created_at >= ?2) as c7,
+                  max(created_at >= ?3 and created_at < ?2) as p7,
+                  max(created_at >= ?3) as c14,
+                  max(created_at < ?3) as p14
+             from analytics_events
+            where created_at >= ?1 and created_at < ?4 and event_type = 'pageview' and visitor_id is not null
+            group by visitor_id
+         )`,
+    )
+    .bind(t28, t7, t14, end)
+    .first<{ c7: number; p7: number; c14: number; p14: number }>();
+  return {
+    "7d": { cur: Number(row?.c7) || 0, prev: Number(row?.p7) || 0 },
+    "14d": { cur: Number(row?.c14) || 0, prev: Number(row?.p14) || 0 },
+  };
 }

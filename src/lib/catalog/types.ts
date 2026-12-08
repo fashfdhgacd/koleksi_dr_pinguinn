@@ -1,5 +1,6 @@
-// 36 videos per page: full rows at 1, 3 and 4 columns (video-grid.tsx).
-export const DEFAULT_PAGE_SIZE = 36;
+// Desktop shows three cells per row. Thirty videos fill ten rows without ads,
+// or twelve rows with one ad per five videos (column three of each odd row).
+export const DEFAULT_PAGE_SIZE = 30;
 export const MAX_PAGE_SIZE = 48;
 
 export type CatalogType =
@@ -90,6 +91,8 @@ export type PagedVideos = {
 export type CatalogSuccess =
   | ({ ok: true; type: "home"; featured: VideoCard[]; categories: CategoryInfo[] } & {
       latest: PagedVideos;
+      /** All public videos on the site (homepage count + meta). latest.total stays the grid size. */
+      siteTotal?: number;
     })
   | ({ ok: true; type: "latest" | "featured" | "category" | "search" | "related" | "landing" } & PagedVideos)
   | { ok: true; type: "detail"; item: VideoDetail; related: VideoCard[] }

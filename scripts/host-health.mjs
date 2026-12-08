@@ -70,7 +70,7 @@ if (alerts.length) {
         body: JSON.stringify({ action: "host-alert", lines: alerts }),
         signal: AbortSignal.timeout(20000),
       });
-      console.log("telegram alert:", res.status);
+      console.log("telegram alert:", res.status, res.ok ? "" : (await res.text().catch(() => "")).slice(0, 200));
     } catch (err) {
       console.log("telegram alert failed:", err?.message || err);
     }

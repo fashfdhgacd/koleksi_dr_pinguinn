@@ -3,8 +3,12 @@
  *
  * Selection order used by owner-analytics: D1 (when bound) → Postgres (when
  * DATABASE_URL is set) → KV/memory fallback. All timestamps are INTEGER epoch
- * ms; a WIB (UTC+7) calendar day is the created_at range [wibDayStartMs(day), +24 h).
+ * ms; a TrafficStars / UTC day (reset 07.00 WIB) is the created_at range [utcDayStartMs(day), +24 h)
+ * for /pemilik stats. wibDayStartMs remains for callers that still want the calendar midnight window
+ * (e.g. traffic-valve sampling).
  */
+
+import { isPastWibMidnightFold, utcDayStartMs } from "@/lib/stats14";
 
 /** Minimal D1 surface (avoids a dependency on @cloudflare/workers-types). */
 export interface D1PreparedStatementLike {
@@ -264,12 +268,12 @@ export async function d1BumpPeak(
     .run();
 }
 
-/** Today's (WIB `day`) pageviews, distinct visitors and recorded peak — for the KV daystats mirror. */
+/** Today's (TrafficStars / UTC `day`) pageviews, distinct visitors and recorded peak — for the KV daystats mirror. */
 export async function d1TodayTotals(
   db: D1DatabaseLike,
   day: string,
 ): Promise<{ views: number; unique: number; peak: number }> {
-  const t0 = wibDayStartMs(day);
+  const t0 = utcDayStartMs(day);
   const [ev, pk] = await Promise.all([
     db
       .prepare(
@@ -365,12 +369,12 @@ const SUMMARY_SETTLE_MS = 15 * 60_000;
 /** Most days computed from raw events in one call (first run = one-time backfill). */
 const SUMMARY_MAX_COMPUTE = 31;
 
-/** Views, distinct visitors and max distinct visitors per 2-minute bucket for one WIB day. */
+/** Views, distinct visitors and max distinct visitors per 2-minute bucket for one TrafficStars / UTC day. */
 async function d1DayTotals(
   db: D1DatabaseLike,
   day: string,
 ): Promise<{ views: number; uniq: number; est: number }> {
-  const t0 = wibDayStartMs(day);
+  const t0 = utcDayStartMs(day);
   const [tot, win] = await Promise.all([
     db
       .prepare(
@@ -402,16 +406,16 @@ async function d1DayTotals(
   };
 }
 
-/** WIB day keys from `today` back `days` days, oldest first. */
+/** Day keys from `today` back `days` days, oldest first (TrafficStars / UTC date strings). */
 function wibDays(today: string, days: number): string[] {
-  const t = wibDayStartMs(today);
+  const t = Date.parse(`${today}T00:00:00Z`);
   return Array.from({ length: days }, (_, i) =>
-    new Date(t - (days - 1 - i) * DAY_MS + 7 * 3600_000).toISOString().slice(0, 10),
+    new Date(t - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10),
   );
 }
 
 /**
- * Per-WIB-day rows: views, distinct visitors, recorded peak, and max distinct visitors per 2-minute
+ * Per-TrafficStars-day rows: views, distinct visitors, recorded peak, and max distinct visitors per 2-minute
  * bucket (same shape as before). Read from analytics_daily_summary; only days whose summary row is
  * missing or not final (and today, at most every SUMMARY_TODAY_MS) are computed from
  * analytics_events, one day at a time, and stored. So a dashboard read touches ~`days` summary rows
@@ -450,12 +454,7 @@ export async function d1HistoryRows(
     });
   }
   const stale = list
-    .filter((d) => {
-      const r = sums.get(d);
-      if (!r) return true;
-      if (d >= today) return now - r.at >= SUMMARY_TODAY_MS;
-      return r.at < wibDayStartMs(d) + DAY_MS + SUMMARY_SETTLE_MS;
-    })
+    .filter((d) => isPastWibMidnightFold(sums.get(d)?.at, d, today, now, { todayMs: SUMMARY_TODAY_MS, settleMs: SUMMARY_SETTLE_MS }))
     // Newest first, so today and yesterday are always fresh even if the cap is hit.
     .reverse()
     .slice(0, SUMMARY_MAX_COMPUTE);
@@ -513,7 +512,7 @@ export function d1TopWatchRows24h(
 
 /** Dashboard aggregates for the owner stats (shapes match the Postgres path). */
 export async function d1StatsParts(db: D1DatabaseLike, today: string, now = Date.now()) {
-  const t0 = wibDayStartMs(today);
+  const t0 = utcDayStartMs(today);
   const t1 = t0 + DAY_MS;
   const TODAY = `created_at >= ?1 and created_at < ?2 and event_type = 'pageview'`;
   // 24 h views come from the 24 analytics_hourly rows and 30-day views from the daily summary

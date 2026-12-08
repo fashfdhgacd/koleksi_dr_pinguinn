@@ -1,0 +1,57 @@
+# FediNSFW (PieFed, fedinsfw.app) auto-post: tiap 8 jam, tepat 1 post per run (~3/hari).
+# scripts/fedinsfw-post.mjs pilih 1 video JAV studio (kategori jav + kode produk di judul, lolos
+# denylist ketat, live di sitemap, belum pernah diposting), post sebagai link NSFW bergantian ke
+# komunitas porn dan nsfwhardcore. Link /en/watch/{id} + UTM utm_source=fedinsfw.
+# State data/fedinsfw-posted.json di-commit pakai [skip ci].
+# Secret: FEDINSFW_PASSWORD (wajib). Opsional: FEDINSFW_USERNAME (default koleksidrpinguin).
+# Kalau FEDINSFW_PASSWORD belum di-set, job exit 0 (skip). Ban / 401 / 403 / 429 bikin job merah, tanpa retry.
+name: FediNSFW post
+
+on:
+  schedule:
+    - cron: "37 */8 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: tampilkan post yang akan dikirim, tanpa login dan tanpa posting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fedinsfw-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: ${{ github.ref == 'refs/heads/main' || inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Post one JAV video to FediNSFW
+        env:
+          FEDINSFW_USERNAME: ${{ secrets.FEDINSFW_USERNAME }}
+          FEDINSFW_PASSWORD: ${{ secrets.FEDINSFW_PASSWORD }}
+        run: node scripts/fedinsfw-post.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Commit state (only if changed)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/fedinsfw-posted.json
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "chore: FediNSFW post state ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1

@@ -11,6 +11,9 @@ const TRANSPARENT_GIF = Buffer.from(
   "base64",
 );
 
+/** Keep this proxy out of search results even if a crawler that ignores robots.txt hits it. */
+const NOINDEX = { "x-robots-tag": "noindex, noimageindex" } as const;
+
 import { fetchPosterBytes, fetchPuterinPoster } from "@/lib/puterin-poster";
 
 export const Route = createFileRoute("/api/puterin-thumb")({
@@ -24,6 +27,7 @@ export const Route = createFileRoute("/api/puterin-thumb")({
             headers: {
               "content-type": "image/gif",
               "cache-control": "private, no-store",
+              ...NOINDEX,
             },
           });
         }
@@ -41,6 +45,7 @@ export const Route = createFileRoute("/api/puterin-thumb")({
                 "content-length": String(img.buf.byteLength),
                 "cache-control":
                   "public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000",
+                ...NOINDEX,
               },
             });
           }
@@ -51,6 +56,7 @@ export const Route = createFileRoute("/api/puterin-thumb")({
           headers: {
             "content-type": "image/gif",
             "cache-control": "public, max-age=300, stale-while-revalidate=3600",
+            ...NOINDEX,
           },
         });
       },

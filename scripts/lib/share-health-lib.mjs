@@ -84,3 +84,21 @@ export function sniffMagic(buf) {
 export function requiredSitemapPaths() {
   return ["/cari/bokep-indoav-terbaru", "/cari/bokep-userbokep-indo", "/cari/bokep-malaysia-rempit"];
 }
+
+/** Deliberate satellite homepage redirects: 200, or 301/302/308 to /ms on the same host or the main site. */
+export function satelliteHomeHealthy(status, location, host) {
+  if (status === 200) return true;
+  if (![301, 302, 308].includes(Number(status)) || !location) return false;
+  let url;
+  try {
+    url = new URL(String(location), `https://${host}/`);
+  } catch {
+    return false;
+  }
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/ms") return false;
+  const dest = url.hostname.replace(/^www\./, "").toLowerCase();
+  const origin = String(host || "").replace(/^www\./, "").toLowerCase();
+  return dest === origin || dest === "koleksidrpinguin.com";
+}
+

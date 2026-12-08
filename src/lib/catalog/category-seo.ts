@@ -1,4 +1,4 @@
-import { CATEGORIES } from "./categories";
+import { CATEGORIES } from "./categories.ts";
 
 export type CategorySeo = { title: string; h1: string; description: string; intro: string };
 
@@ -25,18 +25,20 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
   // landings, so they were restored. Do NOT reword title/h1 of ranked categories
   // (ai-plus, malaysia, doggy, bokep, jav); improve intro/description instead.
   "ai-plus": {
-    h1: "Bokep AI+ Terbaru",
-    intro: "Video AI+ terbaru yang lagi banyak dicari: bokep AI indo dan Asia buatan AI, gambar jernih dan streaming lancar di HP. Video baru masuk hampir tiap hari. Kalau mau yang rekaman asli, cek juga kategori Viral, Amatir atau Videy di bawah.",
-    title: `Bokep AI+ Terbaru ${YEAR} - Video AI Viral | ${TITLE_SUFFIX}`,
-    description: `Bokep AI+ terbaru ${YEAR}: video AI viral dan bokep AI indo yang lagi banyak dicari, jernih dan lancar diputar langsung di HP.`,
+    h1: "Bokep AI Drama Terbaru",
+    intro: "Kumpulan AI Drama: video AI yang judulnya berseri (Episode, Eps, EP, Part). Ceritanya hadir dalam episode singkat; pilih episode dari halaman tonton. Video tanpa penanda episode tidak masuk kategori ini.",
+    title: `Bokep AI Drama Terbaru ${YEAR} - Video AI Viral | ${TITLE_SUFFIX}`,
+    description: "Temukan AI Drama di koleksi Dr. Pinguin: video AI berseri dengan episode. Pilih judul, telusuri episodenya, atau jelajahi video AI Indonesia dan Asia lainnya.",
   },
   // AI Indo (2026-11-02): rising Google query "bokep indo ai". Only AI+ videos whose own title is
   // Indonesian (title-tags.ts isIndoAiTitle), so the page matches the query without invented content.
   "ai-indo": {
-    h1: "Bokep Indo AI Terbaru",
-    intro: "Kumpulan bokep indo AI: video AI+ dengan judul dan cerita Indonesia, semua pemeran dewasa buatan AI. Diurutkan dari yang baru masuk dan bisa langsung diputar di HP. Mau semua video AI? Buka kategori AI+ di bawah.",
-    title: `Bokep Indo AI Terbaru ${YEAR} - Video AI Indonesia | ${TITLE_SUFFIX}`,
-    description: `Bokep indo AI terbaru ${YEAR}: video AI dengan cerita Indonesia, pemeran dewasa buatan AI, tonton langsung di HP tanpa download.`,
+    // 2026-12-04: GSC 90 days on this page: "kumpulan bokep ai indonesia" (18 impr, pos 20) and
+    // "kumpulan bokep ai indo" (18 impr, pos 27) are its top queries; "bokep indo ai" stays in the title.
+    h1: "Kumpulan Bokep AI Indonesia Terbaru",
+    intro: "Kumpulan bokep AI Indonesia dan bokep indo AI: AI Drama dengan judul dan cerita Indonesia, semua pemeran dewasa buatan AI. Video baru masuk setiap hari dan bisa langsung diputar di HP.",
+    title: `Kumpulan Bokep AI Indonesia Terbaru ${YEAR} - Bokep Indo AI | ${TITLE_SUFFIX}`,
+    description: `Kumpulan bokep AI Indonesia terbaru ${YEAR}: bokep indo AI dengan cerita Indonesia, pemeran dewasa buatan AI. Tonton langsung di HP tanpa download.`,
   },
   "ai-gay": {
     h1: "Video AI Gay Terbaru",
@@ -46,9 +48,9 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
   },
   jilbab: {
     h1: "Bokep Jilbab Indo Viral",
-    intro: "Video jilbab dan hijab indo yang lagi banyak dicari, dari rekaman pasangan sampai yang sempat viral di media sosial. Semua pemeran dewasa, langsung putar di HP.",
+    intro: "Kumpulan video jilbab dan hijab Indo terbaru, termasuk yang viral. Semua pemeran dewasa. Khusus 18+.",
     title: `Bokep Jilbab Indo Viral ${YEAR} - Video Hijab Terbaru | ${TITLE_SUFFIX}`,
-    description: `Bokep jilbab indo viral ${YEAR}: video hijab terbaru yang lagi banyak dicari, pemeran dewasa, tonton langsung di HP tanpa download.`,
+    description: `Bokep jilbab indo viral ${YEAR}: kumpulan video hijab terbaru dan jilbab viral, pemeran dewasa, di Koleksi Dr. Pinguin. 18+.`,
   },
   tante: {
     h1: "Bokep Tante Indo Viral",
@@ -118,11 +120,11 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
   },
   malaysia: {
     h1: "Bokep Malaysia & Melayu Viral",
-    intro: "Video Malaysia dan melayu yang lagi viral, termasuk rekaman bertudung dan amatir dari negeri jiran. Bahasanya dekat dengan bahasa kita, jadi tetap enak ditonton.",
+    intro: "Video Malaysia dan Melayu, termasuk awek bertudung, rempit, dan yang sedang viral. Katalog diperbarui setiap hari. Khusus dewasa 18+.",
     title: `Bokep Malaysia Viral Terbaru ${YEAR} - Video Melayu & Tudung | ${TITLE_SUFFIX}`,
     // Description only (title/h1 FROZEN). CTR experiment 2026-11-02: GSC queries "bokep cewek malaysia",
     // "bokep malay rempit", "tudung mesum" (pos 8-14, CTR <5%); all three exist in this category's titles.
-    description: `Bokep Malaysia viral terbaru ${YEAR}: cewek Malaysia dan awek melayu, video tudung mesum sampai awek rempit, amatir asli negeri jiran. Langsung putar di HP.`,
+    description: `Bokep Malaysia viral terbaru ${YEAR}: cewek Malaysia dan awek Melayu, video tudung mesum sampai awek rempit, di Koleksi Dr. Pinguin. 18+.`,
   },
   chindo: {
     h1: "Bokep Chindo Viral Terbaru",
@@ -288,16 +290,12 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
     title: `Bokep Indo Terbaru ${YEAR} - Video Pilihan Lainnya | ${TITLE_SUFFIX}`,
     description: `Bokep indo terbaru ${YEAR}: video pilihan lain yang tetap seru, langsung tonton di HP tanpa download.`,
   },
-  // 2026-11-20: GSC "bokep videy indo" (pos 9.4), "videy indo bokep" (9.3), "bokep videyindo" /
-  // "bokep indo videyindo" / "videyindo bokep" (pos 8-9, ~180 imp, ~0 clicks). Title keeps its
-  // ranking prefix and only appends "Videyindo"; h1 now matches the head query exactly.
+  // The localized overview adds the live catalog count when the loader provides it.
   videy: {
-    h1: "Bokep Videy Indo Terbaru",
-    intro: "Kumpulan bokep videy indo terbaru dan link videy viral (videyindo), langsung diputar di sini tanpa buka link videy satu-satu. Selalu nambah tiap ada video videy indo baru yang lagi rame, jadi cek halaman ini tiap hari.",
-    title: `Bokep Videy Indo Viral Terbaru ${YEAR} - Videyindo & Link Videy | ${TITLE_SUFFIX}`,
-    // CTR experiment 2026-11-02: GSC "bokep videy indo" / "videy indo bokep" (pos 10-15). Title already
-    // leads with the query, so only the snippet changes: query wording first, then what the page does.
-    description: `Bokep videy indo terbaru ${YEAR}: video videy viral yang langsung diputar di sini, tanpa buka link videy satu-satu. Nambah tiap ada video videy baru.`,
+    h1: "Video Videy Indo",
+    intro: "Klip Videy Indo diurutkan dari yang baru masuk katalog. Durasi dan kualitas tercantum di halaman tonton jika datanya tersedia.",
+    title: `Video Videy Indo | ${TITLE_SUFFIX}`,
+    description: "Jelajahi video Videy Indo di Koleksi Dr. Pinguin, diurutkan dari yang baru masuk. Durasi dan kualitas tercantum jika tersedia. Khusus dewasa 18+.",
   },
   bokep: {
     h1: "Koleksi Dr. Pinguin Bokep",

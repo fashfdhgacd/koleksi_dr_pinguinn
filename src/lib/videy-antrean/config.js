@@ -1,0 +1,142 @@
+/**
+ * Antrean Videy: settings for the free collector bot (scripts/videy-collector.mjs, GitHub Actions)
+ * and the /pemilik "Antrean Videy" tab. Change channels or limits here; no env vars needed.
+ *
+ * Sources are public Telegram channel web previews (https://t.me/s/<name>), read without login.
+ * A channel is only read for videy.co links; anything else in it is ignored.
+ * Checked 6 Dec 2026: onvidey posts ~50 fresh links a day; the others hold a large older backlog
+ * (still alive on cdn.videy.co), read backwards a few pages per run.
+ * Do NOT add channels whose captions talk about school / SMP / SMA / under-age content.
+ */
+export const VIDEY_ANTREAN = {
+  /**
+   * Free sources. Telegram = public t.me/s previews. bsky = public AppView search (no login).
+   * reddit = public search JSON (no API key); the reader is skipped if Reddit challenges the runner.
+   * A failing source only logs a warning. No paid X API.
+   */
+  sources: [
+    { id: "onvidey", kind: "telegram", name: "onvidey", useCaptions: false, note: "aktif harian, link lewat providey.pages.dev; caption cuma kalimat Inggris, judul pakai nomor" },
+    { id: "vidiyviral", kind: "telegram", name: "vidiyviral", note: "arsip besar (2600+ post)" },
+    { id: "adg9233", kind: "telegram", name: "adg9233", note: "arsip" },
+    { id: "videy_co_video", kind: "telegram", name: "videy_co_video", note: "arsip" },
+    { id: "cdn_video", kind: "telegram", name: "cdn_video", note: "arsip" },
+    { id: "videy18", kind: "telegram", name: "videy18", note: "aktif 2026, link videy.co di pratinjau publik" },
+    { id: "bsky", kind: "bsky", queries: ["bokep videy indo", "videy tante", "videy hijab", "videy cewek", "bokep indo videy", "videy viral indo", "cdn.videy.co hijab", "cdn.videy.co tante", "videy.co", "bokep videy"], pages: 4, note: "pencarian publik Bluesky, kueri Indo dulu; gay ditandai dan dibatasi kuota, bukan diblokir" },
+    { id: "reddit", kind: "reddit", queries: ["videy.co", "url:videy.co", "cdn.videy.co"], note: "pencarian publik Reddit, gratis, tanpa kunci API" },
+    { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian publik Lemmy, hanya komunitas/post NSFW dengan tautan videy.co; instance berita dibuang" },
+    { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], http: "https://api.nostr.wine/search", queries: ["videy.co", "cdn.videy.co"], note: "HTTP api.nostr.wine + NIP-50; hanya catatan dewasa (videy + kata dewasa/tag NSFW), bukan berita" },
+    { id: "masto", kind: "masto", instances: ["mastodon.social", "mastodon.online", "universeodon.com", "mas.to"], tags: ["videy", "videyco", "bokep"], note: "hashtag publik Mastodon/fediverse, gratis, tanpa login" },
+  ],
+  /** No single source may take more than this fraction of the daily cap (even leftover). */
+  sourceCeiling: 0.4,
+  /** Gay-tagged items may take at most this fraction of the daily cap and of each run. */
+  gayShare: 0.1,
+  /** @deprecated use sources; kept as the Telegram subset so older imports still work. */
+  get channels() {
+    return this.sources.filter((s) => s.kind === "telegram");
+  },
+  /** Hosts whose first path segment is a plain Videy file id (e.g. https://providey.pages.dev/<id>). */
+  idWrapperHosts: ["providey.pages.dev", "vid-x.pages.dev"],
+
+  /** Hard cap of NEW queue items per day (TrafficStars/UTC day, reset 07.00 WIB like the panel). */
+  dailyCapMax: 500,
+  dailyCapDefault: 500,
+  /** Collector runs per day (cron in .github/workflows/videy-collector.yml); per-run share = cap / runs. */
+  runsPerDay: 4,
+  /** Pause collecting while this many items wait for review. */
+  backlogPause: 1000,
+  /** Telegram pages (~20 posts each) per channel per run: newest side, and older backlog side. */
+  pagesNewPerChannel: 5,
+  pagesBackfillPerChannel: 3,
+  /** Unknown links liveness-checked per run at most (dead ones are counted, not queued). */
+  checksPerRunMax: 400,
+  /** Panel batch size. */
+  batchSize: 50,
+};
+
+/** Per-run share of today's remaining allowance. */
+/**
+ * @param {{dailyCap: number, todayCount: number, pending: number, config?: typeof VIDEY_ANTREAN}} args
+ * @returns {{allowed: number, reason: string}}
+ */
+export function runAllowance({ dailyCap, todayCount, pending, config = VIDEY_ANTREAN }) {
+  const cap = Math.max(0, Math.min(config.dailyCapMax, Math.floor(Number(dailyCap) || 0)));
+  const left = Math.max(0, cap - Math.max(0, Math.floor(Number(todayCount) || 0)));
+  if (!left) return { allowed: 0, reason: cap ? "daily_cap" : "paused" };
+  if (Math.floor(Number(pending) || 0) >= config.backlogPause) return { allowed: 0, reason: "backlog" };
+  const perRun = Math.ceil(cap / Math.max(1, config.runsPerDay));
+  const room = Math.max(0, config.backlogPause - Math.floor(Number(pending) || 0));
+  return { allowed: Math.min(left, perRun, room), reason: "" };
+}
+
+/** Clamp the owner's "Batas per hari" value. */
+/** @param {unknown} value @param {typeof VIDEY_ANTREAN} [config] */
+export function clampDailyCap(value, config = VIDEY_ANTREAN) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return config.dailyCapDefault;
+  return Math.max(0, Math.min(config.dailyCapMax, n));
+}
+
+/** Group a stored channel string (t.me name, or "bsky/handle", "reddit/sub") into a source id. */
+/** @param {unknown} channel */
+export function sourceGroup(channel) {
+  const s = String(channel || "");
+  if (s === "bsky" || s.startsWith("bsky/")) return "bsky";
+  if (s === "reddit" || s.startsWith("reddit/")) return "reddit";
+  if (s === "lemmy" || s.startsWith("lemmy/")) return "lemmy";
+  if (s === "nostr" || s.startsWith("nostr/")) return "nostr";
+  if (s === "masto" || s.startsWith("masto/")) return "masto";
+  return s;
+}
+
+/**
+ * Rotate the source list each run so the same one is not always first.
+ * Slot changes every 6 hours (4 runs a day, same cadence as the cron).
+ * @param {typeof VIDEY_ANTREAN.sources} sources
+ * @param {number} [now]
+ */
+export function rotateSources(sources, now = Date.now()) {
+  const list = Array.isArray(sources) ? [...sources] : [];
+  if (!list.length) return list;
+  const slot = Math.floor(now / (6 * 3600 * 1000));
+  const start = ((slot % list.length) + list.length) % list.length;
+  return list.slice(start).concat(list.slice(0, start));
+}
+
+/**
+ * Per-source queue budgets for this run. First pass is a fair share of the daily cap;
+ * leftover run allowance may go to sources that still have room, but never above the ceiling.
+ * @param {{dailyCap: number, todayBySource?: Record<string, number>, runAllowed: number, sources?: typeof VIDEY_ANTREAN.sources, config?: typeof VIDEY_ANTREAN, now?: number}} args
+ * @returns {{order: string[], budget: Record<string, number>, fair: number, ceiling: number}}
+ */
+export function sourceBudgets({ dailyCap, todayBySource = {}, runAllowed, sources, config = VIDEY_ANTREAN, now = Date.now() }) {
+  // Caller may already have rotated the list for this run; do not rotate a second time.
+  const list = Array.isArray(sources) && sources.length ? [...sources] : rotateSources(config.sources, now);
+  const ids = list.map((s) => s.id || s.name || "").filter(Boolean);
+  const n = Math.max(1, ids.length);
+  const cap = Math.max(0, Math.floor(Number(dailyCap) || 0));
+  const fair = Math.ceil(cap / n);
+  const ceiling = Math.max(fair, Math.floor(cap * (config.sourceCeiling ?? 0.4)));
+  const run = Math.max(0, Math.floor(Number(runAllowed) || 0));
+  const perRun = Math.ceil(run / n);
+  let left = run;
+  /** @type {Record<string, number>} */
+  const budget = {};
+  for (const id of ids) {
+    const already = Math.max(0, Math.floor(Number(todayBySource[id]) || 0));
+    const take = Math.min(Math.max(0, fair - already), perRun, left);
+    budget[id] = take;
+    left -= take;
+  }
+  // Leftover run budget goes only to sources still under their fair daily share (never
+  // to a source that already used its share — that is how one channel used to dominate).
+  for (const id of ids) {
+    if (!left) break;
+    const already = Math.max(0, Math.floor(Number(todayBySource[id]) || 0));
+    const room = Math.max(0, fair - already - (budget[id] || 0));
+    const take = Math.min(room, left);
+    budget[id] += take;
+    left -= take;
+  }
+  return { order: ids, budget, fair, ceiling };
+}

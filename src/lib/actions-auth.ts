@@ -4,16 +4,21 @@
  * One GitHub API call per request; only used by rare cron endpoints (daily host alert).
  */
 export async function isRepoActionsRequest(request: Request): Promise<boolean> {
+  return (await repoActionsStatus(request)) === 200;
+}
+
+/** GitHub's answer (HTTP status, 0 = no token / network error) to the repo read above; shown in the 403 body so a rejected workflow token can be diagnosed. */
+export async function repoActionsStatus(request: Request): Promise<number> {
   const token = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (!token || token.length < 20) return false;
+  if (!token || token.length < 20) return 0;
   try {
     const res = await fetch("https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn", {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "kdp-host-alert" },
       signal: AbortSignal.timeout(8000),
     });
-    return res.status === 200;
+    return res.status;
   } catch {
-    return false;
+    return 0;
   }
 }
 

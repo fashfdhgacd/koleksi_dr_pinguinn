@@ -1,3 +1,6 @@
+import { listingDocument } from "@/lib/catalog/listing-head";
+import { usePublicHref, usePublicLanguage, usePublicText } from "@/lib/public-ui";
+import { collectionLabel } from "@/lib/page-copy";
 import { categoryHref } from "@/lib/catalog/halaman";
 import { categoryRelated, categorySeo } from "@/lib/catalog/category-seo";
 import { useEffect } from "react";
@@ -120,9 +123,9 @@ export const Route = createFileRoute("/kategori/$slug")({
     // Owner decision 2026-10-27: these stay reachable but out of search (no sitemap, noindex,follow).
     const hiddenFromSearch = Boolean(cat && NOINDEX_CATEGORY_SLUGS.has(cat.slug));
     const url = `${SITE_ORIGIN}${categoryHref(params.slug, emptyPeriod ? 1 : page, emptyPeriod ? undefined : periode)}`;
-    // Halaman 2+: judul & deskripsi unik per halaman (hindari duplikat judul di GSC).
-    const pageTitle = page > 1 && !emptyPeriod ? seo.title.replace(/ \| koleksidrpinguin\.com$/, ` – Halaman ${page} | koleksidrpinguin.com`) : seo.title;
-    const pageDesc = page > 1 && !emptyPeriod ? `Halaman ${page}: ${seo.description}` : seo.description;
+    const listed = !rank && page > 1 && !emptyPeriod ? listingDocument(categoryHref(params.slug, page), "id") : null;
+    const pageTitle = listed?.title ?? (page > 1 && !emptyPeriod ? seo.title.replace(/ \| koleksidrpinguin\.com$/, ` – Halaman ${page} | koleksidrpinguin.com`) : seo.title);
+    const pageDesc = listed?.description ?? (page > 1 && !emptyPeriod ? `Halaman ${page}: ${seo.description}` : seo.description);
     // Breadcrumb shows the page heading ("Bokep Videy Indo Terbaru"), not the internal label ("drpinguin videy").
     const crumbName = (rank?.label || ("h1" in seo ? seo.h1 : "") || cat?.label || params.slug).trim();
     const indexable = !(emptyPeriod || emptyCategory || hiddenFromSearch || page > DEEP_PAGE_NOINDEX);
@@ -148,7 +151,7 @@ export const Route = createFileRoute("/kategori/$slug")({
         { property: "og:type", content: "website" },
         { property: "og:image", content: DEFAULT_OG },
         { name: "twitter:card", content: "summary_large_image" },
-        { name: "robots", content: indexable ? "index,follow" : "noindex,follow" },
+        { name: "robots", content: indexable ? "index,follow,max-image-preview:large" : "noindex,follow" },
         ...(!indexable ? [{ name: "googlebot", content: "noindex,follow" }] : []),
       ],
       links: [{ rel: "canonical", href: url }, ...pageLinks],
@@ -247,6 +250,9 @@ function RankingPage({
   loaderData: unknown;
   onPage: (next: number) => void;
 }) {
+  const publicHref = usePublicHref();
+  const language = usePublicLanguage();
+  const localText = usePublicText();
   const period = periodFromKey(periode);
   const available = rankPeriodAvailable(rank.kind, period.period);
   const key = rankingKey(rank.slug, periode);
@@ -277,9 +283,9 @@ function RankingPage({
     <Shell>
       <section>
         <div className="mb-4">
-          <h1 className="text-xl font-semibold text-zinc-100">{seo.h1}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{seo.intro}</p>
-          <nav className="mt-3 flex flex-wrap gap-2" aria-label="Periode">
+          <h1 className="text-xl font-semibold text-zinc-100">{language === "id" ? seo.h1 : collectionLabel(rank.slug, language)}</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{language === "id" ? seo.intro : language === "ms" ? `Terokai koleksi ${collectionLabel(rank.slug, language)} dan pilih video untuk ditonton.` : `Browse the ${collectionLabel(rank.slug, language)} collection.`}</p>
+          <nav className="mt-3 flex flex-wrap gap-2" aria-label={localText("Periode")}>
             {RANK_PERIODS.map((p) => {
               const active = p.key === period.key;
               const ok = rankPeriodAvailable(rank.kind, p.period);
@@ -288,8 +294,8 @@ function RankingPage({
               }`;
               if (!ok) {
                 return (
-                  <span key={p.period} className={`${cls} cursor-not-allowed opacity-50`} title="Data belum cukup">
-                    {p.label} · segera
+                  <span key={p.period} className={`${cls} cursor-not-allowed opacity-50`} title={localText("Data belum cukup")}>
+                    {localText(p.label)} {localText("· segera")}
                   </span>
                 );
               }
@@ -301,14 +307,24 @@ function RankingPage({
                   search={{ page: undefined, periode: p.key || undefined }}
                   className={cls}
                 >
-                  {p.label}
+                  {localText(p.label)}
                 </Link>
               );
             })}
           </nav>
+          {rank.kind === "views" && page === 1 ? (
+            <div className="mt-2 flex flex-wrap gap-x-4 text-sm">
+              <a href={publicHref("/cari/bokep-videy-indo")} className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2">
+                {localText("Lihat Videy Indo paling ditonton →")}
+              </a>
+              <a href={publicHref("/kategori/videy")} className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2">
+                {localText("Video Videy Indo terbaru →")}
+              </a>
+            </div>
+          ) : null}
           {info ? (
             <p className="mt-2 text-xs text-zinc-500">
-              Pertambahan {rank.kind === "views" ? "tayangan" : "suka"} {fmtDay(info.from)} – {fmtDay(info.to)}
+              {localText("Pertambahan")} {rank.kind === "views" ? localText("tayangan") : "suka"} {fmtDay(info.from)} – {fmtDay(info.to)}
             </p>
           ) : null}
           {available && typeof feed.total === "number" ? (
@@ -330,7 +346,7 @@ function RankingPage({
         ) : feed.error && !feed.items.length ? (
           <ErrorState message={feed.error} onRetry={feed.retry} />
         ) : !feed.items.length ? (
-          <EmptyState title="Kosong" description="Belum ada data untuk periode ini." />
+          <EmptyState title={localText("Kosong")} description={localText("Belum ada data untuk periode ini.")} />
         ) : (
           <SafeBoundary>
             <VideoGrid items={feed.items} ads />
@@ -364,6 +380,9 @@ function PlainCategoryPage({
   loaderData: unknown;
   onPage: (next: number) => void;
 }) {
+  const publicHref = usePublicHref();
+  const language = usePublicLanguage();
+  const localText = usePublicText();
   const cat = findCategory(slug);
 
   const seed =
@@ -394,10 +413,16 @@ function PlainCategoryPage({
     onPage(next);
   }
 
+  const total = seed?.total ?? (typeof feed.total === "number" ? feed.total : undefined);
+  const listed = listingDocument(page > 1 ? `/kategori/${slug}/halaman/${page}` : `/kategori/${slug}`, language, total);
+  const plainLabel = cat ? collectionLabel(cat.slug, language) : "";
+  const plainIntro = language === "ms"
+    ? `Terokai ${/^koleksi\b/i.test(plainLabel) ? plainLabel : `koleksi ${plainLabel}`} dan pilih video untuk ditonton.`
+    : `Browse the ${plainLabel} collection.`;
   if (!cat || UNLISTED_CATEGORY_SLUGS.has(cat.slug)) {
     return (
       <Shell>
-        <EmptyState title="Kategori tidak ada" description="Coba pilih kategori lain." />
+        <EmptyState title={localText("Kategori tidak ada")} description={localText("Coba pilih kategori lain.")} />
       </Shell>
     );
   }
@@ -417,22 +442,33 @@ function PlainCategoryPage({
     <Shell>
       <section>
         <div className="mb-4">
-          <h1 className="text-xl font-semibold text-zinc-100">{categorySeo(cat.slug).h1}</h1>
+          <h1 className="text-xl font-semibold text-zinc-100">{listed?.heading ?? (language === "id" ? categorySeo(cat.slug).h1 : plainLabel)}</h1>
           {categorySeo(cat.slug).intro ? (
-            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{categorySeo(cat.slug).intro}</p>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{listed?.intro ?? (language === "id" ? categorySeo(cat.slug).intro : plainIntro)}</p>
           ) : null}
           {typeof feed.total === "number" ? (
             <p className="mt-1 text-sm text-zinc-500">{feed.total.toLocaleString("id-ID")} video</p>
           ) : null}
+          {cat.slug === "videy" ? (
+            <a href={publicHref("/cari/bokep-videy-indo")} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2">
+              {localText("Lihat Videy Indo paling ditonton →")}
+            </a>
+          ) : null}
+          {cat.slug === "videy" ? (
+            // GSC 6 Nov–5 Dec 2026: "videyindo colmek" 25 impressions at position 8, landing on /cari/videy-indo-colmek.
+            <a href={publicHref("/cari/videy-indo-colmek")} className="ml-4 mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2">
+              {localText("Videyindo colmek →")}
+            </a>
+          ) : null}
           {categoryRelated(cat.slug).length ? (
-            <nav className="mt-3 flex flex-wrap gap-2" aria-label="Kategori terkait">
+            <nav className="mt-3 flex flex-wrap gap-2" aria-label={localText("Kategori terkait")}>
               {categoryRelated(cat.slug).map((c) => (
                 <a
                   key={c.slug}
-                  href={`/kategori/${c.slug}`}
+                  href={publicHref(`/kategori/${c.slug}`)}
                   className="inline-flex h-10 items-center rounded-full border border-white/10 px-3 text-sm text-zinc-300 hover:border-white/40 hover:text-white"
                 >
-                  {c.label}
+                  {localText(c.label)}
                 </a>
               ))}
             </nav>
@@ -445,12 +481,12 @@ function PlainCategoryPage({
           <ErrorState message={feed.error} onRetry={feed.retry} />
         ) : !feed.items.length ? (
           page > 1 ? (
-            <EmptyState title="Kosong" description="Belum ada video di halaman ini." />
+            <EmptyState title={localText("Kosong")} description={localText("Belum ada video di halaman ini.")} />
           ) : (
             <div>
               <EmptyState
-                title="Video segera hadir"
-                description="Kategori ini baru dibuka. Videonya lagi disiapin, cek lagi sebentar lagi ya."
+                title={localText("Video segera hadir")}
+                description={localText("Kategori ini baru dibuka. Videonya lagi disiapin, cek lagi sebentar lagi ya.")}
               />
               <div className="-mt-12 flex justify-center pb-12">
                 <Link
@@ -458,7 +494,7 @@ function PlainCategoryPage({
                   search={{ q: undefined, category: undefined }}
                   className="pixel inline-flex h-10 items-center rounded-none border border-white/35 px-3 text-[11px] text-white/80 hover:border-white/80 hover:text-white sm:text-xs"
                 >
-                  Tonton video terbaru dulu
+                  {localText("Tonton video terbaru dulu")}
                 </Link>
               </div>
             </div>

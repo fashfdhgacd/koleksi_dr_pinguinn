@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
+import { playerLogDay, utcDayKey } from "@/lib/stats14";
 import { getDetail } from "@/lib/catalog/local";
 import { applyUnhidden, loadItemsRaw, multiServerOf, publicIdBeforeBuild } from "@/lib/catalog/local-cache";
 import type { CatalogCache } from "@/lib/catalog/local-shared";
@@ -31,8 +32,8 @@ import deadSources from "@/lib/catalog/dead-sources.json";
  *  bundles but no longer shown: load_timeout fired on players that were working.
  *
  * GET (owner, header x-online-key): 7-day v2 numbers per host, the same numbers for today and
- *  yesterday (WIB calendar days, split from the same daily rows in the same grouped read - no extra
- *  query, no extra write), top 20 failing videos, videos the
+ *  yesterday (TrafficStars / UTC days, reset 07.00 WIB, for every player event including pop/tap),
+ *  top 20 failing videos, videos the
  *  dead-video check marked "Dihapus oleh sumber" (src/lib/catalog/dead-sources.json), and the
  *  owner-hidden list. The player only names IndoAV/UserBokep/Streamtape/Putarin/Videy/Arsip and
  *  sends everything else as "Lainnya"; this owner read splits those rows by the video's catalog
@@ -81,15 +82,39 @@ const EVENTS: Record<string, number> = {
   pop_fire: 1,
   pop_ok: 1,
   pop_block: 1,
-  // Catalog card-click popunder (card-popunder.ts), once per session: same three steps.
+  // Legacy catalog card-click popunder counters (no longer emitted; kept so old rows still roll up).
   popc_fire: 1,
   popc_ok: 1,
   popc_block: 1,
-  // Every opened popunder tab by its position for that video (card-popunder.ts firePop): 1st/2nd/3rd.
+  // Every opened popunder tab by its position for that video (card-popunder.ts firePop): 1st..6th (Videy now caps at 3).
   pop_n1: 1,
   pop_n2: 1,
   pop_n3: 1,
-  // Videy VAST pre-roll (videy-preroll.ts): requested / ad returned / played to the end.
+  pop_n4: 1,
+  pop_n5: 1,
+  pop_n6: 1,
+  // Of those, the ones opened by the ExoClick fallback (TrafficStars was blocked): pop_x<n> = nth tab on that video.
+  // No pop_x row = TrafficStars (also every row from before the fallback existed).
+  pop_x1: 1,
+  pop_x2: 1,
+  pop_x3: 1,
+  pop_x4: 1,
+  pop_x5: 1,
+  pop_x6: 1,
+  // Of those, the ones opened by the Wynq fallback (TrafficStars AND ExoClick were blocked): pop_w<n>.
+  pop_w1: 1,
+  pop_w2: 1,
+  pop_w3: 1,
+  pop_w4: 1,
+  pop_w5: 1,
+  pop_w6: 1,
+  // Taps where TrafficStars, ExoClick and Wynq all failed to open: 1st / 2nd failed try on that video.
+  pop_f1: 1,
+  pop_f2: 1,
+  // First play tap: entitled to a popunder attempt (tap_e) or a revisit of a video already at its cap (tap_r).
+  tap_e: 1,
+  tap_r: 1,
+  // Legacy Videy VAST pre-roll counters (no longer emitted; kept so old /pemilik rows still parse).
   pre_req: 1,
   pre_fill: 1,
   pre_done: 1,
@@ -114,10 +139,6 @@ async function logDb(): Promise<D1DatabaseLike | null> {
     });
   await g.__playerLogSchema__;
   return db;
-}
-
-function wibDay(ts = Date.now()): string {
-  return new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
 }
 
 function noStore(status: number, data?: unknown): Response {
@@ -195,7 +216,7 @@ async function prune(db: D1DatabaseLike): Promise<void> {
   if (now - lastPrune < 6 * 3600_000) return;
   lastPrune = now;
   try {
-    await db.prepare("delete from player_errors where day < ?").bind(wibDay(now - KEEP_DAYS * 86_400_000)).run();
+    await db.prepare("delete from player_errors where day < ?").bind(utcDayKey(now - KEEP_DAYS * 86_400_000)).run();
   } catch {
     /* best effort */
   }
@@ -229,7 +250,7 @@ async function handleBeacon(request: Request): Promise<Response> {
         `insert into player_errors (day, host, id, event, n) values (?, ?, ?, ?, ?)
          on conflict (day, id, event) do update set n = player_errors.n + excluded.n, host = excluded.host`,
       )
-      .bind(wibDay(), host, id, event, EVENTS[event])
+      .bind(playerLogDay(event), host, id, event, EVENTS[event])
       .run();
     await prune(db);
   } catch (err) {
@@ -283,9 +304,9 @@ function row(id: string, items: Map<string, RawItem>, hidden: Set<string>, host 
 
 async function handleOwnerView(): Promise<Response> {
   const db = await logDb().catch(() => null);
-  const since = wibDay(Date.now() - 6 * 86_400_000);
-  const today = wibDay();
-  const yesterday = wibDay(Date.now() - 86_400_000);
+  const since = utcDayKey(Date.now() - 6 * 86_400_000);
+  const today = utcDayKey();
+  const yesterday = utcDayKey(Date.now() - 86_400_000);
   let hostRows: { day: string; host: string; event: string; n: number }[] = [];
   let topRows: { id: string; host: string; fails: number; starts: number; reports: number }[] = [];
   if (db) {
@@ -320,8 +341,8 @@ async function handleOwnerView(): Promise<Response> {
     }
   }
   // Videy popunder counters for today / yesterday (one small grouped read on the owner view).
-  type Pop = { fire: number; ok: number; block: number; cardFire: number; cardOk: number; cardBlock: number; preReq: number; preFill: number; preDone: number; preSkip: number; n1: number; n2: number; n3: number };
-  const emptyPop = (): Pop => ({ fire: 0, ok: 0, block: 0, cardFire: 0, cardOk: 0, cardBlock: 0, preReq: 0, preFill: 0, preDone: 0, preSkip: 0, n1: 0, n2: 0, n3: 0 });
+  type Pop = { fire: number; ok: number; block: number; cardFire: number; cardOk: number; cardBlock: number; preReq: number; preFill: number; preDone: number; preSkip: number; n1: number; n2: number; n3: number; n4: number; n5: number; n6: number; exo: number; wynq: number; fail: number; tapE: number; tapR: number };
+  const emptyPop = (): Pop => ({ fire: 0, ok: 0, block: 0, cardFire: 0, cardOk: 0, cardBlock: 0, preReq: 0, preFill: 0, preDone: 0, preSkip: 0, n1: 0, n2: 0, n3: 0, n4: 0, n5: 0, n6: 0, exo: 0, wynq: 0, fail: 0, tapE: 0, tapR: 0 });
   const popunder: Record<string, Pop> = {};
   if (db) {
     try {
@@ -330,7 +351,7 @@ async function handleOwnerView(): Promise<Response> {
           await db
             .prepare(
               `select day, event, sum(n) as n from player_errors
-               where day >= ? and event in ('pop_fire','pop_ok','pop_block','popc_fire','popc_ok','popc_block','pre_req','pre_fill','pre_done','pre_skip','pop_n1','pop_n2','pop_n3') group by day, event`,
+               where day >= ? and event in ('pop_fire','pop_ok','pop_block','popc_fire','popc_ok','popc_block','pre_req','pre_fill','pre_done','pre_skip','pop_n1','pop_n2','pop_n3','pop_n4','pop_n5','pop_n6','pop_x1','pop_x2','pop_x3','pop_x4','pop_x5','pop_x6','pop_w1','pop_w2','pop_w3','pop_w4','pop_w5','pop_w6','pop_f1','pop_f2','tap_e','tap_r') group by day, event`,
             )
             .bind(yesterday)
             .all<{ day: string; event: string; n: number }>()
@@ -338,7 +359,7 @@ async function handleOwnerView(): Promise<Response> {
       for (const r of rows) {
         const cur = (popunder[r.day] ||= emptyPop());
         const n = Number(r.n) || 0;
-        const key = ({ pop_fire: "fire", pop_ok: "ok", pop_block: "block", popc_fire: "cardFire", popc_ok: "cardOk", popc_block: "cardBlock", pre_req: "preReq", pre_fill: "preFill", pre_done: "preDone", pre_skip: "preSkip", pop_n1: "n1", pop_n2: "n2", pop_n3: "n3" } as const)[
+        const key = ({ pop_fire: "fire", pop_ok: "ok", pop_block: "block", popc_fire: "cardFire", popc_ok: "cardOk", popc_block: "cardBlock", pre_req: "preReq", pre_fill: "preFill", pre_done: "preDone", pre_skip: "preSkip", pop_n1: "n1", pop_n2: "n2", pop_n3: "n3", pop_n4: "n4", pop_n5: "n5", pop_n6: "n6", pop_x1: "exo", pop_x2: "exo", pop_x3: "exo", pop_x4: "exo", pop_x5: "exo", pop_x6: "exo", pop_w1: "wynq", pop_w2: "wynq", pop_w3: "wynq", pop_w4: "wynq", pop_w5: "wynq", pop_w6: "wynq", pop_f1: "fail", pop_f2: "fail", tap_e: "tapE", tap_r: "tapR" } as const)[
           r.event as "pop_fire"
         ];
         if (key) cur[key] += n;

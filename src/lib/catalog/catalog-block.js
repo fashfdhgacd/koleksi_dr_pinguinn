@@ -127,7 +127,8 @@ export function singleRemoveId(body) {
 }
 
 /**
- * What a delete will do. `found` false → watch 404 (unknown id). Found → 302 to the homepage, noindex.
+ * What a delete will do. Watch URLs of removed or unknown ids are a clean 404 + noindex
+ * (not a 302 to the homepage, which Google treats as a soft-404).
  * @param {string} id
  * @param {boolean} found
  */
@@ -136,6 +137,6 @@ export function removalPlan(id, found) {
     id,
     found: Boolean(found),
     surfaces: REMOVAL_SURFACES.slice(),
-    watch: found ? 302 : 404,
+    watch: 404,
   };
 }

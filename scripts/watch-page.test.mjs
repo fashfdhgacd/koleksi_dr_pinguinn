@@ -50,19 +50,19 @@ const video = {
   playable: true,
 };
 
-async function renderWatch(item) {
+async function renderWatch(item, search = {}) {
   const { WatchPage } = await vite.ssrLoadModule("/src/lib/watch/watch-page.tsx");
   const rootRoute = createRootRoute({ component: Outlet });
   const watchRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/watch/$id",
-    validateSearch: () => ({}),
+    validateSearch: () => search,
     loader: () => ({ ok: true, type: "detail", item, related: [] }),
     component: WatchPage,
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([watchRoute]),
-    history: createMemoryHistory({ initialEntries: ["/watch/test-video"] }),
+    history: createMemoryHistory({ initialEntries: ["/watch/test-video" + (search.s ? "?s=" + search.s : "")] }),
     isServer: true,
   });
   await router.load();
@@ -76,16 +76,18 @@ describe("watch page", () => {
     assert.equal(typeof WatchPage, "function");
   });
 
-  it("renders one generated description and video controls without the added FAQ", async () => {
+  it("renders the clean heading before the duration and includes a compact fallback description", async () => {
     const { publicWatchDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
     const desc = publicWatchDescription(video);
-    const html = await renderWatch(video);
-    assert.match(html, /Judul Contoh/);
+    const html = await renderWatch({ ...video, title: video.title + " - koleksidrpinguin.com" });
+    assert.match(html, /<h1[^>]*>Judul Contoh<\/h1>/);
+    const header = html.slice(html.indexOf("<h1"), html.indexOf("</header>", html.indexOf("<h1")));
+    assert.ok(header.indexOf("1m 0s") > header.indexOf("</h1>"));
     assert.match(html, /href="\/cari"/);
     assert.match(desc, /1 menit/);
     assert.match(desc, /Contoh/);
-    assert.equal(html.split(desc).length - 1, 1);
-    assert.equal(html.split("Judul Contoh").length - 1, 2);
+    assert.ok(!html.includes(desc));
+    assert.match(html, /Tonton “Judul Contoh” dalam koleksi contoh \(1 menit, HD\)\./);
     assert.match(html, /Bagikan/);
     assert.match(html, /1m 0s/);
     assert.doesNotMatch(html, /Pertanyaan Umum/);
@@ -93,16 +95,76 @@ describe("watch page", () => {
     assert.doesNotMatch(html, /ada di kategori/);
   });
 
+  it("describes the selected server on the localized watch URL, including the no-script player", async () => {
+    const { Route } = await vite.ssrLoadModule("/src/routes/watch.$id.tsx");
+    const main = { id: video.id, host: "IndoAV", url: "https://tv1.indoav.app/e/test-main" };
+    const alt = { id: "dd-test-copy", host: "DoodStream", url: "https://playmogo.com/e/test-copy" };
+    const item = { ...video, video_url: main.url, servers: [main, alt], uploadDate: "2026-01-01" };
+    for (const prefix of ["", "/ms", "/en"]) {
+      const path = prefix + "/watch/" + item.id;
+      for (const [s, expected] of [[alt.id, alt.url], ["unknown-copy", main.url], [undefined, main.url]]) {
+        const context = Route.options.beforeLoad({ location: { publicHref: path + (s ? "?s=" + s : "") } });
+        const head = Route.options.head({ loaderData: { ok: true, type: "detail", item }, match: { context, search: { s } } });
+        const ld = JSON.parse(head.scripts[0].children);
+        assert.equal(ld.embedUrl, expected);
+        assert.equal(ld.mainEntityOfPage, "https://koleksidrpinguin.com" + path);
+        assert.equal(ld.potentialAction.target, ld.mainEntityOfPage);
+        assert.equal(head.meta.find(m => m.property === "og:video").content, expected);
+      }
+    }
+    const html = await renderWatch(item, { s: alt.id });
+    assert.match(html, /<noscript><iframe[^>]+src="https:\/\/playmogo\.com\/e\/test-copy"/);
+  });
+
+  it("uses the same direct Videy file in the player, VideoObject, and Open Graph", async () => {
+    const { Route } = await vite.ssrLoadModule("/src/routes/watch.$id.tsx");
+    const { VideyPlayer } = await vite.ssrLoadModule("/src/components/video/videy-player.tsx");
+    const id = "AbCdEfGh2";
+    const watchUrl = `https://videy.co/v/?id=${id}`;
+    const base = { ...video, id, category: "videy", uploadDate: "2026-01-01" };
+    const mirror = `https://cdn2.aceimg.com/${id}.mp4`;
+    const cases = [
+      { url: `https://cdn2.videy.co/${id}.mov`, variants: [], file: `https://cdn.videy.co/${id}.mov`, type: "video/quicktime" },
+      { url: watchUrl, variants: [{ url: mirror }], file: mirror, type: "video/mp4" },
+      { url: watchUrl, variants: [], file: `https://cdn.videy.co/${id}.mp4`, type: "video/mp4" },
+    ];
+    for (const { url, variants, file, type } of cases) {
+      const item = { ...base, video_url: url, qualities: variants };
+      const html = renderToStaticMarkup(createElement(VideyPlayer, { item }));
+      const playerUrl = /<source\s[^>]*src="([^"]+)"/.exec(html)?.[1];
+      const context = Route.options.beforeLoad({ location: { publicHref: `/watch/${id}` } });
+      const head = Route.options.head({ loaderData: { ok: true, type: "detail", item }, match: { context, search: {} } });
+      const structured = JSON.parse(head.scripts[0].children);
+      assert.equal(playerUrl, file);
+      assert.equal(structured.contentUrl, file);
+      assert.equal(structured.embedUrl, undefined);
+      assert.equal(head.meta.find(m => m.property === "og:video").content, file);
+      assert.equal(head.meta.find(m => m.property === "og:video:secure_url").content, file);
+      assert.equal(head.meta.find(m => m.property === "og:video:type").content, type);
+    }
+  });
+
   it("shows the owner's manual description instead of the generated one", async () => {
     const manual = "Deskripsi manual dari pemilik untuk video contoh ini, ditulis sendiri.";
     const html = await renderWatch({ ...video, description: manual });
     assert.ok(html.includes(manual));
+    assert.doesNotMatch(html, /dalam koleksi contoh/);
     assert.doesNotMatch(html, /ada di kategori/);
   });
 });
 
 describe("manual description (seo.ts)", () => {
   const base = { id: "test-video", title: "Judul Contoh", category: "jilbab", duration: 120 };
+
+  it("uses localized descriptions for both numbered Videy title formats", async () => {
+    const { publicWatchDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    for (const title of ["Bokep Videy Indo 1251", "Koleksi Videy #1251"]) {
+      const item = { ...base, title: `${title} - koleksidrpinguin.com`, category: "videy", quality: "720p" };
+      assert.match(publicWatchDescription(item, 160, "id"), /nomor 1251.*Durasi 2:00 · 720p/);
+      assert.match(publicWatchDescription(item, 160, "ms"), /nombor 1251.*Tempoh 2:00 · 720p/);
+      assert.match(publicWatchDescription(item, 160, "en"), /clip 1251.*Runtime 2:00 · 720p/);
+    }
+  });
 
   it("uses a non-empty manual description for the page text and meta", async () => {
     const { publicWatchDescription, resolveVideoSeoDescription } =

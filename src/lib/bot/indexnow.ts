@@ -10,11 +10,12 @@
  * So a batch's videos are announced on the next upload batch. Videos also stay in the sitemap,
  * which search engines read on their own; nothing here is required for them to be indexed.
  *
- * Cost: one KV read + one KV write + one outbound fetch per upload batch (not per visit), no timers.
+ * Cost: one KV read + one KV write + IndexNow fetches + one WebSub publish POST per upload batch (not per visit), no timers.
  * Every failure is caught and only reported as a line in the bot's batch summary.
  */
 import { SITE_ORIGIN } from "@/lib/seo";
 import { isBlockedId } from "@/lib/catalog/catalog-block.js";
+import { pingWebSub } from "@/lib/bot/websub";
 
 /** Key file served from /public (already verified by Bing). Not a secret: IndexNow keys are public. */
 export const INDEXNOW_KEY = "73356680884e9de90f845b0907eb4053";
@@ -150,8 +151,11 @@ export async function indexNowAfterBatch(created: Created[]): Promise<string> {
       await kv.optionalKvPut(PENDING_KEY, JSON.stringify(plan.pending), PENDING_TTL_SEC);
     }
     const sent = plan.urls.length ? `${plan.urls.length} URL (${plan.submittedIds.length} video) → ${status}` : "0 URL";
-    return `🔎 IndexNow: ${sent} · ${plan.pending.length} nunggu deploy`;
+    const websub = await pingWebSub().catch(() => ({ ok: false, status: 0 }));
+    return `🔎 IndexNow: ${sent} · ${plan.pending.length} nunggu deploy · WebSub ${websub.status || "gagal"}`;
   } catch (err) {
-    return `🔎 IndexNow gagal: ${err instanceof Error ? err.message : String(err)}`.slice(0, 220);
+    const websub = await pingWebSub().catch(() => ({ ok: false, status: 0 }));
+    const fail = `🔎 IndexNow gagal: ${err instanceof Error ? err.message : String(err)}`.slice(0, 220);
+    return `${fail} · WebSub ${websub.status || "gagal"}`;
   }
 }

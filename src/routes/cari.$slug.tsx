@@ -1,4 +1,7 @@
-import { Outlet, createFileRoute, notFound, useMatches, useNavigate } from "@tanstack/react-router";
+import { usePublicHref, usePublicLanguage, usePublicText } from "@/lib/public-ui";
+import { listingDocument, pageSuffix } from "@/lib/catalog/listing-head";
+import { collectionLabel } from "@/lib/page-copy";
+import { Outlet, createFileRoute, notFound, redirect, useMatches, useNavigate } from "@tanstack/react-router";
 import { Shell } from "@/components/layout/shell";
 import { EmptyState, ErrorState } from "@/components/states/feed-states";
 import { SafeBoundary } from "@/components/safe-boundary";
@@ -7,7 +10,7 @@ import { VideoGrid } from "@/components/video/video-grid";
 import { findCategory } from "@/lib/catalog/categories";
 import { cariHref, enHref } from "@/lib/catalog/halaman";
 import { enSlugForId, hreflangLinks } from "@/lib/catalog/en-landing";
-import { LANDINGS, LANDING_INDEX_PAGES, LANDING_MIN_VIDEOS, LANDING_PAGE_SIZE, findLanding } from "@/lib/catalog/landing";
+import { LANDINGS, LANDING_INDEX_PAGES, LANDING_MIN_VIDEOS, LANDING_PAGE_SIZE, findLanding, successorLandingSlug } from "@/lib/catalog/landing";
 import { queryCatalog } from "@/lib/catalog/service";
 import type { CatalogResponse, VideoCard } from "@/lib/catalog/types";
 import { jsonLdString } from "@/lib/json-ld";
@@ -31,8 +34,9 @@ export function landingHead(slug: string, page: number, loaderData: unknown) {
   const ld = loaderData as { ok?: boolean; total?: number } | undefined;
   const enough = Boolean(ld && ld.ok && typeof ld.total === "number" && ld.total >= LANDING_MIN_VIDEOS);
   const indexable = enough && page <= LANDING_INDEX_PAGES;
-  const title = page > 1 ? def.title.replace(/ \| koleksidrpinguin\.com$/, ` – Halaman ${page} | koleksidrpinguin.com`) : def.title;
-  const description = page > 1 ? `Halaman ${page}: ${def.description}` : def.description;
+  const listed = listingDocument(cariHref(def.slug, page), "id");
+  const title = listed?.title ?? def.title;
+  const description = listed?.description ?? def.description;
   const cat = findCategory(def.category);
   const last = ld && ld.ok && typeof ld.total === "number" ? Math.max(1, Math.ceil(ld.total / LANDING_PAGE_SIZE)) : 1;
   const pageLinks = [
@@ -51,7 +55,7 @@ export function landingHead(slug: string, page: number, loaderData: unknown) {
       { property: "og:type", content: "website" },
       { property: "og:image", content: DEFAULT_OG },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: indexable ? "index,follow" : "noindex,follow" },
+      { name: "robots", content: indexable ? "index,follow,max-image-preview:large" : "noindex,follow" },
       ...(!indexable ? [{ name: "googlebot", content: "noindex,follow" }] : []),
     ],
     links: [{ rel: "canonical", href: url }, ...pageLinks, ...hreflang],
@@ -89,6 +93,8 @@ export function landingHead(slug: string, page: number, loaderData: unknown) {
 /** /cari/<slug>: keyword landings. Page 2+ lives at /cari/<slug>/halaman/N. */
 export const Route = createFileRoute("/cari/$slug")({
   beforeLoad: ({ params }) => {
+    const successor = successorLandingSlug(params.slug);
+    if (successor) throw redirect({ href: `${SITE_ORIGIN}${cariHref(successor, 1)}`, statusCode: 301 });
     if (!findLanding(params.slug)) throw notFound();
   },
   loader: ({ params }) => loadLanding(params.slug, 1),
@@ -108,6 +114,9 @@ export function CariExperience({
   data: CatalogResponse;
   onPage: (next: number) => void;
 }) {
+  const publicHref = usePublicHref();
+  const language = usePublicLanguage();
+  const localText = usePublicText();
   const def = findLanding(slug);
   if (!def) return null;
   const cat = findCategory(def.category);
@@ -116,20 +125,22 @@ export function CariExperience({
   const page = data && data.ok && data.type === "landing" ? data.page : 1;
   const limit = data && data.ok && data.type === "landing" ? data.limit : LANDING_PAGE_SIZE;
   const others = LANDINGS.filter((l) => l.slug !== def.slug);
+  const label = language === "id" ? def.h1 : collectionLabel(def.slug, language);
+  const msName = /^koleksi\b/i.test(label) ? label : `koleksi ${label}`;
 
   return (
     <Shell>
       <section>
         <div className="mb-4">
-          <h1 className="text-xl font-semibold text-zinc-100">{def.h1}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{def.intro}</p>
-          {total ? <p className="mt-1 text-sm text-zinc-500">{total.toLocaleString("id-ID")} video · halaman {page}</p> : null}
+          <h1 className="text-xl font-semibold text-zinc-100">{label + pageSuffix(language, page)}</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{language === "id" ? def.intro : language === "ms" ? `Terokai ${msName} dan pilih video untuk ditonton.` : `Browse the ${label} collection.`}</p>
+          {total ? <p className="mt-1 text-sm text-zinc-500">{total.toLocaleString("id-ID")} {localText("video · halaman")} {page}</p> : null}
         </div>
 
         {data && !data.ok ? (
           <ErrorState message={(data as { error?: string }).error || "Gagal memuat"} onRetry={() => window.location.reload()} />
         ) : !items.length ? (
-          <EmptyState title="Video segera hadir" description="Belum ada video untuk halaman ini. Cek lagi nanti ya." />
+          <EmptyState title={localText("Video segera hadir")} description={localText("Belum ada video untuk halaman ini. Cek lagi nanti ya.")} />
         ) : (
           <SafeBoundary>
             <VideoGrid items={items} ads adFree={Boolean(def.adFree)} />
@@ -140,21 +151,21 @@ export function CariExperience({
 
         <div className="mt-6 space-y-3">
           <a
-            href={cat ? `/kategori/${def.category}` : "/"}
+            href={publicHref(cat ? `/kategori/${def.category}` : "/")}
             className="inline-flex h-10 items-center rounded-full border border-teal-400/50 px-4 text-sm text-teal-300 hover:border-teal-300 hover:text-teal-200"
           >
             {cat ? `Lihat semua video ${cat.label} (terbaru) →` : "Lihat semua video terbaru →"}
           </a>
-          <nav aria-label="Pencarian populer lain">
-            <p className="mb-2 text-xs text-zinc-500">Pencarian populer lain</p>
+          <nav aria-label={localText("Pencarian populer lain")}>
+            <p className="mb-2 text-xs text-zinc-500">{localText("Pencarian populer lain")}</p>
             <div className="flex flex-wrap gap-2">
               {others.map((l) => (
                 <a
                   key={l.slug}
-                  href={`/cari/${l.slug}`}
+                  href={publicHref(`/cari/${l.slug}`)}
                   className="inline-flex h-10 items-center rounded-full border border-white/10 px-3 text-sm text-zinc-300 hover:border-white/40 hover:text-white"
                 >
-                  {l.h1}
+                  {language === "id" ? l.h1 : collectionLabel(l.slug, language)}
                 </a>
               ))}
             </div>

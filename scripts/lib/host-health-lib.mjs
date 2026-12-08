@@ -60,24 +60,18 @@ export function summarize(items, today, recentDays = 3) {
 /**
  * Alerts from today's summary vs the previous saved counts.
  * - a host's visible count drops > maxDrop (20 %) or to 0;
- * - a DRP host (uploaded together with the others) got 0 new rows in the recent window while at
- *   least two other DRP hosts got >= minPeer each (the 2026-11-16 Lulu domain switch);
  * - dead embed domains (DNS/TLS failures, from the caller's probe).
+ *
+ * A host simply getting no new uploads is not an alert (the owner may have stopped using it,
+ * e.g. DoodStream / MXDrop). Failed pastes are reported at upload time in /pemilik (and the
+ * Telegram bot): coverageLines + reconcileLine in src/lib/bot/upload-coverage.js.
  */
-export function hostAlerts({ counts, recent }, prevCounts = {}, deadDomains = [], { maxDrop = 0.2, minPeer = 10 } = {}) {
+export function hostAlerts({ counts }, prevCounts = {}, deadDomains = [], { maxDrop = 0.2 } = {}) {
   const out = [];
   for (const [fam, before] of Object.entries(prevCounts || {})) {
     const now = counts[fam] || 0;
     if (before > 0 && now === 0) out.push(`${fam}: ${before} → 0 video (hilang semua)`);
     else if (before >= 20 && now < before * (1 - maxDrop)) out.push(`${fam}: ${before} → ${now} video (turun ${Math.round((1 - now / before) * 100)}%)`);
-  }
-  const peers = DRP_FAMILIES.filter((f) => (recent[f] || 0) >= minPeer);
-  if (peers.length >= 2) {
-    for (const f of DRP_FAMILIES) {
-      if ((counts[f] || 0) > 0 && !(recent[f] || 0)) {
-        out.push(`${f}: 0 upload baru 3 hari terakhir, padahal ${peers.map((p) => `${p} ${recent[p]}`).join(", ")} (domain/link-nya ganti?)`);
-      }
-    }
   }
   for (const d of deadDomains) out.push(`Domain embed mati: ${d.host} (${d.family}, ${d.error})`);
   return out;

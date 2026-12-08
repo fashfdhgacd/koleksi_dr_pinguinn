@@ -1,3 +1,5 @@
+import { decodePublicPath } from "../../src/lib/public-locale";
+import { languageFamily } from "../../src/lib/language-family";
 /**
  * Dynamic sitemap for Google Search Console.
  * Nitro middleware (Cloudflare) — do not keep static public/sitemap*.xml or they shadow this.
@@ -13,7 +15,8 @@ import { isSeoBlockedId } from "../../src/lib/catalog/seo-block";
 import { STATIC_PAGE_LASTMOD } from "../../src/lib/catalog/lastmod.js";
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
 import { RANKINGS, RANK_PERIODS, rankPeriodAvailable } from "../../src/lib/catalog/rankings";
-import { SITE_ORIGIN, cleanDisplayTitle, publicWatchDescription, seoVideoThumbnail } from "../../src/lib/seo";
+import { SITE_ORIGIN, publicWatchDescription, structuredVideoName, seoVideoThumbnail } from "../../src/lib/seo";
+import { formatVideoSitemapXml, sitemapVideoLocs, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
 
 interface SitemapEvent {
   url: URL;
@@ -147,8 +150,8 @@ function pageEntries(
 }
 
 function videoBlock(item: Awaited<ReturnType<typeof listSitemapWatchEntries>>[number]): string {
-  const pageUrl = `${SITE_ORIGIN}/watch/${encodeURIComponent(item.id)}`;
-  const title = cleanDisplayTitle(item.title || "") || "Video";
+  // No " - koleksidrpinguin.com" / "(Koleksi Dr. Pinguin …)" in video:title (same name as the VideoObject).
+  const title = structuredVideoName(item.title || "") || "Video";
   const desc = publicWatchDescription({
     id: item.id,
     title,
@@ -159,23 +162,21 @@ function videoBlock(item: Awaited<ReturnType<typeof listSitemapWatchEntries>>[nu
     source: item.source || null,
   });
   const thumb = seoVideoThumbnail(item.id, item.thumbnail);
-  const player = item.embed || pageUrl;
-  // File video langsung (Videy mp4, embed .mp4) → video:content_loc supaya Google bisa
-  // mengindeks file aslinya, bukan cuma halaman player iframe.
-  const fileRe = /\.(mp4|webm|mov|m4v)($|\?)/i;
-  const content = [item.direct, item.embed].find((u) => u && fileRe.test(u));
-  const parts = [
-    `    <video:video>`,
-    `      <video:thumbnail_loc>${escapeXml(thumb)}</video:thumbnail_loc>`,
-    `      <video:title>${escapeXml(title.slice(0, 100))}</video:title>`,
-    `      <video:description>${escapeXml(desc.slice(0, 2048))}</video:description>`,
-    ...(content ? [`      <video:content_loc>${escapeXml(content)}</video:content_loc>`] : []),
-    `      <video:player_loc>${escapeXml(player)}</video:player_loc>`,
-  ];
-  if (item.duration && item.duration <= 28800) parts.push(`      <video:duration>${item.duration}</video:duration>`);
-  if (item.lastmod) parts.push(`      <video:publication_date>${escapeXml(item.lastmod)}</video:publication_date>`);
-  parts.push(`      <video:family_friendly>no</video:family_friendly>`, `    </video:video>`);
-  return parts.join("\n");
+
+  // Videy: content_loc only (the mp4 on our <video>). Do not also list videy.co/v/?id= as
+  // player_loc — that player is not on our watch page, and GSC flags "video not on the page".
+  const { contentLoc, playerLoc } = sitemapVideoLocs({ direct: item.direct, embed: item.embed });
+  return formatVideoSitemapXml({
+    title,
+    description: desc,
+    thumbnail: thumb,
+    contentLoc,
+    playerLoc,
+    duration: item.duration,
+    published: item.published,
+    views: item.views,
+    tags: videoSitemapTags({ category: item.category, title: item.title }),
+  });
 }
 
 function watchEntries(
@@ -193,8 +194,29 @@ function watchEntries(
   });
 }
 
-function wrapUrlset(body: string[]): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${body.join("\n")}\n</urlset>\n`;
+function localizedEntries(entries: string[], indexableCollections?: Set<string>) {
+  const seen = new Set<string>();
+  return entries.flatMap(entry => {
+    const value = /<loc>([^<]+)<\/loc>/.exec(entry)?.[1];
+    if (!value) return [entry];
+    const base = new URL(value.replaceAll("&amp;", "&"));
+    const urls = languageFamily(base.pathname + base.search);
+    return [...new Set(Object.values(urls))].flatMap(path => {
+      const url = new URL(path, base.origin).href;
+      // Paired English and Indonesian collections have independent item counts.
+      if (indexableCollections) {
+        const route = decodePublicPath(new URL(url).pathname).path;
+        if (/^\/(?:en|cari)\/[^/]+/.test(route) && !indexableCollections.has(route)) return [];
+      }
+      if (seen.has(url)) return [];
+      seen.add(url);
+      return [entry.replace("<loc>" + value + "</loc>", "<loc>" + escapeXml(url) + "</loc>")];
+    });
+  });
+}
+
+function wrapUrlset(body: string[], indexableCollections?: Set<string>): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${localizedEntries(body, indexableCollections).join("\n")}\n</urlset>\n`;
 }
 
 function wrapIndex(locs: Array<{ loc: string; lastmod?: string }>): string {
@@ -234,7 +256,16 @@ async function buildPagesXml(): Promise<string> {
     listLatest(1, 1).catch(() => ({ total: 0 })),
   ]);
   const homePages = Math.min(5, Math.max(1, Math.ceil((latest.total || 0) / DEFAULT_PAGE_SIZE)));
-  return wrapUrlset(pageEntries(categories, listingLastmods(entries), landings, homePages, enLandings));
+  const pages = pageEntries(categories, listingLastmods(entries), landings, homePages, enLandings);
+  const indexableCollections = new Set<string>();
+  for (const [prefix, list] of [["/cari", landings], ["/en", enLandings]] as const) {
+    for (const { slug, pages: count } of list) {
+      for (let n = 1; n <= count; n++) {
+        indexableCollections.add(prefix + "/" + slug + (n > 1 ? "/halaman/" + n : ""));
+      }
+    }
+  }
+  return wrapUrlset(pages, indexableCollections);
 }
 
 async function buildWatchXml(chunkIndex?: number): Promise<{ xml: string; total: number; chunks: number }> {

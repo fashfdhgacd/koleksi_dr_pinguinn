@@ -6,19 +6,11 @@ import {
   decisionResponse,
 } from "../server/lib/watch-placeholder-decide.ts";
 
-test("hidden or blocked /v and /watch ids 302 to the homepage with noindex", () => {
+test("hidden or blocked /v and /watch ids fall through so /watch can 404", () => {
   for (const path of ["/v/gYpO014jGQHqWPj", "/watch/gYpO014jGQHqWPj"]) {
     const d = decideWatchPlaceholder(path, "GET", "", { targetHidden: true, main: null });
-    assert.equal(d.type, "redirect");
-    assert.equal(d.status, 302);
-    assert.equal(d.location, `${SITE_ORIGIN}/`);
-    assert.equal(d.robots, "noindex, nofollow");
-    assert.equal(d.cacheControl, "public, max-age=3600");
-    const res = decisionResponse(d);
-    assert.equal(res.status, 302);
-    assert.equal(res.headers.get("location"), `${SITE_ORIGIN}/`);
-    assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
-    assert.equal(res.body, null);
+    assert.equal(d.type, "next");
+    assert.equal(decisionResponse(d), null);
   }
 });
 
@@ -33,15 +25,12 @@ test("a merged alias 301s to the live main even if the alias itself was hidden",
   assert.equal(d.robots, undefined);
 });
 
-test("a merge into a hidden main stays off /watch and goes home", () => {
+test("a merge into a hidden main falls through so /watch can 404", () => {
   const d = decideWatchPlaceholder("/watch/aliasCopy01", "GET", "", {
     targetHidden: true,
     main: "hiddenMain01",
   });
-  assert.equal(d.type, "redirect");
-  assert.equal(d.status, 302);
-  assert.equal(d.location, `${SITE_ORIGIN}/`);
-  assert.equal(d.robots, "noindex, nofollow");
+  assert.equal(d.type, "next");
 });
 
 test("a live id is left to the page", () => {
@@ -52,16 +41,10 @@ test("a live id is left to the page", () => {
   assert.equal(d.type, "next");
 });
 
-test("leaked router templates send the visitor into the site, not a bare Gone body", () => {
-  const watch = decideWatchPlaceholder("/watch/$id", "GET");
-  assert.equal(watch.type, "redirect");
-  assert.equal(watch.status, 302);
-  assert.equal(watch.location, `${SITE_ORIGIN}/`);
-  const cat = decideWatchPlaceholder("/kategori/$slug", "GET");
-  assert.equal(cat.type, "redirect");
-  assert.equal(cat.status, 302);
-  assert.equal(cat.location, `${SITE_ORIGIN}/kategori`);
-  assert.equal(cat.robots, "noindex, nofollow");
+test("leaked router templates fall through so the app can serve a clean 404", () => {
+  for (const path of ["/watch/$id", "/watch/%24id", "/kategori/$slug", "/en/$slug", "/en/$slug/halaman/$page"]) {
+    assert.equal(decideWatchPlaceholder(path, "GET").type, "next");
+  }
 });
 
 test("trailing slash still 301s to the clean path", () => {

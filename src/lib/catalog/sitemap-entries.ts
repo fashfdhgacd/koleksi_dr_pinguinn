@@ -1,13 +1,29 @@
+import { publicationDate } from "./publication-date.js";
 import { loadItems } from "./local";
 import { slugOf, sourceLabel } from "./local-shared";
 import { significantLastmod } from "./lastmod.js";
 import { readOwnerEditState } from "./owner-edit-store";
 import { isSeoBlockedId } from "./seo-block";
 import { isGoneVideo } from "./dead-ids";
+import bundledCatalog from "./videos.json";
+
+/**
+ * The bundled catalog (videos.json, ~6.1k IndoAV/UserBokep titles) carries no per-video date. Those
+ * titles were already live on the site when the file entered this repo (first commit ae0b8c0,
+ * 15 Sep 2026), so that commit time is a true "published here by" date. Without any date the watch
+ * page emits no VideoObject (uploadDate is required) and the video sitemap has no publication_date.
+ */
+export const BUNDLED_CATALOG_PUBLISHED = "2026-09-15T05:31:17+07:00";
+let bundledIds: Set<string> | undefined;
+function bundledFallbackDate(id: string): string | undefined {
+  bundledIds ??= new Set((bundledCatalog as Array<{ id?: string }>).map((it) => it?.id || "").filter(Boolean));
+  return bundledIds.has(id) ? publicationDate(BUNDLED_CATALOG_PUBLISHED) : undefined;
+}
 
 export type SitemapWatchEntry = {
   id: string;
   lastmod?: string;
+  published?: string;
   title?: string;
   category?: string;
   embed?: string;
@@ -24,6 +40,15 @@ export type SitemapWatchEntry = {
 
 function str(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
+}
+
+function toPositiveInt(raw: unknown): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return Math.round(raw);
+  if (typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw.trim())) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return Math.round(n);
+  }
+  return undefined;
 }
 
 function toSitemapLastmod(raw: unknown): string | undefined {
@@ -78,7 +103,7 @@ async function listBaseEntries(): Promise<SitemapWatchEntry[]> {
     if (!it?.id || seen.has(it.id) || isSeoBlockedId(it.id) || isGoneVideo(it.id)) continue;
     seen.add(it.id);
     const lastmod = significantLastmod(it.createdAt ?? it.date, undefined) ?? toSitemapLastmod(it.createdAt ?? it.date);
-    const entry: SitemapWatchEntry = { id: it.id };
+    const entry: SitemapWatchEntry = { id: it.id, published: publicationDate(it.createdAt) ?? publicationDate(it.date) ?? bundledFallbackDate(it.id) };
     if (lastmod) entry.lastmod = lastmod;
     const title = str(it.title);
     if (title) entry.title = title;
@@ -91,10 +116,10 @@ async function listBaseEntries(): Promise<SitemapWatchEntry[]> {
     if (/^https:\/\//i.test(direct)) entry.direct = direct;
     const thumb = str(it.poster) || str(it.thumbnail);
     if (thumb) entry.thumbnail = thumb;
-    if (typeof it.duration === "number" && Number.isFinite(it.duration) && it.duration > 0) {
-      entry.duration = Math.round(it.duration);
-    }
-    if (typeof it.views === "number" && Number.isFinite(it.views) && it.views > 0) entry.views = it.views;
+    const duration = toPositiveInt(it.duration);
+    if (duration) entry.duration = duration;
+    const views = toPositiveInt(it.views);
+    if (views) entry.views = views;
     const source = sourceLabel(it);
     if (source && !/^unknown$/i.test(source)) entry.source = source;
     const description = str(it.ownerDescription);
@@ -125,7 +150,7 @@ export async function uploadDateOf(id: string): Promise<string | number | undefi
     map = new Map();
     for (const it of items) {
       if (!it?.id || map.has(it.id)) continue;
-      const raw = it.createdAt ?? it.date;
+      const raw = publicationDate(it.createdAt) ?? publicationDate(it.date) ?? bundledFallbackDate(it.id);
       if (typeof raw === "number" || (typeof raw === "string" && raw.trim())) map.set(it.id, raw);
     }
     dateMemo.set(items, map);

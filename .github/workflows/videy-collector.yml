@@ -1,0 +1,42 @@
+# Antrean Videy: free bot that collects new videy.co links from public Telegram channel previews
+# (t.me/s/<name>, no login) into the /pemilik "Antrean Videy" review queue. Nothing goes live until
+# the owner approves. Limits (500/day, reset 07.00 WIB, ~125 per run, pause at 1000 waiting) and the
+# channel list: src/lib/videy-antrean/config.js. Auth: this workflow's GITHUB_TOKEN (no new secrets,
+# no new Worker env). Runs 00.41, 04.41 (backup), 06.41, 12.41 and 18.41 WIB.
+name: Videy collector
+
+on:
+  schedule:
+    - cron: "41 5,11,17,21,23 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = read and check only, write nothing"
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: videy-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Collect Videy links
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+        run: node scripts/videy-collector.mjs

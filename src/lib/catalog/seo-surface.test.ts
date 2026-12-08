@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { blockedIdSet, isBlockedId } from "./catalog-block.js";
-import { acceptLandingCard } from "./landing.ts";
+import { acceptLandingCard, findLanding, successorLandingSlug } from "./landing.ts";
 import { categoryHref, cariHref, enHref, homeHref, landingPath, legacyPageRedirect, parseHalamanParam } from "./halaman.ts";
 
 test("halaman paths replace query pagination", () => {
@@ -20,6 +20,27 @@ test("halaman paths replace query pagination", () => {
   assert.equal(legacyPageRedirect("/cari/bokep-ojol", "?page=2"), "/cari/bokep-ojol/halaman/2");
   assert.equal(legacyPageRedirect("/", "?q=jilbab&page=2"), null);
   assert.equal(legacyPageRedirect("/halaman/1", ""), "/");
+  assert.equal(legacyPageRedirect("/ms/kategori/malaysia", "?page=2"), "/ms/kategori/malaysia/halaman/2");
+  assert.equal(legacyPageRedirect("/id/kategori/malaysia", "?page=5"), "/id/kategori/malaysia/halaman/5");
+  assert.equal(legacyPageRedirect("/id/kategori/jilbab", "?page=2"), "/kategori/jilbab/halaman/2");
+  assert.equal(legacyPageRedirect("/id/kategori/videy", ""), "/kategori/videy");
+  assert.equal(legacyPageRedirect("/id/kategori/videy/halaman/3", ""), "/kategori/videy/halaman/3");
+  assert.equal(legacyPageRedirect("/id/kategori/videy", "?page=4"), "/kategori/videy/halaman/4");
+  assert.equal(legacyPageRedirect("/id/kategori/videy/halaman/1", ""), "/kategori/videy");
+  assert.equal(legacyPageRedirect("/id/kategori/jilbab", ""), "/kategori/jilbab");
+  assert.equal(legacyPageRedirect("/id/kategori/malaysia", ""), null);
+  assert.equal(legacyPageRedirect("/kategori/videy", ""), null);
+  assert.equal(legacyPageRedirect("/en/kategori/videy", "?page=2"), "/en/kategori/videy/halaman/2");
+  assert.equal(legacyPageRedirect("/ms", "?page=2"), "/ms/halaman/2");
+  assert.equal(legacyPageRedirect("/ms/kategori/malaysia/halaman/2", ""), null);
+});
+
+
+test("retired /cari slugs 301 to a live landing", () => {
+  assert.equal(successorLandingSlug("bokep-indoav-userbokep"), "bokep-indoav-terbaru");
+  assert.ok(findLanding("bokep-indoav-terbaru"));
+  assert.equal(successorLandingSlug("bokep-indoav-terbaru"), undefined);
+  assert.equal(successorLandingSlug("unknown-slug"), undefined);
 });
 
 test("genre landings accept only IndoAV and UserBokep; Videy landing stays Videy", () => {
@@ -41,11 +62,11 @@ test("hard blocklist ids are excluded; a school-title is not an id block by itse
   assert.match(robots, /^Sitemap: https:\/\/koleksidrpinguin\.com\/sitemap\.xml$/m);
   const yandex = robots.split(/\n(?=User-agent:)/).find((b) => b.startsWith("User-agent: Yandex"));
   assert.ok(yandex);
-  assert.match(yandex!, /^Clean-param: utm_\*$/m);
+  assert.match(yandex!, /^Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content$/m);
   const indexnow = readFileSync(new URL("../bot/indexnow.ts", import.meta.url), "utf8");
   assert.match(indexnow, /https:\/\/yandex\.com\/indexnow/);
   assert.match(indexnow, /isBlockedId/);
   const home = readFileSync(new URL("../seo.ts", import.meta.url), "utf8");
-  assert.match(home, /Update Setiap Hari/);
-  assert.match(home, /tanpa VPN/);
+  assert.match(home, /Update setiap hari/i);
+  assert.match(home, /HOME_TITLE = "Koleksi Dr\. Pinguin: /);
 });
