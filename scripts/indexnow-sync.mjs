@@ -33,9 +33,11 @@ import {
 
 /** Public IndexNow keys (also served as /{key}.txt on each host). Not secrets. */
 const SITES = [
-  { origin: "https://koleksidrpinguin.com", key: "73356680884e9de90f845b0907eb4053", seedIfEmpty: false },
-  { origin: "https://videyy.icu", key: "73356680884e9de90f845b0907eb4053", seedIfEmpty: true },
-  { origin: "https://videqsss.icu", key: "34776cb0e75d82e12409aa3b3c9b5eea", seedIfEmpty: true },
+  { origin: "https://koleksidrpinguin.com", key: "73356680884e9de90f845b0907eb4053", seedIfEmpty: false, listPath: "/sitemap.xml" },
+  // Satellites (PR #35, 7 Dec 2026): /sitemap.xml now lists only ~36 canonical URLs; the full
+  // catalog (sitemap index -> sitemap-pages + sitemap-watch-N) lives at /catalog-index.xml.
+  { origin: "https://videyy.icu", key: "73356680884e9de90f845b0907eb4053", seedIfEmpty: true, listPath: "/catalog-index.xml" },
+  { origin: "https://videqsss.icu", key: "34776cb0e75d82e12409aa3b3c9b5eea", seedIfEmpty: true, listPath: "/catalog-index.xml" },
 ];
 const ENDPOINTS = ["https://api.indexnow.org/indexnow", "https://yandex.com/indexnow"];
 const STATE = new URL("../data/indexnow-urls.txt", import.meta.url);
@@ -89,19 +91,39 @@ function blocks(xml, tag) {
   return out;
 }
 
-/** path -> lastmod, from the live sitemap index and all child sitemaps. */
-async function liveUrls(origin) {
-  const index = blocks(await getText(`${origin}/sitemap.xml`), "sitemap");
-  if (!index.length) throw new Error(`${origin}/sitemap.xml index kosong`);
+/**
+ * path -> lastmod, from the live sitemap index (following all child sitemaps) or a plain urlset.
+ * The root may itself be a child file, so children are de-duplicated and the root is visited once.
+ */
+async function liveUrls(origin, listPath = "/sitemap.xml") {
+  const root = `${origin}${listPath}`;
   const map = new Map();
-  for (const s of index) {
-    const urls = blocks(await getText(s.loc), "url");
-    if (!urls.length) throw new Error(`${s.loc} kosong`);
+  const seen = new Set([root]);
+  const queue = [root];
+  const add = (urls) => {
     for (const u of urls) {
-      if (!u.loc.startsWith(`${origin}/`)) continue;
-      map.set(u.loc.slice(origin.length), u.lastmod || "-");
+      if (u.loc !== origin && !u.loc.startsWith(`${origin}/`)) continue;
+      const path = u.loc === origin ? "/" : u.loc.slice(origin.length);
+      map.set(path, u.lastmod || "-");
     }
+  };
+  while (queue.length) {
+    const file = queue.shift();
+    const xml = await getText(file);
+    const children = blocks(xml, "sitemap").filter((s) => /<sitemapindex[\s>]/.test(xml));
+    if (children.length) {
+      for (const s of children) {
+        if (seen.has(s.loc)) continue;
+        seen.add(s.loc);
+        queue.push(s.loc);
+      }
+      continue;
+    }
+    const urls = blocks(xml, "url");
+    if (!urls.length) throw new Error(`${file} kosong`);
+    add(urls);
   }
+  if (!map.size) throw new Error(`${root} tidak berisi URL untuk ${origin}`);
   return map;
 }
 
@@ -157,7 +179,7 @@ async function submit(origin, key, urls) {
 
 async function planOne(site, contents) {
   const { origin, seedIfEmpty } = site;
-  const live = await liveUrls(origin);
+  const live = await liveUrls(origin, site.listPath);
   const prev = origin.includes("koleksidrpinguin.com")
     ? parseIndexNowState(contents)
     : parseIndexNowOriginState(contents, origin);
@@ -208,28 +230,56 @@ const contents = await readFile(STATE, "utf8").catch((e) => {
   throw e;
 });
 
+// One site failing (e.g. its shrink guard or an unreachable sitemap) must not block the others.
+// A failed site is skipped and keeps its previous state lines untouched.
 const plans = [];
+const failed = [];
 for (const site of SITES) {
-  plans.push(await planOne(site, contents));
+  try {
+    plans.push({ ...(await planOne(site, contents)), submitted: false });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    failed.push(site.origin);
+    console.error(`DILEWATI: ${msg} (situs lain tetap jalan; state situs ini tidak diubah)`);
+  }
 }
 
 if (DRY) {
   for (const plan of plans) {
     console.log(`[dry-run] ${plan.origin} akan dikirim ${plan.urls.length} URL`, plan.urls.slice(0, 10));
   }
+  if (failed.length) {
+    console.error(`Situs dilewati/gagal run ini: ${[...new Set(failed)].join(", ")}; berhasil direncanakan: ${plans.length}`);
+    if (plans.length === 0) process.exit(1);
+  }
   process.exit(0);
 }
 
 for (const plan of plans) {
-  if (plan.urls.length) await submit(plan.origin, plan.key, plan.urls);
-  else console.log(`${plan.origin}: tidak ada URL baru`);
+  try {
+    if (plan.urls.length) await submit(plan.origin, plan.key, plan.urls);
+    else console.log(`${plan.origin}: tidak ada URL baru`);
+    plan.submitted = true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    failed.push(plan.origin);
+    console.error(`${plan.origin} GAGAL kirim: ${msg} (situs lain tetap jalan; state situs ini tidak diubah)`);
+  }
 }
 
+const previousLines = (origin) =>
+  origin.includes("koleksidrpinguin.com")
+    ? formatIndexNowState(parseIndexNowState(contents))
+    : formatIndexNowState(parseIndexNowOriginState(contents, origin), origin);
 const parts = [];
-const kdp = plans[0];
-if (kdp?.next) parts.push(formatIndexNowState(kdp.next));
-for (const plan of plans.slice(1)) {
-  if (plan.next?.size) parts.push(formatIndexNowState(plan.next, plan.origin));
+for (const site of SITES) {
+  const plan = plans.find((p) => p.origin === site.origin);
+  const isKdp = site.origin.includes("koleksidrpinguin.com");
+  if (plan?.submitted) {
+    if (plan.next?.size || isKdp) parts.push(formatIndexNowState(plan.next, isKdp ? "" : site.origin));
+  } else {
+    parts.push(previousLines(site.origin));
+  }
 }
 const lines = parts.filter(Boolean).join("\n");
 const tempState = new URL(`../data/indexnow-urls.txt.${process.pid}.tmp`, import.meta.url);
@@ -249,4 +299,11 @@ try {
   console.log(`WebSub ${WEBSUB_FEED_URL} -> HTTP ${wr.status}`);
 } catch (err) {
   console.warn(`WebSub gagal: ${err instanceof Error ? err.message : err}`);
+}
+
+if (failed.length) {
+  // Exit 1 only if NO site got through, so the state commit step still saves the sites that did.
+  const okCount = plans.filter((p) => p.submitted).length;
+  console.error(`Situs dilewati/gagal run ini: ${[...new Set(failed)].join(", ")}; berhasil: ${okCount}`);
+  if (okCount === 0) process.exitCode = 1;
 }
