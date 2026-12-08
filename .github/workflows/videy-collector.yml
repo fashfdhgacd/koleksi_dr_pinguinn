@@ -2,12 +2,12 @@
 # (t.me/s/<name>, no login) into the /pemilik "Antrean Videy" review queue. Nothing goes live until
 # the owner approves. Limits (500/day, reset 07.00 WIB, ~125 per run, pause at 1000 waiting) and the
 # channel list: src/lib/videy-antrean/config.js. Auth: this workflow's GITHUB_TOKEN (no new secrets,
-# no new Worker env). Runs 06.41, 12.41, 18.41, 00.41 WIB.
+# no new Worker env). Runs 00.41, 04.41 (backup), 06.41, 12.41 and 18.41 WIB.
 name: Videy collector
 
 on:
   schedule:
-    - cron: "41 23,5,11,17 * * *"
+    - cron: "41 5,11,17,21,23 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
