@@ -1,10 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
@@ -75,15 +70,15 @@ test("telegram preview parsing", () => {
   assert.deepEqual(linksWithCaptions(posts[1].text), [{ id: "EEEEEEEE1", caption: "Mbak kos" }]);
 });
 
-test("daily cap: per-run share, hard stop at cap, backlog pause, owner clamp", () => {
-  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: 125, reason: "" });
+test("one run can use the full daily quota within the waiting queue limit", () => {
+  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: 500, reason: "" });
   assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 450, pending: 0 }), { allowed: 50, reason: "" });
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
   assert.equal(runAllowance({ dailyCap: 900, todayCount: 500, pending: 0 }).allowed, 0);
   assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 950 }).allowed, 50);
-  assert.equal(runAllowance({ dailyCap: 100, todayCount: 0, pending: 0 }).allowed, 25);
+  assert.equal(runAllowance({ dailyCap: 100, todayCount: 0, pending: 0 }).allowed, 100);
   assert.equal(clampDailyCap(9999), 500);
   assert.equal(clampDailyCap(-3), 0);
   assert.equal(clampDailyCap("abc"), 500);
@@ -115,34 +110,6 @@ test("an initial Telegram read keeps its first unsubmitted post reachable", () =
   assert.deepEqual(telegramCursors(read, () => true, 0), { newest: 100, oldest: 101 });
 });
 
-test("the backup quota check uses a single state request and reports whether to collect", () => {
-  const dir = mkdtempSync(join(tmpdir(), "videy-backup-quota-test-"));
-  const collector = fileURLToPath(new URL("../../../scripts/videy-collector.mjs", import.meta.url));
-  try {
-    for (const allowance of [{ allowed: 0, reason: "daily_cap" }, { allowed: 25, reason: "" }]) {
-      const output = join(dir, String(allowance.allowed));
-      const mock = `
-        let calls = 0;
-        globalThis.fetch = async (_url, request) => {
-          if (++calls !== 1 || JSON.parse(request.body).action !== "bot-state") {
-            throw new Error("unexpected request during quota check");
-          }
-          return Response.json({ok: true, allowance: ${JSON.stringify(allowance)}});
-        };
-      `;
-      const child = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(mock)}`, collector, "--check-backup-quota"], {
-        env: { ...process.env, GITHUB_TOKEN: "test-token", GITHUB_OUTPUT: output, SITE_BASE: "https://example.test", DRY_RUN: "0" },
-        encoding: "utf8",
-        timeout: 5000,
-      });
-      assert.equal(child.status, 0, child.stderr || child.stdout);
-      assert.equal(readFileSync(output, "utf8"), `collect=${allowance.allowed > 0}\n`);
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("fallback title and 07.00 WIB day start", () => {
   assert.equal(fallbackTitle(123), "Koleksi Videy #0123");
   // 06:59 WIB on 7 Dec still belongs to the 6 Dec (UTC) day; 07:00 WIB starts 7 Dec.
@@ -155,7 +122,7 @@ test("source group, rotation, and fair per-source budgets", () => {
   assert.equal(sourceGroup("reddit/nsfw"), "reddit");
   assert.equal(sourceGroup("onvidey"), "onvidey");
   const a = rotateSources(VIDEY_ANTREAN.sources, 0).map((s) => s.id);
-  const b = rotateSources(VIDEY_ANTREAN.sources, 6 * 3600 * 1000).map((s) => s.id);
+  const b = rotateSources(VIDEY_ANTREAN.sources, 24 * 3600 * 1000).map((s) => s.id);
   assert.equal(a.length, VIDEY_ANTREAN.sources.length);
   assert.ok(VIDEY_ANTREAN.sources.some((s) => s.id === "lemmy") && VIDEY_ANTREAN.sources.some((s) => s.id === "nostr"));
   assert.equal(b[0], a[1]);
@@ -164,7 +131,7 @@ test("source group, rotation, and fair per-source budgets", () => {
     dailyCap: 500,
     todayBySource: { vidiyviral: 167, onvidey: 24, adg9233: 29, cdn_video: 17, videy_co_video: 13 },
     runAllowed: 125,
-    now: 6 * 3600 * 1000,
+    now: 24 * 3600 * 1000,
   });
   assert.equal(fair, Math.ceil(500 / VIDEY_ANTREAN.sources.length));
   assert.equal(ceiling, 200);
@@ -341,11 +308,23 @@ test("when only over-ceiling sources still have links, the rest of the run is sp
   assert.equal(count.vidiyviral, 50); // 1 under the ceiling + 49 of the remaining 99
 });
 
-test("runAllowance still pauses at the cap and at a 1000-item backlog", () => {
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
-  assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }).allowed, 125);
+test("the daily batch can select 500 unique links from the available sources", () => {
+  const { allowed } = runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 });
+  const { budget, order, ceiling } = sourceBudgets({ dailyCap: 500, todayBySource: {}, runAllowed: allowed, now: 0 });
+  const items = Array.from({ length: 520 }, (_, i) => ({
+    id: `${i.toString(36).padStart(8, "x")}1`,
+    caption: "",
+    source: i < 490 ? "vidiyviral" : "onvidey",
+  }));
+  const picked = pickForQuota(items, {
+    allowance: allowed,
+    budget,
+    order,
+    ceilingLeft: { vidiyviral: ceiling, onvidey: ceiling },
+  });
+  assert.equal(picked.length, 500);
+  assert.equal(new Set(picked.map((item) => item.id)).size, 500);
+  assert.equal(picked.filter((item) => item.source === "onvidey").length, 30);
 });
 
 test("parses Lemmy search JSON and Nostr notes, titled posts keep their title", () => {

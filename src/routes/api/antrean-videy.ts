@@ -256,7 +256,7 @@ async function botIngest(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const items: IngestItem[] = [];
   const seenReq = new Set<string>();
-  for (const raw of Array.isArray(body.items) ? body.items.slice(0, 400) : []) {
+  for (const raw of Array.isArray(body.items) ? body.items.slice(0, VIDEY_ANTREAN.dailyCapMax) : []) {
     const r = (raw || {}) as Record<string, unknown>;
     const id = String(r.id || "").trim();
     if (!isVideyId(id) || seenReq.has(id.toLowerCase())) continue;
