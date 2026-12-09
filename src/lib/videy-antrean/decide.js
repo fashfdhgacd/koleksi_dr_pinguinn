@@ -35,6 +35,28 @@ export function preferCaptionedPost(first, later) {
 }
 
 /**
+ * Checkpoint only the contiguous posts with no links left to handle.
+ * An initial read starts just before its first fresh post so a full batch can revisit it.
+ * @template {{post: number}} Post
+ * @param {{fresh: Post[], back: Post[], oldestStart?: number}} read
+ * @param {(post: Post) => boolean} hasPendingLink
+ * @param {number} previousNewest
+ */
+export function telegramCursors(read, hasPendingLink, previousNewest) {
+  let newest = previousNewest || Math.max(0, (read.fresh[0]?.post ?? 1) - 1);
+  for (const post of read.fresh) {
+    if (hasPendingLink(post)) break;
+    newest = post.post;
+  }
+  let oldest = read.oldestStart || 0;
+  for (const post of read.back) {
+    if (hasPendingLink(post)) break;
+    oldest = post.post;
+  }
+  return { newest, oldest };
+}
+
+/**
  * Title shown on a card or history row. Never the raw Videy id — that stays a grey subtitle.
  * @param {unknown} title
  * @param {unknown} id

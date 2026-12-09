@@ -26,7 +26,7 @@ import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
-import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost } from "../src/lib/videy-antrean/decide.js";
+import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost, telegramCursors } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
@@ -186,7 +186,7 @@ async function pool(items, size, fn) {
 
 async function readChannel(cfg, cursor) {
   const name = cfg.name;
-  const res = { name, fresh: [], back: [], newestSeen: 0, oldestSeen: 0, error: "" };
+  const res = { name, fresh: [], back: [], error: "" };
   const newest = Number(cursor?.newest) || 0;
   let oldest = Number(cursor?.oldest) || 0;
   try {
@@ -199,10 +199,7 @@ async function readChannel(cfg, cursor) {
       pages += 1;
     }
     res.fresh = all.filter((p) => p.post > newest).sort((a, b) => a.post - b.post);
-    if (all.length) {
-      res.newestSeen = Math.max(...all.map((p) => p.post));
-      if (!oldest) oldest = Math.min(...all.map((p) => p.post));
-    }
+    if (!oldest && all.length) oldest = Math.min(...all.map((p) => p.post));
   } catch (err) {
     res.error = String(err?.message || err);
     warn(`Channel ${name}: ${res.error}`);
@@ -463,6 +460,14 @@ async function readReddit(cfg) {
 
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
+  if (process.argv.includes("--check-backup-quota")) {
+    const { allowance } = await api("bot-state");
+    const collect = Number(allowance?.allowed) > 0;
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `collect=${collect}\n`);
+    console.log(collect ? `Backup quota: ${allowance.allowed} slots available.` : `Backup skipped: ${allowance?.reason || "no allowance"}.`);
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, released: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
   let sweepInfo = { dry: true, total: 0, removed: {}, reasons: {}, pendingLeft: 0, scanned: 0 };
   if (!(DRY && !TOKEN)) {
@@ -665,14 +670,12 @@ async function main() {
   candidates.push(...ordered);
 
   const dead = [];
-  const checked = new Map();
   const checkBudget = Math.max(0, Math.min(candidates.length, VIDEY_ANTREAN.checksPerRunMax, Math.max(60, allowed * 3)));
   const toCheck = candidates.slice(0, checkBudget);
   const checkRes = await pool(toCheck, 6, (it) => checkOne(it.id));
   const aliveItems = [];
   toCheck.forEach((it, i) => {
     const st = checkRes[i];
-    checked.set(it.id, st);
     stats.checked += 1;
     if (st === "alive") {
       stats.alive += 1;
@@ -732,25 +735,13 @@ async function main() {
   console.log("  per source (found / new / alive / picked / captioned of picked):");
   for (const r of rows) console.log(`    ${r.id.padEnd(15)} ${String(r.found).padStart(4)} ${String(r.fresh).padStart(4)} ${String(r.alive).padStart(4)} ${String(r.picked).padStart(4)} ${String(r.captioned).padStart(4)}${r.error ? `  [${r.error}]` : ""}`);
 
-  // Advance Telegram cursors only past posts whose new links were fully checked.
+  // Unsubmitted links must remain in the next scan. The server commits the cursor
+  // only after it records the submitted items, including when the quota changes mid-run.
+  const submitted = new Set([...items, ...dead].map(({ id }) => id));
+  const hasPendingLink = (post) => postLinks(post).some(({ id }) => unknown.has(id) && !submitted.has(id));
   for (const r of reads) {
-    const out = channelOut[r.name];
-    let freshIncomplete = false;
-    for (const p of r.fresh) {
-      const need = postLinks(p).filter((l) => unknown.has(l.id));
-      if (need.some((l) => !checked.has(l.id))) {
-        freshIncomplete = true;
-        break;
-      }
-      out.newest = Math.max(out.newest, p.post);
-    }
-    if (!freshIncomplete && r.newestSeen) out.newest = Math.max(out.newest, r.newestSeen);
-    for (const p of r.back) {
-      const need = postLinks(p).filter((l) => unknown.has(l.id));
-      if (need.some((l) => !checked.has(l.id))) break;
-      out.oldest = out.oldest ? Math.min(out.oldest, p.post) : p.post;
-    }
-    if (!out.oldest && r.oldestStart && !cursors.get(r.name)?.oldest) out.oldest = r.oldestStart;
+    const previousNewest = Number(cursors.get(r.name)?.newest) || 0;
+    channelOut[r.name].cursor = telegramCursors(r, hasPendingLink, previousNewest);
   }
 
   if (DRY) {
