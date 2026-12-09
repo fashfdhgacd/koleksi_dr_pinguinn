@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T00:31:12Z",
+  "updatedAt": "2026-12-09T12:30:38Z",
   "currency": "USD",
   "source": "TrafficStars publisher report (UTC days)",
   "days": [
@@ -16,7 +16,7 @@
     { "date": "2026-12-06", "impressions": 3978, "clicks": 52, "earnings": 0.73 },
     { "date": "2026-12-07", "impressions": 5185, "clicks": 53, "earnings": 1 },
     { "date": "2026-12-08", "impressions": 5038, "clicks": 53, "earnings": 1.12 },
-    { "date": "2026-12-09", "impressions": 109, "clicks": 0, "earnings": 0.02 }
+    { "date": "2026-12-09", "impressions": 1340, "clicks": 17, "earnings": 0.3 }
   ],
   "spotNames": {"5210853":"kdp grid 300x250 (300x100 A)","5210854":"kdp grid 300x250 (300x100 B)","5210855":"kdp grid 300x250 (Native)","5210856":"kdp grid 300x250 (300x250)","5210859":"kdp videy popunder","5210886":"kdp videy preroll","5211537":"kdp watch inpage push","5211538":"kdp watch video slider","5219218":"beners (300x100 A)","5219219":"beners (300x100 B)","5219220":"beners (Native)","5219221":"beners (300x250)","5219228":"bener (300x100)","5219229":"bener (Native)"},
   "spots": [
@@ -33,6 +33,6 @@
     {"date":"2026-12-06","spots":[{"id":"5210859","impressions":2534,"clicks":0,"earnings":0.67},{"id":"5211537","impressions":1444,"clicks":52,"earnings":0.06}]},
     {"date":"2026-12-07","spots":[{"id":"5210859","impressions":3600,"clicks":0,"earnings":0.94},{"id":"5211537","impressions":1585,"clicks":53,"earnings":0.06}]},
     {"date":"2026-12-08","spots":[{"id":"5210859","impressions":3398,"clicks":0,"earnings":1.05},{"id":"5211537","impressions":1640,"clicks":53,"earnings":0.07}]},
-    {"date":"2026-12-09","spots":[{"id":"5210859","impressions":89,"clicks":0,"earnings":0.02},{"id":"5211537","impressions":20,"clicks":0,"earnings":0}]}
+    {"date":"2026-12-09","spots":[{"id":"5210859","impressions":962,"clicks":0,"earnings":0.26},{"id":"5211537","impressions":378,"clicks":17,"earnings":0.04}]}
   ]
 }
