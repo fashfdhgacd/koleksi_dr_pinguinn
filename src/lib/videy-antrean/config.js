@@ -11,7 +11,6 @@
 export const VIDEY_ANTREAN = {
   /**
    * Free sources. Telegram = public t.me/s previews. bsky = public AppView search (no login).
-   * reddit = public search JSON (no API key); the reader is skipped if Reddit challenges the runner.
    * A failing source only logs a warning. No paid X API.
    */
   sources: [
@@ -22,7 +21,6 @@ export const VIDEY_ANTREAN = {
     { id: "cdn_video", kind: "telegram", name: "cdn_video", note: "arsip" },
     { id: "videy18", kind: "telegram", name: "videy18", note: "aktif 2026, link videy.co di pratinjau publik" },
     { id: "bsky", kind: "bsky", queries: ["bokep videy indo", "videy tante", "videy hijab", "videy cewek", "bokep indo videy", "videy viral indo", "cdn.videy.co hijab", "cdn.videy.co tante", "videy.co", "bokep videy"], pages: 4, note: "pencarian publik Bluesky, kueri Indo dulu; gay ditandai dan dibatasi kuota, bukan diblokir" },
-    { id: "reddit", kind: "reddit", queries: ["videy.co", "url:videy.co", "cdn.videy.co"], note: "pencarian publik Reddit, gratis, tanpa kunci API" },
     { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian publik Lemmy, hanya komunitas/post NSFW dengan tautan videy.co; instance berita dibuang" },
     { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], http: "https://api.nostr.wine/search", queries: ["videy.co", "cdn.videy.co"], note: "HTTP api.nostr.wine + NIP-50; hanya catatan dewasa (videy + kata dewasa/tag NSFW), bukan berita" },
     { id: "masto", kind: "masto", instances: ["mastodon.social", "mastodon.online", "universeodon.com", "mas.to"], tags: ["videy", "videyco", "bokep"], note: "hashtag publik Mastodon/fediverse, gratis, tanpa login" },
