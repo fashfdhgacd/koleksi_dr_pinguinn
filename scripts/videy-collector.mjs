@@ -23,7 +23,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { VIDEY_ANTREAN, rotateSources, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
+import { VIDEY_ANTREAN, rotateSources, runAllowance, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
 import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost, telegramCursors } from "../src/lib/videy-antrean/decide.js";
@@ -460,14 +460,6 @@ async function readReddit(cfg) {
 
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
-  if (process.argv.includes("--check-backup-quota")) {
-    const { allowance } = await api("bot-state");
-    const collect = Number(allowance?.allowed) > 0;
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `collect=${collect}\n`);
-    console.log(collect ? `Backup quota: ${allowance.allowed} slots available.` : `Backup skipped: ${allowance?.reason || "no allowance"}.`);
-    fs.rmSync(TMP, { recursive: true, force: true });
-    return;
-  }
   const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, released: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
   let sweepInfo = { dry: true, total: 0, removed: {}, reasons: {}, pendingLeft: 0, scanned: 0 };
   if (!(DRY && !TOKEN)) {
@@ -478,7 +470,11 @@ async function main() {
     const rel = Object.entries(sweepInfo.releasedBySource || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
     console.log(`Content sweep${DRY ? " (dry)" : ""}: ${stats.swept} pending removed (${parts}); released ${stats.released} old gay-filter rejects (${rel}); left ${sweepInfo.pendingLeft ?? "?"}.`);
   }
-  const state = DRY && !TOKEN ? { dailyCap: 500, today: 0, todayGay: 0, pending: 0, todayBySource: {}, allowance: { allowed: 125, reason: "" }, channels: [], pendingIds: [] } : await api("bot-state");
+  const dailyCap = VIDEY_ANTREAN.dailyCapDefault;
+  let state = DRY && !TOKEN ? {
+    dailyCap, today: 0, todayGay: 0, pending: 0, todayBySource: {}, channels: [], pendingIds: [],
+    allowance: runAllowance({ dailyCap, todayCount: 0, pending: 0 }),
+  } : await api("bot-state");
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
   // 0) Re-check recent Mati rows (Range-only 404s were often false deads) and restore live ones.
@@ -503,7 +499,9 @@ async function main() {
   if (deadNow.length && !DRY) await api("bot-dead", { ids: deadNow, confirmed: true });
   console.log(`Queue re-check: ${pendingIds.length} checked, ${deadNow.length} confirmed-dead removed.`);
 
-  let allowed = Number(state.allowance?.allowed) || 0;
+  // Recompute the available slots after maintenance adds or removes waiting items.
+  if (!DRY && (stats.rescued || deadNow.length)) state = await api("bot-state");
+  const allowed = Number(state.allowance?.allowed) || 0;
   if (!allowed) {
     console.log(`Not collecting: ${state.allowance?.reason || "no allowance"}.`);
     return finish(stats, state);
@@ -762,7 +760,7 @@ function finish(stats, state, items = []) {
   const deadRate = checkedFiles ? Math.round(((stats.dead + stats.broken) / checkedFiles) * 100) : 0;
   const lines = [
     "## Antrean Videy",
-    `- Antrean menunggu (awal run): ${state.pending}, hari ini sudah masuk: ${state.today} dari ${state.dailyCap}`,
+    `- Antrean menunggu (sebelum pengumpulan): ${state.pending}, hari ini sudah masuk: ${state.today} dari ${state.dailyCap}`,
     `- Cek ulang antrean: ${stats.pendingChecked} dicek, ${stats.pendingDead} mati dibuang`,
     `- Rescue Mati: ${stats.rescued} dikembalikan ke antrean`,
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,

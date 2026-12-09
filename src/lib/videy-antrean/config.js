@@ -41,15 +41,15 @@ export const VIDEY_ANTREAN = {
   /** Hard cap of NEW queue items per day (TrafficStars/UTC day, reset 07.00 WIB like the panel). */
   dailyCapMax: 500,
   dailyCapDefault: 500,
-  /** Collector runs per day (cron in .github/workflows/videy-collector.yml); per-run share = cap / runs. */
-  runsPerDay: 4,
+  /** Scheduled collector runs per UTC day. */
+  runsPerDay: 1,
   /** Pause collecting while this many items wait for review. */
   backlogPause: 1000,
   /** Telegram pages (~20 posts each) per channel per run: newest side, and older backlog side. */
-  pagesNewPerChannel: 5,
-  pagesBackfillPerChannel: 3,
-  /** Unknown links liveness-checked per run at most (dead ones are counted, not queued). */
-  checksPerRunMax: 400,
+  pagesNewPerChannel: 20,
+  pagesBackfillPerChannel: 12,
+  /** Retain a check budget of up to three candidates for each slot in the daily batch. */
+  checksPerRunMax: 1500,
   /** Panel batch size. */
   batchSize: 50,
 };
@@ -90,15 +90,14 @@ export function sourceGroup(channel) {
 }
 
 /**
- * Rotate the source list each run so the same one is not always first.
- * Slot changes every 6 hours (4 runs a day, same cadence as the cron).
+ * Rotate the source list at the daily quota reset so the same one is not always first.
  * @param {typeof VIDEY_ANTREAN.sources} sources
  * @param {number} [now]
  */
 export function rotateSources(sources, now = Date.now()) {
   const list = Array.isArray(sources) ? [...sources] : [];
   if (!list.length) return list;
-  const slot = Math.floor(now / (6 * 3600 * 1000));
+  const slot = Math.floor(now / (24 * 3600 * 1000));
   const start = ((slot % list.length) + list.length) % list.length;
   return list.slice(start).concat(list.slice(0, start));
 }
