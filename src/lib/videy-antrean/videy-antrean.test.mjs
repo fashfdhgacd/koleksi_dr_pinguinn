@@ -84,6 +84,15 @@ test("one run can use the full daily quota within the waiting queue limit", () =
   assert.equal(clampDailyCap("abc"), 500);
 });
 
+test("manual collector runs use a single batch allowance and respect queue capacity", () => {
+  const args = { dailyCap: 500, todayCount: 700, pending: 0, manual: true };
+  assert.equal(runAllowance(args).allowed, 500);
+  assert.equal(runAllowance({ ...args, dailyCap: 0 }).allowed, 500);
+  assert.equal(runAllowance({ ...args, pending: 700 }).allowed, 300);
+  assert.deepEqual(runAllowance({ ...args, pending: 1000 }), { allowed: 0, reason: "backlog" });
+  assert.equal(runAllowance({ ...args, manual: false }).reason, "daily_cap");
+});
+
 test("Telegram cursors keep posts with deferred links in both scan directions", () => {
   const read = {
     fresh: [

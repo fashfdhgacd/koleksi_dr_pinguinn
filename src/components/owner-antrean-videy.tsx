@@ -587,6 +587,23 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     ownerToast(`Batas per hari: ${d.dailyCap}.`, "ok");
   }
 
+  async function startCollector() {
+    setBusy("start");
+    setError("");
+    setNote("");
+    const result = await call<{ ok: boolean; error?: string; status?: number }>(secret, { action: "start" });
+    setBusy("");
+    if (result?.ok) {
+      setNote("Permintaan pengumpulan dikirim.");
+    } else if (result?.error === "backlog") {
+      setError("Antrean penuh. Selesaikan sebagian review dulu.");
+    } else if (result?.error === "github_token_unavailable") {
+      setError("Akses GitHub untuk bot belum tersedia.");
+    } else {
+      setError(`Gagal menjadwalkan bot${result?.status ? ` (GitHub ${result.status})` : ""}.`);
+    }
+  }
+
   const size = data?.batchSize || 50;
   const lastBatch = data ? data.pending - (data.batches - 1) * size : 0;
 
@@ -596,18 +613,28 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight text-zinc-50">Antrean Videy</h2>
           <p className="text-[12px] text-zinc-500">
-            {data ? `${fmt(data.pending)} menunggu · ${size} per batch · hari ini masuk ${fmt(data.today)} dari ${fmt(data.dailyCap)} · disetujui hari ini ${fmt(data.approvedToday)}` : "Memuat…"}
+            {data ? `${fmt(data.pending)} menunggu · ${size} per batch · hari ini masuk ${fmt(data.today)} · disetujui hari ini ${fmt(data.approvedToday)}` : "Memuat…"}
           </p>
         </div>
         {view === "antrean" ? (
-        <button
-          type="button"
-          onClick={() => void load(batch)}
-          disabled={busy !== ""}
-          className={`rounded-lg border border-white/10 px-3 py-1.5 text-[13px] text-zinc-200 disabled:opacity-50 ${focusRing}`}
-        >
-          Muat ulang
-        </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void load(batch)}
+              disabled={busy !== ""}
+              className={`rounded-lg border border-white/10 px-3 py-1.5 text-[13px] text-zinc-200 disabled:opacity-50 ${focusRing}`}
+            >
+              Muat ulang
+            </button>
+            <button
+              type="button"
+              onClick={() => void startCollector()}
+              disabled={busy !== ""}
+              className={`rounded-lg border border-[#2dd4bf]/40 px-3 py-1.5 text-[13px] text-[#5eead4] disabled:opacity-50 ${focusRing}`}
+            >
+              {busy === "start" ? "Menjadwalkan…" : "Jalankan bot"}
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -670,7 +697,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       </div>
 
       {error ? <p className="px-1 text-[13px] text-red-400">{error}</p> : null}
-      {note ? <p className="px-1 text-[13px] text-zinc-400">{note}</p> : null}
+      {note ? <p role="status" className="px-1 text-[13px] text-zinc-400">{note}</p> : null}
 
       {data && !items.length ? <p className="px-1 text-[13px] text-zinc-500">Tidak ada yang menunggu.</p> : null}
 
@@ -775,7 +802,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       <div className="rounded-xl border border-white/[0.07] bg-[#101214] p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="antrean-cap" className="text-[13px] font-medium text-zinc-200">
-            Batas per hari
+            Batas harian otomatis
           </label>
           <input
             id="antrean-cap"
@@ -796,7 +823,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
             Simpan
           </button>
         </div>
-        <p className="mt-1.5 text-[12px] text-zinc-500">Maks. {data?.dailyCapMax || 500} link baru per hari (hitungan ulang 07.00 WIB). Isi 0 untuk berhenti sementara.</p>
+        <p className="mt-1.5 text-[12px] text-zinc-500">Hitungan ulang 07.00 WIB. Isi 0 untuk menjeda jadwal.</p>
         {data?.channels?.length ? (
           <details className="mt-2 text-[12px] text-zinc-500">
             <summary className="cursor-pointer text-zinc-400">Sumber ({data.channels.length})</summary>

@@ -31,6 +31,8 @@ import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
 const DRY = process.env.DRY_RUN === "1";
+const MANUAL_RUN = (process.env.VIDEY_MANUAL_RUN || "").trim();
+const runRequest = MANUAL_RUN ? { manualRun: MANUAL_RUN } : {};
 const TOKEN = (process.env.GITHUB_TOKEN || "").trim();
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "videy-col-"));
@@ -474,7 +476,7 @@ async function main() {
   let state = DRY && !TOKEN ? {
     dailyCap, today: 0, todayGay: 0, pending: 0, todayBySource: {}, channels: [], pendingIds: [],
     allowance: runAllowance({ dailyCap, todayCount: 0, pending: 0 }),
-  } : await api("bot-state");
+  } : await api("bot-state", runRequest);
   console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
   // 0) Re-check recent Mati rows (Range-only 404s were often false deads) and restore live ones.
@@ -500,7 +502,7 @@ async function main() {
   console.log(`Queue re-check: ${pendingIds.length} checked, ${deadNow.length} confirmed-dead removed.`);
 
   // Recompute the available slots after maintenance adds or removes waiting items.
-  if (!DRY && (stats.rescued || deadNow.length)) state = await api("bot-state");
+  if (!DRY && (stats.rescued || deadNow.length)) state = await api("bot-state", runRequest);
   const allowed = Number(state.allowance?.allowed) || 0;
   if (!allowed) {
     console.log(`Not collecting: ${state.allowance?.reason || "no allowance"}.`);
@@ -747,7 +749,7 @@ async function main() {
     stats.queued = items.length;
     return finish(stats, state, items);
   }
-  const res = await api("bot-ingest", { items, dead, channels: channelOut });
+  const res = await api("bot-ingest", { items, dead, channels: channelOut, ...runRequest });
   stats.queued = res.queued;
   stats.flagged = res.flagged;
   stats.blocked += res.blocked || 0;

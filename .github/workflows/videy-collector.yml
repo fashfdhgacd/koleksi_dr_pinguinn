@@ -8,6 +8,8 @@ name: Videy collector
 on:
   schedule:
     - cron: "41 0 * * *"
+  repository_dispatch:
+    types: [videy-collector-owner]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -23,6 +25,7 @@ concurrency:
 
 jobs:
   collect:
+    if: github.event_name != 'repository_dispatch' || github.event.client_payload.manual_run != ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -39,4 +42,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          VIDEY_MANUAL_RUN: ${{ github.event.client_payload.manual_run || '' }}
         run: node scripts/videy-collector.mjs
