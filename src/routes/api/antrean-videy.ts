@@ -295,6 +295,7 @@ async function botIngest(body: Record<string, unknown>) {
   let flagged = 0;
   let blocked = 0;
   let skipped = 0;
+  let deferred = false;
   let site = 0;
   let gayToday = c.todayGay || 0;
   const gayDayCap = gayAllowance(cap);
@@ -325,12 +326,9 @@ async function botIngest(body: Record<string, unknown>) {
       continue;
     }
     const gay = isGayItem(it);
-    if (gay && (gayThisRun >= gayRunCap || gayToday >= gayDayCap)) {
+    if (queued >= allowance.allowed || (gay && (gayThisRun >= gayRunCap || gayToday >= gayDayCap))) {
       skipped += 1;
-      continue;
-    }
-    if (queued >= allowance.allowed) {
-      skipped += 1;
+      deferred = true;
       continue;
     }
     num += 1;
@@ -377,10 +375,12 @@ async function botIngest(body: Record<string, unknown>) {
   for (const [name, v] of Object.entries(chans).slice(0, 40)) {
     if (!/^[A-Za-z0-9_]{3,64}$/.test(name)) continue;
     const nOrNull = (x: unknown) => (Number(x) > 0 ? Math.floor(Number(x)) : null);
+    const cursor = (v?.cursor ?? v) as { newest?: unknown; oldest?: unknown } | null;
     stmts.push(
       channelUpsert(db, name, {
-        newest: nOrNull(v?.newest),
-        oldest: nOrNull(v?.oldest),
+        // Keep the prior positions if a limit kept any submitted item out of D1.
+        newest: deferred ? null : nOrNull(cursor?.newest),
+        oldest: deferred ? null : nOrNull(cursor?.oldest),
         ok: v?.ok === true,
         error: typeof v?.error === "string" ? v.error : "",
         added: perChannel[name] || 0,

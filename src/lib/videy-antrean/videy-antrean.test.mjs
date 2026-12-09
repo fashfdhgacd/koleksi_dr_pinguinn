@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
@@ -15,6 +20,7 @@ import {
   isRealCaption,
   pickForQuota,
   preferCaptionedPost,
+  telegramCursors,
   shouldMarkMati,
   workerHint,
 } from "./decide.js";
@@ -81,6 +87,60 @@ test("daily cap: per-run share, hard stop at cap, backlog pause, owner clamp", (
   assert.equal(clampDailyCap(9999), 500);
   assert.equal(clampDailyCap(-3), 0);
   assert.equal(clampDailyCap("abc"), 500);
+});
+
+test("Telegram cursors keep posts with deferred links in both scan directions", () => {
+  const read = {
+    fresh: [
+      { post: 101, ids: ["known"] },
+      { post: 102, ids: ["queued", "deferred"] },
+      { post: 103, ids: ["confirmed-dead"] },
+    ],
+    back: [
+      { post: 79, ids: ["confirmed-dead"] },
+      { post: 78, ids: ["deferred-archive"] },
+      { post: 77, ids: ["known"] },
+    ],
+    oldestStart: 80,
+  };
+  const handled = new Set(["known", "queued", "confirmed-dead"]);
+  assert.deepEqual(telegramCursors(read, post => post.ids.some(id => !handled.has(id)), 100), { newest: 101, oldest: 79 });
+  handled.add("deferred");
+  handled.add("deferred-archive");
+  assert.deepEqual(telegramCursors(read, post => post.ids.some(id => !handled.has(id)), 101), { newest: 103, oldest: 77 });
+});
+
+test("an initial Telegram read keeps its first unsubmitted post reachable", () => {
+  const read = { fresh: [{ post: 101 }], back: [], oldestStart: 101 };
+  assert.deepEqual(telegramCursors(read, () => true, 0), { newest: 100, oldest: 101 });
+});
+
+test("the backup quota check uses a single state request and reports whether to collect", () => {
+  const dir = mkdtempSync(join(tmpdir(), "videy-backup-quota-test-"));
+  const collector = fileURLToPath(new URL("../../../scripts/videy-collector.mjs", import.meta.url));
+  try {
+    for (const allowance of [{ allowed: 0, reason: "daily_cap" }, { allowed: 25, reason: "" }]) {
+      const output = join(dir, String(allowance.allowed));
+      const mock = `
+        let calls = 0;
+        globalThis.fetch = async (_url, request) => {
+          if (++calls !== 1 || JSON.parse(request.body).action !== "bot-state") {
+            throw new Error("unexpected request during quota check");
+          }
+          return Response.json({ok: true, allowance: ${JSON.stringify(allowance)}});
+        };
+      `;
+      const child = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(mock)}`, collector, "--check-backup-quota"], {
+        env: { ...process.env, GITHUB_TOKEN: "test-token", GITHUB_OUTPUT: output, SITE_BASE: "https://example.test", DRY_RUN: "0" },
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      assert.equal(child.status, 0, child.stderr || child.stdout);
+      assert.equal(readFileSync(output, "utf8"), `collect=${allowance.allowed > 0}\n`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("fallback title and 07.00 WIB day start", () => {

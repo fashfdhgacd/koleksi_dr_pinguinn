@@ -7,7 +7,8 @@ name: Videy collector
 
 on:
   schedule:
-    - cron: "41 5,11,17,21,23 * * *"
+    - cron: "41 5,11,17,23 * * *"
+    - cron: "41 21 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -32,10 +33,19 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Check quota for backup slot
+        id: backup_quota
+        if: github.event.schedule == '41 21 * * *'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/videy-collector.mjs --check-backup-quota
+
       - name: Install ffmpeg
+        if: steps.backup_quota.outputs.collect != 'false'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Collect Videy links
+        if: steps.backup_quota.outputs.collect != 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
