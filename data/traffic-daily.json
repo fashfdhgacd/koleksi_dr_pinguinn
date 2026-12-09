@@ -1,6 +1,6 @@
 {
   "description": "Pengunjung harian per sumber (AKTUAL dari D1 koleksi-analytics, hari WIB). sources = visitor_id unik per hari menurut referrer kunjungan pertama hari itu; 'internal' = referrer domain sendiri. Bukan request Cloudflare. Data mulai 2026-10-05 11:03 WIB (sebelumnya tidak tercatat). Diisi .github/workflows/traffic-monitor.yml.",
-  "updatedAt": "2026-12-08T06:04:27Z",
+  "updatedAt": "2026-12-09T03:41:09Z",
   "timezone": "Asia/Jakarta (WIB)",
   "days": {
     "2026-10-05": {
@@ -1724,32 +1724,63 @@
     "2026-12-08": {
       "sources": {
         "bluesky": 1,
-        "brave": 20,
-        "direct": 5,
-        "google": 217,
-        "internal": 303,
-        "justpaste": 234,
-        "other": 46,
+        "brave": 37,
+        "direct": 15,
+        "duckduckgo": 1,
+        "google": 428,
+        "internal": 527,
+        "justpaste": 402,
+        "other": 84,
+        "telegram": 1,
+        "tube_ref": 7,
+        "x": 4,
+        "yandex": 38
+      },
+      "sources_id": {
+        "brave": 31,
+        "direct": 1,
+        "duckduckgo": 1,
+        "google": 29,
+        "internal": 278,
+        "justpaste": 321,
+        "other": 42,
+        "telegram": 1,
         "tube_ref": 3,
-        "x": 2,
-        "yandex": 19
+        "x": 4,
+        "yandex": 4
+      },
+      "unique_visitors": 1504,
+      "pageviews": 18883,
+      "new": 1135,
+      "returning": 410,
+      "landing_visitors": 1545
+    },
+    "2026-12-09": {
+      "sources": {
+        "brave": 17,
+        "direct": 5,
+        "google": 162,
+        "internal": 278,
+        "justpaste": 176,
+        "other": 36,
+        "tube_ref": 6,
+        "yandex": 13
       },
       "sources_id": {
         "brave": 16,
         "direct": 1,
-        "google": 15,
-        "internal": 162,
-        "justpaste": 180,
+        "google": 7,
+        "internal": 149,
+        "justpaste": 152,
         "other": 26,
         "tube_ref": 3,
-        "x": 2,
         "yandex": 1
       },
-      "unique_visitors": 275,
-      "pageviews": 2779,
-      "new": 613,
-      "returning": 237,
-      "landing_visitors": 850,
+      "unique_visitors": 118,
+      "pageviews": 1330,
+      "new": 459,
+      "returning": 234,
+      "landing_visitors": 693,
       "partial": true
     }
   }
