@@ -1,6 +1,7 @@
 {
   "7CYaqnQN1": {
-    "fails": 2,
-    "updated": 1796771456
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1796778651
   }
 }
