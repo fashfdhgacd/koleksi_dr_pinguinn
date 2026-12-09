@@ -56,6 +56,11 @@ const SCHEMA = [
      added_total integer not null default 0
    )`,
   `create table if not exists videy_setting (key text primary key, value text not null)`,
+  `create table if not exists videy_manual_run (
+     id text primary key,
+     expires_at integer not null,
+     batch_hash text
+   )`,
   `create table if not exists videy_block_author (
      source text not null,
      author text not null,
@@ -124,6 +129,34 @@ export async function setDailyCap(db: D1DatabaseLike, value: unknown): Promise<n
     .bind(String(cap))
     .run();
   return cap;
+}
+
+/** Authorize one submitted batch, with time for an active job ahead of this one. */
+export async function createManualRun(db: D1DatabaseLike): Promise<string> {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  await db.batch([
+    db.prepare("delete from videy_manual_run where expires_at <= ?").bind(now),
+    db.prepare("insert into videy_manual_run (id, expires_at) values (?, ?)").bind(id, now + 6 * 60 * 60 * 1000),
+  ]);
+  return id;
+}
+
+export async function isManualRunActive(db: D1DatabaseLike, id: string): Promise<boolean> {
+  if (id.length !== 36) return false;
+  return Boolean(await db.prepare("select 1 from videy_manual_run where id = ? and expires_at > ?").bind(id, Date.now()).first());
+}
+
+/** A failed ingest can retry the same ordered list, but cannot submit a second batch. */
+export async function claimManualBatch(db: D1DatabaseLike, id: string, ids: string[]): Promise<boolean> {
+  if (id.length !== 36) return false;
+  const bytes = new TextEncoder().encode(JSON.stringify(ids.map((value) => value.toLowerCase())));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const hash = Buffer.from(digest).toString("hex");
+  return Boolean(await db
+    .prepare("update videy_manual_run set batch_hash = ? where id = ? and expires_at > ? and (batch_hash is null or batch_hash = ?) returning id")
+    .bind(hash, id, Date.now(), hash)
+    .first());
 }
 
 export async function counts(db: D1DatabaseLike, now = Date.now()) {

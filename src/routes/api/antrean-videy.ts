@@ -16,11 +16,15 @@ import {
 } from "@/lib/videy-antrean/decide.js";
 import { classifyCaption } from "@/lib/videy-antrean/classify";
 import { dropReason, isGayItem, isBotGayRejectReason } from "@/lib/videy-antrean/content-filter.js";
+import { dispatchVideyCollector } from "@/lib/videy-antrean/dispatch";
 import {
   antreanDb,
   channelRows,
   channelUpsert,
   counts,
+  createManualRun,
+  claimManualBatch,
+  isManualRunActive,
   getDailyCap,
   historyCounts,
   historyRows,
@@ -99,12 +103,13 @@ function contentDropOf(it: FilterFields) {
  * POST /api/antrean-videy  (never public; nothing here shows on the site until the owner approves)
  *
  * Collector bot (GitHub Actions GITHUB_TOKEN, or the owner key):
- *   bot-state   -> { dailyCap, today, pending, allowance, channels, pendingIds }
+ *   bot-state   { manualRun? } -> { dailyCap, today, pending, allowance, channels, pendingIds }
  *   bot-filter  { items: [{id,caption,channel}] } -> { unknown }  (catalog -> "site", hard minor words -> "blocked")
- *   bot-ingest  { items, dead, channels }        -> { queued, flagged, blocked, dead, skipped }
+ *   bot-ingest  { items, dead, channels, manualRun? } -> { queued, flagged, blocked, dead, skipped }
  *   bot-dead    { ids, confirmed? }              -> { removed }   (only when two collector checks failed)
  *   bot-rescue  { items }                        -> { restored }  (false-dead ids put back in the queue)
  * Owner (/pemilik, header x-online-key):
+ *   start      -> schedule one manual collection batch
  *   list        { batch }                        -> batch of 50 + counts + settings + channel status
  *   approve     { items: [{ id, title }], aliveIds } -> per id: ok | mati | retry | gagal
  *   frame       { id, ok, how }                  -> browser decode is proof of life; may restore or mark Mati
@@ -172,9 +177,14 @@ async function videyFileState(id: string): Promise<"alive" | "dead" | "unknown">
   return gone === 3 ? "dead" : "unknown";
 }
 
-async function botState() {
+async function botState(body: Record<string, unknown>) {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const manualRun = body.manualRun;
+  const manual = typeof manualRun === "string";
+  if (manualRun !== undefined && (!manual || !(await isManualRunActive(db, manualRun)))) {
+    return json({ ok: false, error: "invalid_manual_run" }, 403);
+  }
   const [c, cap, channels, pendingIds, bySource, deadRows] = await Promise.all([
     counts(db),
     getDailyCap(db),
@@ -183,7 +193,7 @@ async function botState() {
     todayBySource(db),
     recentDead(db, 200),
   ]);
-  const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending });
+  const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending, manual });
   return json({
     ok: true,
     dailyCap: cap,
@@ -271,10 +281,15 @@ async function botIngest(body: Record<string, unknown>) {
   }
   const deadIn = Array.isArray(body.dead) ? (body.dead as unknown[]).slice(0, 2000) : [];
   const now = Date.now();
+  const manualRun = body.manualRun;
+  const manual = typeof manualRun === "string";
+  if (manualRun !== undefined && (!manual || !(await claimManualBatch(db, manualRun, items.map((it) => it.id))))) {
+    return json({ ok: false, error: "invalid_manual_run" }, 403);
+  }
 
   // Server-side cap is authoritative (the bot's number is only a hint).
   const [c, cap] = await Promise.all([counts(db, now), getDailyCap(db)]);
-  const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending });
+  const allowance = runAllowance({ dailyCap: cap, todayCount: c.today, pending: c.pending, manual });
   const fresh = await unseenIds(db, [...items.map((i) => i.id), ...cleanIds(deadIn.map((d) => (d as { id?: unknown })?.id ?? d))]);
   let catalog: Set<string> = new Set();
   try {
@@ -870,6 +885,16 @@ async function ownerSettings(body: Record<string, unknown>) {
   return json({ ok: true, dailyCap });
 }
 
+async function ownerStart() {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  if ((await counts(db)).pending >= VIDEY_ANTREAN.backlogPause) {
+    return json({ ok: false, error: "backlog" }, 409);
+  }
+  const result = await dispatchVideyCollector(await createManualRun(db));
+  return json(result, result.ok ? 202 : 502);
+}
+
 const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead", "bot-rescue", "bot-sweep"]);
 
 export const Route = createFileRoute("/api/antrean-videy")({
@@ -888,7 +913,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
         try {
           if (BOT_ACTIONS.has(action)) {
             if (!owner && !(await isRepoActionsRequest(request))) return json({ ok: false, error: "forbidden" }, 403);
-            if (action === "bot-state") return await botState();
+            if (action === "bot-state") return await botState(body);
             if (action === "bot-filter") return await botFilter(body);
             if (action === "bot-ingest") return await botIngest(body);
             if (action === "bot-rescue") return await botRescue(body);
@@ -896,6 +921,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
             return await botDead(body);
           }
           if (!owner) return json({ ok: false, error: "forbidden" }, 403);
+          if (action === "start") return await ownerStart();
           if (action === "list") return await ownerList(body);
           if (action === "approve") return await ownerApprove(body);
           if (action === "reject") return await ownerReject(body);

@@ -54,17 +54,16 @@ export const VIDEY_ANTREAN = {
   batchSize: 50,
 };
 
-/** Per-run share of today's remaining allowance. */
 /**
- * @param {{dailyCap: number, todayCount: number, pending: number, config?: typeof VIDEY_ANTREAN}} args
+ * @param {{dailyCap: number, todayCount: number, pending: number, manual?: boolean, config?: typeof VIDEY_ANTREAN}} args
  * @returns {{allowed: number, reason: string}}
  */
-export function runAllowance({ dailyCap, todayCount, pending, config = VIDEY_ANTREAN }) {
-  const cap = Math.max(0, Math.min(config.dailyCapMax, Math.floor(Number(dailyCap) || 0)));
-  const left = Math.max(0, cap - Math.max(0, Math.floor(Number(todayCount) || 0)));
+export function runAllowance({ dailyCap, todayCount, pending, manual = false, config = VIDEY_ANTREAN }) {
+  const cap = manual ? config.dailyCapMax : Math.max(0, Math.min(config.dailyCapMax, Math.floor(Number(dailyCap) || 0)));
+  const left = manual ? cap : Math.max(0, cap - Math.max(0, Math.floor(Number(todayCount) || 0)));
   if (!left) return { allowed: 0, reason: cap ? "daily_cap" : "paused" };
   if (Math.floor(Number(pending) || 0) >= config.backlogPause) return { allowed: 0, reason: "backlog" };
-  const perRun = Math.ceil(cap / Math.max(1, config.runsPerDay));
+  const perRun = manual ? cap : Math.ceil(cap / Math.max(1, config.runsPerDay));
   const room = Math.max(0, config.backlogPause - Math.floor(Number(pending) || 0));
   return { allowed: Math.min(left, perRun, room), reason: "" };
 }
