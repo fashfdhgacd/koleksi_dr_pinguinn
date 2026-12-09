@@ -9,7 +9,7 @@
  *  0. Re-check recent Mati ids (false-deads from a Worker/Range-only 404) and restore live ones.
  *  1. Re-check every queued file; drop only those that fail two independent checks (HTTP + ffmpeg).
  *  2. Stop when today's cap (Batas per hari, reset 07.00 WIB) or the backlog limit is reached.
- *  3. Read sources in rotated order (Telegram previews, Bluesky, Reddit). A failing source only warns.
+ *  3. Read configured sources in rotated order. A failing source only warns.
  *  4. Skip ids seen before (queued/approved/rejected/dead/site/blocked, kept forever in D1).
  *  5. File check: try Range then a normal GET, then ffmpeg. A file is queued if either HTTP or
  *     ffmpeg succeeds. It is marked dead only when BOTH fail. Cards preview the file straight from videy.
@@ -27,7 +27,7 @@ import { VIDEY_ANTREAN, rotateSources, runAllowance, sourceBudgets, sourceGroup 
 import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
 import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
 import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost, telegramCursors } from "../src/lib/videy-antrean/decide.js";
-import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "../src/lib/videy-antrean/sources.js";
+import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch } from "../src/lib/videy-antrean/sources.js";
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
 const DRY = process.env.DRY_RUN === "1";
@@ -419,47 +419,6 @@ async function readMasto(cfg) {
   return res;
 }
 
-async function readReddit(cfg) {
-  const res = { name: cfg.id, items: [], error: "" };
-  const bases = ["https://old.reddit.com/search.json", "https://www.reddit.com/search.json"];
-  try {
-    let ok = false;
-    let lastErr = "";
-    for (const q of cfg.queries || ["videy.co"]) {
-      for (const base of bases) {
-        try {
-          const url = `${base}?q=${encodeURIComponent(q)}&sort=new&limit=100&raw_json=1`;
-          const resp = await fetch(url, {
-            headers: {
-              "user-agent": UA,
-              accept: "application/json, text/javascript, */*;q=0.01",
-              "accept-language": "en-US,en;q=0.9",
-            },
-            redirect: "follow",
-            signal: AbortSignal.timeout(20_000),
-          });
-          const type = String(resp.headers.get("content-type") || "");
-          if (!resp.ok || !type.includes("json")) {
-            lastErr = `HTTP ${resp.status}`;
-            continue;
-          }
-          const parsed = parseRedditListing(await resp.json(), VIDEY_ANTREAN.idWrapperHosts);
-          res.items.push(...parsed.items);
-          ok = true;
-          break;
-        } catch (err) {
-          lastErr = String(err?.message || err);
-        }
-      }
-    }
-    if (!ok) throw new Error(lastErr || "no json");
-  } catch (err) {
-    res.error = String(err?.message || err);
-    warn(`Source reddit: ${res.error}`);
-  }
-  return res;
-}
-
 async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
   const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, released: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
@@ -533,11 +492,6 @@ async function main() {
       otherItems.push(...r.items);
       stats.posts += r.items.length;
       channelOut.bsky = { ok: !r.error, error: r.error || "", newest: r.newest || 0, oldest: 0 };
-    } else if (cfg.kind === "reddit") {
-      const r = await readReddit(cfg);
-      otherItems.push(...r.items);
-      stats.posts += r.items.length;
-      channelOut.reddit = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
     } else if (cfg.kind === "lemmy") {
       const r = await readLemmy(cfg);
       otherItems.push(...r.items);

@@ -500,8 +500,9 @@ export async function seenGet(db: D1DatabaseLike, ids: string[]): Promise<Histor
 export type ChannelRow = { name: string; newest: number | null; oldest: number | null; last_run: number | null; last_ok: number | null; last_error: string | null; added_total: number };
 
 export async function channelRows(db: D1DatabaseLike): Promise<ChannelRow[]> {
+  const active = new Set(VIDEY_ANTREAN.sources.map((source) => source.kind === "telegram" ? source.name : source.id));
   const res = await db.prepare("select * from videy_channel").all<ChannelRow>();
-  return res.results || [];
+  return (res.results || []).filter((row) => active.has(row.name));
 }
 
 export function channelUpsert(

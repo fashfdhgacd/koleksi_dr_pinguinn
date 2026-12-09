@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
-import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch, parseRedditListing } from "./sources.js";
+import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch } from "./sources.js";
 import { dropReason, gayHit, hasAdultSignal, handleLooksGay, isGayItem, isBotGayRejectReason } from "./content-filter.js";
 import {
   APPROVE_CHUNK,
@@ -133,6 +133,7 @@ test("source group, rotation, and fair per-source budgets", () => {
   const a = rotateSources(VIDEY_ANTREAN.sources, 0).map((s) => s.id);
   const b = rotateSources(VIDEY_ANTREAN.sources, 24 * 3600 * 1000).map((s) => s.id);
   assert.equal(a.length, VIDEY_ANTREAN.sources.length);
+  assert.equal(a.includes("reddit"), false);
   assert.ok(VIDEY_ANTREAN.sources.some((s) => s.id === "lemmy") && VIDEY_ANTREAN.sources.some((s) => s.id === "nostr"));
   assert.equal(b[0], a[1]);
   assert.deepEqual(new Set(a), new Set(b));
@@ -146,12 +147,12 @@ test("source group, rotation, and fair per-source budgets", () => {
   assert.equal(ceiling, 200);
   assert.equal(budget.vidiyviral, 0);
   assert.ok(budget.bsky >= 8);
-  assert.ok(budget.reddit >= 8 && budget.lemmy >= 8 && budget.nostr >= 8 && budget.masto >= 0);
+  assert.ok(budget.lemmy >= 8 && budget.nostr >= 8 && budget.masto >= 0);
   assert.ok(budget.onvidey <= 40);
   assert.equal(Object.values(budget).reduce((s, n) => s + n, 0), 125);
 });
 
-test("parses Bluesky and Reddit public JSON into videy ids and captions", () => {
+test("parses Bluesky public JSON into videy ids and captions", () => {
   const bsky = parseBskySearch({
     posts: [
       {
@@ -171,24 +172,6 @@ test("parses Bluesky and Reddit public JSON into videy ids and captions", () => 
   assert.equal(bsky.items[0].channel, "bsky/alice.test");
   assert.equal(bsky.items[0].caption, "Tante di kos");
   assert.equal(bsky.items[1].caption, "");
-  const reddit = parseRedditListing({
-    data: {
-      children: [
-        {
-          kind: "t3",
-          data: {
-            title: "Pasangan mesum hotel",
-            selftext: "link: https://videy.co/v/?id=CCCCCCCC1",
-            subreddit: "tes",
-            created_utc: 1765000000,
-          },
-        },
-      ],
-    },
-  });
-  assert.equal(reddit.items[0].id, "CCCCCCCC1");
-  assert.equal(reddit.items[0].channel, "reddit/tes");
-  assert.equal(reddit.items[0].caption, "Pasangan mesum hotel");
 });
 
 
