@@ -11,7 +11,7 @@
  *  2. Stop when today's cap (Batas per hari, reset 07.00 WIB) or the backlog limit is reached.
  *  3. Read configured sources in rotated order. A failing source only warns.
  *  4. Skip ids seen before (queued/approved/rejected/dead/site/blocked, kept forever in D1).
- *  5. File check: try Range then a normal GET, then ffmpeg. A file is queued if either HTTP or
+ *  5. File check: try Range then a normal GET, with ffmpeg as a fallback. A file is queued if either HTTP or
  *     ffmpeg succeeds. It is marked dead only when BOTH fail. Cards preview the file straight from videy.
  *  6. Fill the daily quota with real-caption items first, across all sources, then caption-less ones.
  *  7. Send live items + confirmed-dead ids + channel cursors in one ingest call.
@@ -132,9 +132,9 @@ export async function fileState(id, tries = 3) {
 /** Alive if HTTP or ffmpeg succeeds. Dead only when both fail. */
 async function checkOne(id) {
   const http = await fileState(id);
+  if (http === "alive") return "alive";
   const frame = await grabFrame(id);
   if (frame) return "alive";
-  if (http === "alive") return "alive";
   if (http === "dead") return "dead";
   return "unknown";
 }
@@ -626,11 +626,23 @@ async function main() {
   const dead = [];
   const checkBudget = Math.max(0, Math.min(candidates.length, VIDEY_ANTREAN.checksPerRunMax, Math.max(60, allowed * 3)));
   const toCheck = candidates.slice(0, checkBudget);
-  const checkRes = await pool(toCheck, 6, (it) => checkOne(it.id));
+  console.log(`Checking ${toCheck.length} new candidates for ${allowed} queue slots.`);
+  const progress = setInterval(() => {
+    console.log(`  checked ${stats.checked}/${toCheck.length} new candidates.`);
+  }, 60_000);
+  let checkRes;
+  try {
+    checkRes = await pool(toCheck, 6, async (it) => {
+      const status = await checkOne(it.id);
+      stats.checked += 1;
+      return status;
+    });
+  } finally {
+    clearInterval(progress);
+  }
   const aliveItems = [];
   toCheck.forEach((it, i) => {
     const st = checkRes[i];
-    stats.checked += 1;
     if (st === "alive") {
       stats.alive += 1;
       aliveItems.push(it);
