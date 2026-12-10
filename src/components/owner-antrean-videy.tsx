@@ -599,8 +599,10 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       setError("Antrean penuh. Selesaikan sebagian review dulu.");
     } else if (result?.error === "github_token_unavailable") {
       setError("Akses GitHub untuk bot belum tersedia.");
+    } else if (!result || result.error === "github_dispatch_unconfirmed") {
+      setError("Belum ada konfirmasi dari GitHub. Periksa Actions sebelum mencoba lagi.");
     } else {
-      setError(`Gagal menjadwalkan bot${result?.status ? ` (GitHub ${result.status})` : ""}.`);
+      setError(`Gagal menjadwalkan bot${result.status ? ` (GitHub ${result.status})` : ""}.`);
     }
   }
 

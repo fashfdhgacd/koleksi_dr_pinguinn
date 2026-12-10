@@ -21,12 +21,13 @@ export async function dispatchVideyCollector(manualRun: string) {
         event_type: "videy-collector-owner",
         client_payload: { manual_run: manualRun },
       }),
-      redirect: "error",
+      // The deployed Workers compatibility date supports manual redirects. Only a 204 succeeds.
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
     if (response.status === 204) return { ok: true };
     return { ok: false, error: "github_dispatch_failed", status: response.status };
   } catch {
-    return { ok: false, error: "github_dispatch_failed" };
+    return { ok: false, error: "github_dispatch_unconfirmed" };
   }
 }
