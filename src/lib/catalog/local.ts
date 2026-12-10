@@ -1,7 +1,7 @@
 import { excludedFromOverview } from "./overview-exclusions";
 import { DEFAULT_PAGE_SIZE } from "./types";
 import type { PagedVideos, VideoCard, VideoDetail } from "./types";
-import { CATEGORY_LIST, MIN_LISTED_CATEGORY_COUNT, NOINDEX_CATEGORY_SLUGS, SEO_MIN_COUNT, findCategory } from "./categories";
+import { CATEGORY_LIST, MIN_LISTED_CATEGORY_COUNT, NOINDEX_CATEGORY_SLUGS, SEO_MIN_COUNT, findCategory, minIndexedCount } from "./categories";
 import deadSources from "./dead-sources.json";
 import type { CategoryInfo } from "./types";
 import {
@@ -583,9 +583,11 @@ export async function listListedCategories(
   const out: CategoryInfo[] = [];
   for (const c of CATEGORY_LIST) {
     if (NOINDEX_CATEGORY_SLUGS.has(c.slug)) continue;
-    // Same pool as the category page (bokep counts its inserted IndoAV videos, like its page total).
     // Only known category slugs with videos: no fallback scan for empty ones.
-    const count = cache.bySlug.get(c.slug)?.length ? categoryPool(cache, c.slug).length : 0;
+    const pool = cache.bySlug.get(c.slug)?.length ? categoryPool(cache, c.slug) : [];
+    // Match the rendered page's visible total and noindex threshold for sitemap URLs.
+    const count = opts.sitemap ? overviewList(pool).filter((item) => !isGoneVideo(item.id)).length : pool.length;
+    if (opts.sitemap && count < minIndexedCount(c.slug)) continue;
     // Videy is listed from its first video; other categories need MIN_LISTED_CATEGORY_COUNT.
     const seoMin = SEO_MIN_COUNT[c.slug];
     const listed = seoMin

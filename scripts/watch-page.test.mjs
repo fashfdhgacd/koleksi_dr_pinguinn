@@ -153,6 +153,18 @@ describe("watch page", () => {
   });
 });
 
+describe("category sitemap", () => {
+  it("uses the count and indexability threshold of the rendered category", async () => {
+    const { listCategory, listListedCategories } = await vite.ssrLoadModule("/src/lib/catalog/local.ts");
+    const { minIndexedCount } = await vite.ssrLoadModule("/src/lib/catalog/categories.ts");
+    for (const { slug, count } of await listListedCategories({ sitemap: true })) {
+      const { total } = await listCategory(slug, 1, 1);
+      assert.equal(count, total, `Sitemap count for ${slug}`);
+      assert.ok(total >= minIndexedCount(slug), `Sitemap includes noindex category ${slug}`);
+    }
+  });
+});
+
 describe("manual description (seo.ts)", () => {
   const base = { id: "test-video", title: "Judul Contoh", category: "jilbab", duration: 120 };
 
