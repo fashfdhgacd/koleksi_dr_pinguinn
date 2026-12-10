@@ -29,12 +29,15 @@ const MAX_FAILS = 2;
 export function PopTapLayer({
   videoId,
   host,
+  nativeVidey = false,
   onPass,
   mediaRef,
   earlyTap = false,
 }: {
   videoId: string;
   host: string;
+  /** Repeat popunders are enabled only by the native Videy player. */
+  nativeVidey?: boolean;
   /** Called when the layer gives up the tap (blocked twice), e.g. to toggle play on our own player. */
   onPass?: () => void;
   /** Our own <video> (Videy): its play/pause/timeupdate events also re-arm the layer. */
@@ -44,8 +47,8 @@ export function PopTapLayer({
 }) {
   const [armed, setArmed] = useState(false);
   const [fails, setFails] = useState(0);
-  const max = popMaxFor(host);
-  const lh = popHost(host);
+  const max = popMaxFor(nativeVidey);
+  const lh = popHost(host === "Videy" && !nativeVidey ? "Lainnya" : host);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const checkArmedRef = useRef<(() => void) | null>(null);
 
@@ -57,7 +60,7 @@ export function PopTapLayer({
     if (popOpened(r)) {
       sendPlayerLog(videoId, lh, "pop_ok");
       setArmed(false);
-      if (host === "Videy") checkArmedRef.current?.();
+      if (nativeVidey) checkArmedRef.current?.();
       return;
     }
     // "skip" = a cap was hit between arming and the tap (per-video cap or gap) —
@@ -104,7 +107,7 @@ export function PopTapLayer({
     const check = () => {
       const wait = popWaitMs(videoId, max);
       setArmed(wait === 0);
-      if (host !== "Videy") return;
+      if (!nativeVidey) return;
       if (wait === null || wait === 0) {
         window.clearTimeout(timer);
         timer = undefined;
@@ -136,7 +139,7 @@ export function PopTapLayer({
       window.removeEventListener("blur", check);
       window.removeEventListener("scroll", check);
     };
-  }, [videoId, mediaRef, max, host]);
+  }, [videoId, mediaRef, max, nativeVidey]);
 
   return (
     <>
@@ -154,7 +157,7 @@ export function PopTapLayer({
       onClick={() => {
         if (!canPop(videoId, max)) {
           setArmed(false);
-          if (host === "Videy") checkArmedRef.current?.();
+          if (nativeVidey) checkArmedRef.current?.();
           onPass?.();
           return;
         }

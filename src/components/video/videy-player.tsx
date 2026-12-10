@@ -336,6 +336,7 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
         <PopTapLayer
           videoId={item.id}
           host="Videy"
+          nativeVidey
           mediaRef={videoRef}
           onPass={() => {
             const v = videoRef.current;

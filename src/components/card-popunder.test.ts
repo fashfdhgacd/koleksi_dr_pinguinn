@@ -121,16 +121,12 @@ afterEach(() => {
   Date.now = realNow;
 });
 
-test("player tap caps: Videy 5 per video, other hosts 1, 5s gap", () => {
-  assert.equal(popMaxFor("Videy"), 5);
-  assert.equal(popMaxFor("Videy"), POP_MAX_VIDEY);
+test("only the native Videy player gets five popunders per video", () => {
+  assert.equal(popMaxFor(true), POP_MAX_VIDEY);
   assert.equal(POP_MAX_VIDEY, 5);
   assert.equal(POP_MIN_GAP_MS, 5_000);
-  assert.equal(popMaxFor("UserBokep"), 1);
-  assert.equal(popMaxFor("UserBokep"), POP_MAX_OTHER);
-  assert.equal(popMaxFor("IndoAV"), POP_MAX_OTHER);
-  assert.equal(popMaxFor("Streamtape"), POP_MAX_OTHER);
-  assert.equal(popMaxFor("Putarin"), POP_MAX_OTHER);
+  assert.equal(popMaxFor(false), POP_MAX_OTHER);
+  assert.equal(POP_MAX_OTHER, 1);
 });
 
 test("Videy can open 5 popunders per video after the 5s gap", () => {
