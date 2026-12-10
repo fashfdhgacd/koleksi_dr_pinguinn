@@ -78,13 +78,19 @@ function writeMemory(list: PopEntry[]): void {
   }
 }
 
-/** Checks the per-video allowance and the minimum gap. */
-export function canPop(videoId: string, max: number): boolean {
-  if (typeof window === "undefined" || !videoId) return false;
+/** Time until another tap is eligible, or null if the video's allowance is exhausted. */
+export function popWaitMs(videoId: string, max: number): number | null {
+  if (typeof window === "undefined" || !videoId) return null;
   const now = Date.now();
   const e = popEntry(readMemory(now), videoId, now);
-  if (!e) return true; // this video has not popped yet (or its entry expired): no gap
-  return e.n < max && now - e.at >= POP_MIN_GAP_MS;
+  if (!e) return 0;
+  if (e.n >= max) return null;
+  return Math.max(0, POP_MIN_GAP_MS - (now - e.at));
+}
+
+/** Checks the per-video allowance and the minimum gap. */
+export function canPop(videoId: string, max: number): boolean {
+  return popWaitMs(videoId, max) === 0;
 }
 
 /** True when this video can still get a popunder later (count not used up), ignoring the gap. */

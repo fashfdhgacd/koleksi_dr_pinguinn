@@ -28,6 +28,7 @@ const {
   popMaxFor,
   popOpened,
   popsLeft,
+  popWaitMs,
   WYNQ_PATH,
 } = await import("./card-popunder.ts");
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; clear(): void };
@@ -185,16 +186,21 @@ test("the 5s gap blocks a second Videy open on the same video, not on a new vide
 
 test("the 5s gap then allows Videy pops #2 through #5 on the same video, and blocks #6", () => {
   const id = "gapvideo001";
+  assert.equal(popWaitMs(id, POP_MAX_VIDEY), 0);
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  assert.equal(popWaitMs(id, POP_MAX_VIDEY), POP_MIN_GAP_MS);
   now += POP_MIN_GAP_MS - 1;
+  assert.equal(popWaitMs(id, POP_MAX_VIDEY), 1);
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
   now += 1;
+  assert.equal(popWaitMs(id, POP_MAX_VIDEY), 0);
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
   for (let n = 3; n <= POP_MAX_VIDEY; n++) {
     now += POP_MIN_GAP_MS;
     assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok", `videy open ${n}`);
   }
   now += POP_MIN_GAP_MS;
+  assert.equal(popWaitMs(id, POP_MAX_VIDEY), null);
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
   assert.equal(opened.length, 5);
 });
