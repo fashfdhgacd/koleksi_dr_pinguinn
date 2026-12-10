@@ -1,14 +1,16 @@
 {
   "BgCFrJ8n1": {
-    "fails": 2,
-    "updated": 1796940709
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1796944280
   },
   "ITEbEqL81": {
-    "fails": 1,
-    "updated": 1796940793
+    "fails": 2,
+    "updated": 1796944280
   },
   "ttyQZ8fC1": {
-    "fails": 2,
-    "updated": 1796940709
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1796944280
   }
 }
