@@ -48,5 +48,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
-          VIDEY_MANUAL_RUN: ${{ github.event.client_payload.manual_run || '' }}
-        run: node scripts/videy-collector.mjs
+        run: |
+          manual_run=$(jq -r '.client_payload.manual_run // ""' "$GITHUB_EVENT_PATH")
+          if [[ -n "$manual_run" ]]; then
+            if [[ ! "$manual_run" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+              echo "::error::Invalid owner batch ID"
+              exit 1
+            fi
+            echo "::add-mask::$manual_run"
+          fi
+          VIDEY_MANUAL_RUN="$manual_run" node scripts/videy-collector.mjs

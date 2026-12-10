@@ -4,6 +4,7 @@ import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcD
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch } from "./sources.js";
 import { dropReason, gayHit, hasAdultSignal, handleLooksGay, isGayItem, isBotGayRejectReason } from "./content-filter.js";
+import { dispatchVideyCollector } from "./dispatch.ts";
 import {
   APPROVE_CHUNK,
   approveDecision,
@@ -21,6 +22,33 @@ import {
 } from "./decide.js";
 
 const WRAP = VIDEY_ANTREAN.idWrapperHosts;
+
+test("the owner dispatch uses Worker-compatible redirects and accepts only HTTP 204", async (t) => {
+  const previousEnv = globalThis.__env__;
+  globalThis.__env__ = { GH_TOKEN: "test-token" };
+  t.after(() => {
+    if (previousEnv === undefined) delete globalThis.__env__;
+    else globalThis.__env__ = previousEnv;
+  });
+  const manualRun = "00000000-0000-4000-8000-000000000001";
+  let status = 204;
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn/dispatches");
+    assert.equal(init.method, "POST");
+    assert.equal(init.headers.Authorization, "Bearer test-token");
+    assert.equal(init.redirect, "manual");
+    assert.deepEqual(JSON.parse(init.body), {
+      event_type: "videy-collector-owner",
+      client_payload: { manual_run: manualRun },
+    });
+    return new Response(null, { status });
+  });
+  assert.deepEqual(await dispatchVideyCollector(manualRun), { ok: true });
+
+  status = 302;
+  assert.deepEqual(await dispatchVideyCollector(manualRun), { ok: false, error: "github_dispatch_failed", status });
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
 
 test("videy ids from every supported link shape, casing kept", () => {
   assert.equal(videyIdFromUrl("https://videy.co/v/?id=AbCdEfGh1"), "AbCdEfGh1");
