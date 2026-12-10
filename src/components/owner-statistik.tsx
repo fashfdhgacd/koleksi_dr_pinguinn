@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { POP_MAX_OTHER, POP_MAX_VIDEY, POP_MIN_GAP_MS } from "@/components/card-popunder";
 import { fmt } from "@/components/owner-dashboard-shared";
 import { Bar, Card, COUNTRY, SourcesCard, wibClock } from "@/components/owner-stats14";
 import { PERIOD_KEYS, PERIOD_LABELS, popPeriodLabel, type PeriodKey, type RefPeriod, type Stats14 } from "@/lib/stats14";
@@ -197,7 +198,7 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
         </Gray>
       </p>
       <p className="mt-1 text-sm text-zinc-300">
-        Tap play di video yang sudah pernah pop: <b className="tabular-nums text-zinc-50">{fmt(revisit)}</b>{" "}
+        Tap play di video yang sudah mencapai batas popunder: <b className="tabular-nums text-zinc-50">{fmt(revisit)}</b>{" "}
         <Gray>
           ({p.prevLabel} {fmt(prevRevisit)})
         </Gray>
@@ -246,10 +247,11 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
         browser, ExoClick (cadangan) keluar di tap yang sama; kalau ExoClick juga diblokir, Wynq (cadangan ke-3) yang
         keluar. Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (ketiganya diblokir,
         tidak masuk jumlah popunder). Data Wynq mulai 30 Nov 2026. Data sebelum ExoClick cadangan dihitung sebagai
-        TrafficStars. Videy maks 3× per video, lainnya 1× per video. Tontonan = halaman video dibuka. Tap play = tap
-        play pertama yang boleh dapat popunder (satu kali per video per kunjungan; tap Videy ke-2 dan ke-3 tidak
-        dihitung lagi). Tap play di video yang sudah pernah pop = tap play di video yang sudah kena pop sebelumnya,
-        jadi tidak dapat pop lagi. Data popunder mulai 2 Nov 2026. Data tap play mulai dari rilis penghitungan ini
+        TrafficStars. Videy maks {POP_MAX_VIDEY}× per video, dengan jeda minimal {POP_MIN_GAP_MS / 1000} detik
+        antar popunder. Lainnya {POP_MAX_OTHER}× per video. Tontonan = halaman video dibuka. Tap play = tap play pertama yang
+        boleh dapat popunder. Tap Videy berikutnya bisa membuka popunder dan tercatat di total Popunder.
+        Tap play di video yang sudah mencapai batas popunder dihitung terpisah.
+        Data popunder mulai 2 Nov 2026. Data tap play mulai dari rilis penghitungan ini
         (belum ada angka sebelum itu). Semua angka di Statistik reset setiap 07.00 WIB (00.00 UTC), ikut
         jam TrafficStars. Data harian lama tanpa jam (termasuk pop/tap dan error player jam 00.00–07.00
         dari sebelum perubahan ini) masih tercatat di hari kalender WIB-nya.

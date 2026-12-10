@@ -6,12 +6,21 @@
 // through #5 on later control taps (play/resume, seek, speed) after the 5s gap.
 // Its tap fires our popunder and the layer removes itself, so the next tap goes to the player /
 // iframe (whose own ad then runs on its own tap, never in the same tap as ours).
-// Re-arming without timers: the layer comes back only on a page event (tab visible again, window
-// focus/blur, scroll, or our own <video>'s play/pause/timeupdate/seeked/ratechange events) when
-// canPop() says the gap has passed and this video has pops left.
+// Videy re-arms when the gap expires, even while the video is paused. A timer only updates the
+// layer's eligibility. The popunder itself opens synchronously in the user's tap handler.
 // Not used for ads: it never covers an ad unit, only the video player.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { canPop, firePop, notePlayTap, popHost, popMaxFor, popOpened, popsLeft } from "@/components/card-popunder";
+import {
+  canPop,
+  firePop,
+  notePlayTap,
+  popHost,
+  popMaxFor,
+  popOpened,
+  popsLeft,
+  popWaitMs,
+  POP_MIN_GAP_MS,
+} from "@/components/card-popunder";
 import { sendPlayerLog } from "@/lib/player-log-client";
 import { takeEarlyTap } from "@/lib/early-play-tap";
 
@@ -38,6 +47,7 @@ export function PopTapLayer({
   const max = popMaxFor(host);
   const lh = popHost(host);
   const anchorRef = useRef<HTMLSpanElement>(null);
+  const checkArmedRef = useRef<(() => void) | null>(null);
 
   // One popunder attempt for one tap (the layer's own tap, or an early tap handed over on mount).
   const failsRef = useRef(0);
@@ -47,6 +57,7 @@ export function PopTapLayer({
     if (popOpened(r)) {
       sendPlayerLog(videoId, lh, "pop_ok");
       setArmed(false);
+      if (host === "Videy") checkArmedRef.current?.();
       return;
     }
     // "skip" = a cap was hit between arming and the tap (per-video cap or gap) —
@@ -89,9 +100,22 @@ export function PopTapLayer({
   }, []);
 
   useEffect(() => {
+    let timer: number | undefined;
     const check = () => {
-      setArmed(canPop(videoId, max));
+      const wait = popWaitMs(videoId, max);
+      setArmed(wait === 0);
+      if (host !== "Videy") return;
+      if (wait === null || wait === 0) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      } else if (timer === undefined) {
+        timer = window.setTimeout(() => {
+          timer = undefined;
+          check();
+        }, Math.min(wait, POP_MIN_GAP_MS));
+      }
     };
+    checkArmedRef.current = check;
     check();
     const vis = () => {
       if (document.visibilityState === "visible") check();
@@ -104,13 +128,15 @@ export function PopTapLayer({
     const mediaEvents = ["timeupdate", "pause", "play", "seeking", "seeked", "ratechange"] as const;
     for (const e of mediaEvents) media?.addEventListener(e, check);
     return () => {
+      checkArmedRef.current = null;
+      window.clearTimeout(timer);
       for (const e of mediaEvents) media?.removeEventListener(e, check);
       document.removeEventListener("visibilitychange", vis);
       window.removeEventListener("focus", check);
       window.removeEventListener("blur", check);
       window.removeEventListener("scroll", check);
     };
-  }, [videoId, mediaRef, max]);
+  }, [videoId, mediaRef, max, host]);
 
   return (
     <>
@@ -128,6 +154,7 @@ export function PopTapLayer({
       onClick={() => {
         if (!canPop(videoId, max)) {
           setArmed(false);
+          if (host === "Videy") checkArmedRef.current?.();
           onPass?.();
           return;
         }
