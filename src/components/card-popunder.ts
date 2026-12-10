@@ -51,9 +51,9 @@ export const POP_MIN_GAP_MS = 5_000;
  * first play/start tap; pops #2 through #5 on later player-control taps (play/resume, seek,
  * speed) after this gap. */
 export const POP_MAX_VIDEY = 5;
-/** Per-video cap for the player tap layer. */
-export function popMaxFor(host: string): number {
-  return host === "Videy" ? POP_MAX_VIDEY : POP_MAX_OTHER;
+/** Per-video cap based on the player being used. The reporting label can come from a URL. */
+export function popMaxFor(nativeVidey: boolean): number {
+  return nativeVidey ? POP_MAX_VIDEY : POP_MAX_OTHER;
 }
 
 const KEY = "kdp_pop_v2";
