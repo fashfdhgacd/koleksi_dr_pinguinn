@@ -1,4 +1,5 @@
 import { usePublicLanguage } from "@/lib/public-ui";
+import { watchLink, watchPath } from "@/lib/watch-slug";
 import { collectionLabel } from "@/lib/page-copy";
 import { usePublicHref, usePublicText } from "@/lib/public-ui";
 import { useCallback, useEffect, useState } from "react";
@@ -70,8 +71,7 @@ function ServerButtons({ item, current }: { item: VideoDetail; current: string }
         return (
           <Link
             key={sv.id}
-            to="/watch/$id"
-            params={{ id: item.id }}
+            {...watchLink(item.id, item.title)}
             search={sv.id === item.id ? {} : { s: sv.id }}
             replace
             resetScroll={false}
@@ -543,7 +543,7 @@ export function WatchPage() {
                 <ul className="space-y-1 text-sm">
                   {item.sameCategory.filter((v) => !isSeoBlockedId(v.id)).map((v) => (
                     <li key={v.id}>
-                      <a href={publicHref(`/watch/${v.id}`)} className="text-foreground/80 underline-offset-2 hover:text-primary hover:underline">
+                      <a href={publicHref(watchPath(v.id, v.title))} className="text-foreground/80 underline-offset-2 hover:text-primary hover:underline">
                         {cleanDisplayTitle(v.title)}
                       </a>
                     </li>
@@ -611,11 +611,11 @@ export function WatchPage() {
 const EP_ACCENT = "#2dd4bf"; // site teal accent (bg-primary is gray in this theme)
 const EP_WINDOW = 24;
 
-function EpisodeLink({ id, ep, label, current }: { id: string; ep: number; label?: string; current: boolean }) {
+function EpisodeLink({ id, ep, label, path, current }: { id: string; ep: number; label?: string; path?: string; current: boolean }) {
   const publicHref = usePublicHref();
   return (
     <a
-      href={publicHref(`/watch/${id}`)}
+      href={publicHref(path || `/watch/${id}`)}
       aria-current={current ? "page" : undefined}
       style={current ? { backgroundColor: EP_ACCENT, borderColor: EP_ACCENT, color: "#09090b" } : undefined}
       className={
@@ -637,7 +637,7 @@ function EpisodeStrip({
   episodes,
   currentId,
 }: {
-  episodes: Array<{ id: string; ep: number; label?: string }>;
+  episodes: Array<{ id: string; ep: number; label?: string; path?: string }>;
   currentId: string;
 }) {
   const publicHref = usePublicHref();
@@ -655,7 +655,7 @@ function EpisodeStrip({
     <nav aria-label="Episode" className="space-y-2">
       <div className={EP_GRID}>
         {shown.map((e) => (
-          <EpisodeLink key={e.id} id={e.id} ep={e.ep} label={e.label} current={e.id === currentId} />
+          <EpisodeLink key={e.id} id={e.id} ep={e.ep} label={e.label} path={e.path} current={e.id === currentId} />
         ))}
       </div>
       {many ? (
@@ -665,14 +665,14 @@ function EpisodeStrip({
           </summary>
           <div className={EP_GRID + " mt-2"}>
             {episodes.map((e) => (
-              <EpisodeLink key={e.id} id={e.id} ep={e.ep} label={e.label} current={e.id === currentId} />
+              <EpisodeLink key={e.id} id={e.id} ep={e.ep} label={e.label} path={e.path} current={e.id === currentId} />
             ))}
           </div>
         </details>
       ) : null}
       {next ? (
         <a
-          href={publicHref(`/watch/${next.id}`)}
+          href={publicHref(next.path || `/watch/${next.id}`)}
           style={{ backgroundColor: EP_ACCENT, color: "#09090b" }}
           className="inline-flex h-10 w-full items-center justify-center rounded-md px-4 text-sm font-semibold hover:opacity-90 active:scale-[0.98] sm:w-auto"
         >

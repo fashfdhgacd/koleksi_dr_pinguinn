@@ -4,6 +4,7 @@
  * only), checked against the official BIP-340 test vectors, so the Action needs no npm install.
  */
 import { createHash, randomBytes } from "node:crypto";
+import { watchPathOf } from "./watch-slugs.mjs";
 import { baseTitle, englishTitle, pickNext as pickBluesky } from "./bluesky-post-lib.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
@@ -170,7 +171,7 @@ export function npub(pkHex, hrp = "npub") {
 // ---- Post content ----
 export function watchUrl(id) {
   const q = new URLSearchParams({ utm_source: "nostr", utm_medium: "social", utm_campaign: "organic" });
-  return `${ORIGIN}/en/watch/${encodeURIComponent(id)}?${q}`;
+  return `${ORIGIN}/en${watchPathOf(id)}?${q}`;
 }
 
 /** Same pick rules as the Bluesky poster (blocklists, live in sitemap, new, not posted). */

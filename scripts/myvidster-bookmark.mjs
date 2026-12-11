@@ -17,6 +17,7 @@
  *   node scripts/myvidster-bookmark.mjs --dry-run  print what would be bookmarked, change nothing
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
+import { watchIdsFromSitemap } from "./lib/watch-slugs.mjs";
 import {
   CONTENT_META_HETERO, DEFAULT_CHANNEL_ID, DEFAULT_USER_ID, GAP_MS, MAX_PER_RUN,
   MYVIDSTER_USERNAME, ORIGIN, PRIVATE_ADULT, bookmarkedIdsFromState, bookmarkedIdsFromVideos,
@@ -59,8 +60,8 @@ async function liveIds() {
   const ids = new Set();
   for (const m of maps) {
     const xml = await getText(m);
-    for (const x of xml.matchAll(/<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)<\/loc>/g)) {
-      ids.add(decodeURIComponent(x[1]));
+    for (const id of watchIdsFromSitemap(xml)) {
+      ids.add(id);
     }
   }
   return ids;

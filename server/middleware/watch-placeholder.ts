@@ -9,8 +9,11 @@ import { decodePublicPath, localizedPath } from "../../src/lib/public-locale.ts"
  * ke /watch/<utama>. Kalau halaman utamanya juga tersembunyi, /watch merender 404.
  */
 import { isPublicHidden, mergedMainOf } from "../../src/lib/catalog/local-cache";
+import { queryCatalog } from "../../src/lib/catalog/service";
+import { watchSlug } from "../../src/lib/watch-slug.ts";
 import {
   WATCH_ID_RE,
+  WATCH_SLUG_RE,
   decideWatchPlaceholder,
   decisionResponse,
   type WatchIdInfo,
@@ -28,7 +31,7 @@ export default async function watchPlaceholderMiddleware(
   next: () => unknown | Promise<unknown>,
 ): Promise<unknown> {
   const { path } = decodePublicPath(event.url.pathname);
-  if (WATCH_ID_RE.test(path) && (event.req.method === "GET" || event.req.method === "HEAD")) {
+  if ((WATCH_ID_RE.test(path) || WATCH_SLUG_RE.test(path)) && (event.req.method === "GET" || event.req.method === "HEAD")) {
     return withWatchRequestReads(() => handlePlaceholder(event, next));
   }
   return handlePlaceholder(event, next);
@@ -54,13 +57,19 @@ async function handlePlaceholder(
   const { path, language } = decodePublicPath(event.url.pathname);
   const method = event.req.method;
   let info: WatchIdInfo | null = null;
-  const m = path.match(WATCH_ID_RE);
+  const m = path.match(WATCH_SLUG_RE) || path.match(WATCH_ID_RE);
   if (m) {
     try {
       const id = m[1];
       const main = method === "GET" || method === "HEAD" ? await mergedMainOf(id) : null;
       const target = main && main !== id ? main : id;
       info = { targetHidden: await isPublicHidden(target), main };
+      // Keyword slug of the public page (same title the page head uses). Unknown id → no slug,
+      // so the page renders its own 404.
+      if (!info.targetHidden && path.startsWith("/watch/") && (method === "GET" || method === "HEAD")) {
+        const res = await queryCatalog({ type: "detail", id: target });
+        if (res.ok && res.type === "detail" && res.item.id === target) info.slug = watchSlug(res.item.title);
+      }
     } catch {
       /* catalog unavailable: let the page decide */
     }

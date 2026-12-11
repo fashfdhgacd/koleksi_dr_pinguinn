@@ -13,6 +13,7 @@
  *   node scripts/telegraph-post.mjs --dry-run  print the page, change nothing
  */
 import { readFile, writeFile } from "node:fs/promises";
+import { watchIdsFromSitemap } from "./lib/watch-slugs.mjs";
 import { AUTHOR_NAME, AUTHOR_URL, MIN_ITEMS, ORIGIN, buildPage, isHardStop, pickItems } from "./lib/telegraph-post-lib.mjs";
 
 const API = process.env.TELEGRAPH_API || "https://api.telegra.ph";
@@ -49,7 +50,7 @@ async function liveIds() {
   const ids = new Set();
   for (const m of maps) {
     const xml = await getText(m);
-    for (const x of xml.matchAll(/<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)<\/loc>/g)) ids.add(decodeURIComponent(x[1]));
+    for (const id of watchIdsFromSitemap(xml)) ids.add(id);
   }
   return ids;
 }

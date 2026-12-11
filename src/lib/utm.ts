@@ -6,6 +6,7 @@
  * pageview only (same row that is already written; no extra writes). Values are lowercased and
  * limited to [a-z0-9._-] so a link cannot inject anything odd into the owner panel.
  */
+import { watchPath } from "./watch-slug.ts";
 
 export const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
 const PART_MAX = 40;
@@ -63,7 +64,7 @@ export function utmLabel(key: string): string {
  * Site watch link tagged for a traffic source, e.g.
  * https://koleksidrpinguin.com/watch/ID?utm_source=telegram&utm_medium=channel&utm_campaign=organic&utm_content=ID
  */
-export function taggedWatchUrl(host: string, id: string, source: string, medium: string, campaign = "organic"): string {
+export function taggedWatchUrl(host: string, id: string, source: string, medium: string, campaign = "organic", title?: string | null): string {
   const q = new URLSearchParams({ utm_source: source, utm_medium: medium, utm_campaign: campaign, utm_content: String(id) });
-  return `${host}/watch/${encodeURIComponent(id)}?${q}`;
+  return `${host}${watchPath(id, title)}?${q}`;
 }

@@ -278,7 +278,7 @@ async function handleShare(token: string, chatId: string | number, text: string)
 
   const body =
     `${take.length} link · tidak diulang hari ini\n\n` +
-    take.map((v) => `\u25b6 ${v.title}\n${taggedWatchUrl(HOST, v.id, "telegram", "channel")}`).join("\n\n");
+    take.map((v) => `\u25b6 ${v.title}\n${taggedWatchUrl(HOST, v.id, "telegram", "channel", "organic", v.title)}`).join("\n\n");
   await tgSendChunks(token, chatId, body, { reply_markup: MAIN_KEYBOARD });
 }
 

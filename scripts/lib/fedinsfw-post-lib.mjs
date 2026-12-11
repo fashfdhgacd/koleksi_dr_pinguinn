@@ -9,6 +9,7 @@
  * amateur and Indonesian/Malay clips, which the product-code check keeps out.
  */
 import { baseTitle, blockReason as siteBlockReason } from "./bluesky-post-lib.mjs";
+import { watchPathOf } from "./watch-slugs.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
 export const INSTANCE = "https://fedinsfw.app";
@@ -118,7 +119,7 @@ export function cleanTitle(item) {
 /** Site watch URL for the post: /en/watch/<id> with FediNSFW UTM tags. Never a host embed URL. */
 export function watchUrl(id) {
   const q = new URLSearchParams({ utm_source: "fedinsfw", utm_medium: "social" });
-  return `${ORIGIN}/en/watch/${encodeURIComponent(id)}?${q}`;
+  return `${ORIGIN}/en${watchPathOf(id)}?${q}`;
 }
 
 /** Community for this run: alternate with the previous post (first run: the first one). */

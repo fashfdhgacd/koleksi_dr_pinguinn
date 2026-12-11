@@ -7,6 +7,7 @@
  * site + Bluesky blocklists (scripts/lib/bluesky-post-lib.mjs) and the English blocklist.
  */
 import { baseTitle, blockReason, englishBlockReason } from "./bluesky-post-lib.mjs";
+import { watchPathOf } from "./watch-slugs.mjs";
 import { toEnglishTitle } from "./bluesky-english.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
@@ -20,7 +21,7 @@ export const NEW_DAYS = 5;
 
 export function watchUrl(id) {
   const q = new URLSearchParams({ utm_source: "telegraph", utm_medium: "referral", utm_campaign: "organic" });
-  return `${ORIGIN}/en/watch/${encodeURIComponent(id)}?${q}`;
+  return `${ORIGIN}/en${watchPathOf(id)}?${q}`;
 }
 
 function durationText(sec) {

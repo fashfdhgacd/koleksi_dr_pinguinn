@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { watchPath } from "@/lib/watch-slug";
 import { hostAlertText, isRepoActionsRequest, repoActionsStatus, shareAlertText } from "@/lib/actions-auth";
 import { collectSharePool } from "@/lib/bot/share-pool";
 import { listAllNewest } from "@/lib/catalog/local";
@@ -330,7 +331,7 @@ async function handleShare(body: { count?: number; category?: string; source?: s
     lastSource: source,
     lastCount: n,
   });
-  const text = take.map((v) => `▶ ${v.title}\n${HOST}/watch/${v.id}`).join("\n\n");
+  const text = take.map((v) => `▶ ${v.title}\n${HOST}${watchPath(String(v.id), v.title)}`).join("\n\n");
   return json({ ok: true, count: take.length, reset: picked.reset, text });
 }
 

@@ -3,6 +3,7 @@
  * No network, no secrets.
  */
 import { uploadModeration } from "../../src/lib/catalog/moderation.js";
+import { watchPathOf } from "./watch-slugs.mjs";
 import { reviewPendingReason, titleReviewReason } from "../../src/lib/catalog/review-pending.js";
 import { titleHold } from "../../src/lib/bot/title-hold.js";
 import { toEnglishTitle } from "./bluesky-english.mjs";
@@ -153,7 +154,7 @@ export function watchUrl(id) {
     utm_campaign: "organic",
     utm_content: String(id),
   });
-  return `${ORIGIN}/watch/${encodeURIComponent(id)}?${q}`;
+  return `${ORIGIN}${watchPathOf(id)}?${q}`;
 }
 
 const enc = new TextEncoder();

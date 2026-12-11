@@ -92,7 +92,8 @@ export type WatchedPage = {
 export function watchId(path: string): string {
   const p = String(path || "").split(/[?#]/)[0] || "";
   if (!p.startsWith("/watch/")) return "";
-  const raw = p.slice("/watch/".length).replace(/\/+$/, "");
+  // /watch/<id> or /watch/<id>/<slug> (keyword slug, src/lib/watch-slug.ts).
+  const raw = p.slice("/watch/".length).replace(/\/+$/, "").replace(/^([^/]+)\/[^/]+$/, "$1");
   if (!raw || raw.includes("/")) return "";
   try {
     return decodeURIComponent(raw);

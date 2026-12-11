@@ -44,6 +44,7 @@
  */
 import nitroHandler from "../node_modules/nitro/dist/presets/cloudflare/runtime/cloudflare-module.mjs";
 import { brandUploadTitle } from "../src/lib/bot/title-brand.js";
+import { watchSlug } from "../src/lib/watch-slug.ts";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
 import { WYNQ_LINK_PATH, WYNQ_POP_PATH, wynqLinkResponse, wynqPopPageResponse } from "../src/lib/wynq-pop-page.js";
 
@@ -392,8 +393,14 @@ async function realThumb(env, url, response) {
 
 const PURGE_HOSTS = ["https://koleksidrpinguin.com", "https://www.koleksidrpinguin.com"];
 
-function purgeKeys(env, id, category) {
+function purgeKeys(env, id, category, titles = []) {
   const paths = [`/watch/${id}`, "/", "/kategori/videy"];
+  // Keyword-slug watch URLs (src/lib/watch-slug.ts) for the new title (and the old one when the
+  // response names it): the slugged page is the cached one, in every language.
+  for (const t of titles) {
+    const slug = typeof t === "string" ? watchSlug(t) : "";
+    if (slug) for (const pre of ["", "/ms", "/en"]) paths.push(`${pre}/watch/${id}/${slug}`);
+  }
   if (category && /^[A-Za-z0-9_-]{1,60}$/.test(category)) paths.push(`/kategori/${category}`);
   const keys = [];
   for (const origin of PURGE_HOSTS) {
@@ -424,6 +431,21 @@ async function purgeSatelitConfig(response, env, context) {
 }
 
 /** After a successful owner edit: drop the cached pages that show the edited video. */
+/**
+ * Slug text of the canonical /watch/<id>/<slug> URL (from the app's own 301 for /watch/<id>), as a
+ * title-like string purgeKeys can slug again; "" when the page has no slug or the lookup fails.
+ */
+async function currentWatchTitleSlug(env, context, id) {
+  try {
+    const res = await nitroHandler.fetch(new Request(`${PURGE_HOSTS[0]}/watch/${id}`, { method: "HEAD", redirect: "manual" }), env, context);
+    const loc = res.status === 301 ? res.headers.get("location") || "" : "";
+    const m = /^\/watch\/[^/]+\/([a-z0-9-]+)$/.exec(loc ? new URL(loc, PURGE_HOSTS[0]).pathname : "");
+    return m ? m[1].replace(/-/g, " ") : "";
+  } catch {
+    return "";
+  }
+}
+
 async function purgeAfterEdit(request, response, env, context) {
   const cache = edgeCache();
   if (!cache || !context?.waitUntil || response.status !== 200) return;
@@ -439,8 +461,12 @@ async function purgeAfterEdit(request, response, env, context) {
   const asked = data?.purge === true;
   if (!data?.ok || !/^[A-Za-z0-9_-]{3,64}$/.test(id) || (!data.title && !data.category && !hideChange && !descChange && !asked))
     return;
-  const keys = purgeKeys(env, id, typeof data.category === "string" ? data.category : "");
-  const run = () => Promise.all(keys.map((k) => cache.delete(k).catch(() => false)));
+  const keys = purgeKeys(env, id, typeof data.category === "string" ? data.category : "", [data.title, data.previousTitle]);
+  const run = async () => {
+    // The cached watch page lives at its keyword-slug URL; ask the app which one (owner edits only).
+    const extra = purgeKeys(env, id, "", [await currentWatchTitleSlug(env, context, id)]).filter((k) => /\/watch\/[^/]+\/[^/?]+/.test(k.url));
+    return Promise.all([...keys, ...extra].map((k) => cache.delete(k).catch(() => false)));
+  };
   context.waitUntil(
     run().then(() => new Promise((r) => setTimeout(r, 29_000))).then(run).catch(() => undefined),
   );

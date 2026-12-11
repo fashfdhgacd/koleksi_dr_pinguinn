@@ -1,4 +1,5 @@
 import { decodePublicPath } from "../../src/lib/public-locale";
+import { watchPath } from "../../src/lib/watch-slug.ts";
 import { languageFamily } from "../../src/lib/language-family";
 /**
  * Dynamic sitemap for Google Search Console.
@@ -180,7 +181,7 @@ function watchEntries(
   end: number,
 ): string[] {
   return entries.slice(start, end).map((item) => {
-    const base = urlEntry(`${SITE_ORIGIN}/watch/${encodeURIComponent(item.id)}`, {
+    const base = urlEntry(SITE_ORIGIN + watchPath(item.id, item.title), {
       changefreq: "weekly",
       priority: "0.6",
       lastmod: item.lastmod,
@@ -321,7 +322,9 @@ export default async function sitemapMiddleware(
 
   // Edge cache (Cache API, per colo, 1 jam): bots hitting the sitemap don't rebuild it each time.
   const edge = edgeCache();
-  const key = new Request(`${SITE_ORIGIN}${path}`);
+  // ?f= names the URL format (keyword-slug watch URLs since Dec 2026) so a format change never
+  // serves the previous hour's cached copy.
+  const key = new Request(`${SITE_ORIGIN}${path}?f=slug1`);
   if (edge) {
     const hit = await edge.match(key).catch(() => undefined);
     if (hit) {

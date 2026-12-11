@@ -23,6 +23,7 @@ import { pickServer } from "@/lib/watch/server-source";
 import { isGoneVideo } from "@/lib/catalog/dead-ids";
 import { WatchPage } from "@/lib/watch/watch-page";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
+import { watchPath } from "@/lib/watch-slug";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
 function ogImageType(url: string): string {
@@ -112,8 +113,10 @@ export const Route = createFileRoute("/watch/$id")({
         )
       : "Koleksi bokep Indo Dr. Pinguin. Konten 18+.";
     const image = item ? seoVideoThumbnail(item.id, item.thumbnail) : DEFAULT_OG;
-    const url = item ? `${SITE_ORIGIN}/watch/${item.id}` : SITE_ORIGIN;
-    const pageUrl = item ? SITE_ORIGIN + localizedPath(`/watch/${item.id}`, match.context.watchLanguage) : url;
+    // Canonical keyword-slug URL (/watch/<id>/<slug>; bare /watch/<id> for placeholder titles).
+    const canonicalPath = item ? watchPath(item.id, item.title) : "/";
+    const url = item ? SITE_ORIGIN + canonicalPath : SITE_ORIGIN;
+    const pageUrl = item ? SITE_ORIGIN + localizedPath(canonicalPath, match.context.watchLanguage) : url;
     const useVideyPlayer = item && isVideyItem(item);
     const server = item && !useVideyPlayer ? pickServer(item, match.search.s) : null;
     let mediaUrl: string | null = null;

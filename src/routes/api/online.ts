@@ -238,7 +238,8 @@ async function handlePost(request: Request): Promise<Response> {
   const prev = lastTouch.get(id) || 0;
   const fresh = now - prev >= TOUCH_GAP_MS;
   const normPath = path
-    ? (path.startsWith("/") ? path : `/${path}`).split("?")[0].slice(0, 200) || "/"
+    ? // Keyword-slug watch URLs (/watch/<id>/<slug>) are stored as /watch/<id>: one row per video.
+      (path.startsWith("/") ? path : `/${path}`).split("?")[0].replace(/^(\/watch\/[^/]+)\/[^/]*$/, "$1").slice(0, 200) || "/"
     : "";
   const prevPath = lastPathById.get(id) || "";
   const pathChanged = Boolean(normPath) && normPath !== prevPath;

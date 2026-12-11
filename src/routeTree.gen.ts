@@ -75,6 +75,7 @@ import { Route as ApiAnalyticsTrackRouteImport } from './routes/api/analytics.tr
 import { Route as ApiSatelitCatalogBlocklistDotjsonRouteImport } from './routes/api/satelit/catalog-blocklist[.]json'
 import { Route as ApiSatelitCatalogDotjsonRouteImport } from './routes/api/satelit/catalog[.]json'
 import { Route as ApiSatelitConfigDotjsonRouteImport } from './routes/api/satelit/config[.]json'
+import { Route as WatchIdSlugRouteImport } from './routes/watch.$id.$slug'
 import { Route as CariSlugHalamanPageRouteImport } from './routes/cari.$slug.halaman.$page'
 import { Route as EnSlugHalamanPageRouteImport } from './routes/en.$slug.halaman.$page'
 import { Route as KategoriSlugHalamanPageRouteImport } from './routes/kategori.$slug.halaman.$page'
@@ -411,6 +412,11 @@ const ApiSatelitConfigDotjsonRoute = ApiSatelitConfigDotjsonRouteImport.update({
   path: '/api/satelit/config.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WatchIdSlugRoute = WatchIdSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => WatchIdRoute,
+} as any)
 const CariSlugHalamanPageRoute = CariSlugHalamanPageRouteImport.update({
   id: '/halaman/$page',
   path: '/halaman/$page',
@@ -483,7 +489,7 @@ export interface FileRoutesByFullPath {
   '/og/$id': typeof OgIdRoute
   '/thumb/$id': typeof ThumbIdRoute
   '/v/$id': typeof VIdRoute
-  '/watch/$id': typeof WatchIdRoute
+  '/watch/$id': typeof WatchIdRouteWithChildren
   '/cari/': typeof CariIndexRoute
   '/en/': typeof EnIndexRoute
   '/kategori/': typeof KategoriIndexRoute
@@ -494,6 +500,7 @@ export interface FileRoutesByFullPath {
   '/api/satelit/catalog-blocklist.json': typeof ApiSatelitCatalogBlocklistDotjsonRoute
   '/api/satelit/catalog.json': typeof ApiSatelitCatalogDotjsonRoute
   '/api/satelit/config.json': typeof ApiSatelitConfigDotjsonRoute
+  '/watch/$id/$slug': typeof WatchIdSlugRoute
   '/cari/$slug/halaman/$page': typeof CariSlugHalamanPageRoute
   '/en/$slug/halaman/$page': typeof EnSlugHalamanPageRoute
   '/kategori/$slug/halaman/$page': typeof KategoriSlugHalamanPageRoute
@@ -552,7 +559,7 @@ export interface FileRoutesByTo {
   '/og/$id': typeof OgIdRoute
   '/thumb/$id': typeof ThumbIdRoute
   '/v/$id': typeof VIdRoute
-  '/watch/$id': typeof WatchIdRoute
+  '/watch/$id': typeof WatchIdRouteWithChildren
   '/cari': typeof CariIndexRoute
   '/en': typeof EnIndexRoute
   '/kategori': typeof KategoriIndexRoute
@@ -563,6 +570,7 @@ export interface FileRoutesByTo {
   '/api/satelit/catalog-blocklist.json': typeof ApiSatelitCatalogBlocklistDotjsonRoute
   '/api/satelit/catalog.json': typeof ApiSatelitCatalogDotjsonRoute
   '/api/satelit/config.json': typeof ApiSatelitConfigDotjsonRoute
+  '/watch/$id/$slug': typeof WatchIdSlugRoute
   '/cari/$slug/halaman/$page': typeof CariSlugHalamanPageRoute
   '/en/$slug/halaman/$page': typeof EnSlugHalamanPageRoute
   '/kategori/$slug/halaman/$page': typeof KategoriSlugHalamanPageRoute
@@ -624,7 +632,7 @@ export interface FileRoutesById {
   '/og/$id': typeof OgIdRoute
   '/thumb/$id': typeof ThumbIdRoute
   '/v/$id': typeof VIdRoute
-  '/watch/$id': typeof WatchIdRoute
+  '/watch/$id': typeof WatchIdRouteWithChildren
   '/cari/': typeof CariIndexRoute
   '/en/': typeof EnIndexRoute
   '/kategori/': typeof KategoriIndexRoute
@@ -635,6 +643,7 @@ export interface FileRoutesById {
   '/api/satelit/catalog-blocklist.json': typeof ApiSatelitCatalogBlocklistDotjsonRoute
   '/api/satelit/catalog.json': typeof ApiSatelitCatalogDotjsonRoute
   '/api/satelit/config.json': typeof ApiSatelitConfigDotjsonRoute
+  '/watch/$id/$slug': typeof WatchIdSlugRoute
   '/cari/$slug/halaman/$page': typeof CariSlugHalamanPageRoute
   '/en/$slug/halaman/$page': typeof EnSlugHalamanPageRoute
   '/kategori/$slug/halaman/$page': typeof KategoriSlugHalamanPageRoute
@@ -708,6 +717,7 @@ export interface FileRouteTypes {
     | '/api/satelit/catalog-blocklist.json'
     | '/api/satelit/catalog.json'
     | '/api/satelit/config.json'
+    | '/watch/$id/$slug'
     | '/cari/$slug/halaman/$page'
     | '/en/$slug/halaman/$page'
     | '/kategori/$slug/halaman/$page'
@@ -777,6 +787,7 @@ export interface FileRouteTypes {
     | '/api/satelit/catalog-blocklist.json'
     | '/api/satelit/catalog.json'
     | '/api/satelit/config.json'
+    | '/watch/$id/$slug'
     | '/cari/$slug/halaman/$page'
     | '/en/$slug/halaman/$page'
     | '/kategori/$slug/halaman/$page'
@@ -848,6 +859,7 @@ export interface FileRouteTypes {
     | '/api/satelit/catalog-blocklist.json'
     | '/api/satelit/catalog.json'
     | '/api/satelit/config.json'
+    | '/watch/$id/$slug'
     | '/cari/$slug/halaman/$page'
     | '/en/$slug/halaman/$page'
     | '/kategori/$slug/halaman/$page'
@@ -907,7 +919,7 @@ export interface RootRouteChildren {
   OgIdRoute: typeof OgIdRoute
   ThumbIdRoute: typeof ThumbIdRoute
   VIdRoute: typeof VIdRoute
-  WatchIdRoute: typeof WatchIdRoute
+  WatchIdRoute: typeof WatchIdRouteWithChildren
   CariIndexRoute: typeof CariIndexRoute
   ApiAnalyticsHealthRoute: typeof ApiAnalyticsHealthRoute
   ApiAnalyticsHourlyRoute: typeof ApiAnalyticsHourlyRoute
@@ -1382,6 +1394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSatelitConfigDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/watch/$id/$slug': {
+      id: '/watch/$id/$slug'
+      path: '/$slug'
+      fullPath: '/watch/$id/$slug'
+      preLoaderRoute: typeof WatchIdSlugRouteImport
+      parentRoute: typeof WatchIdRoute
+    }
     '/cari/$slug/halaman/$page': {
       id: '/cari/$slug/halaman/$page'
       path: '/halaman/$page'
@@ -1467,6 +1486,17 @@ const CariSlugRouteWithChildren = CariSlugRoute._addFileChildren(
   CariSlugRouteChildren,
 )
 
+interface WatchIdRouteChildren {
+  WatchIdSlugRoute: typeof WatchIdSlugRoute
+}
+
+const WatchIdRouteChildren: WatchIdRouteChildren = {
+  WatchIdSlugRoute: WatchIdSlugRoute,
+}
+
+const WatchIdRouteWithChildren =
+  WatchIdRoute._addFileChildren(WatchIdRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R2257Route: R2257Route,
@@ -1521,7 +1551,7 @@ const rootRouteChildren: RootRouteChildren = {
   OgIdRoute: OgIdRoute,
   ThumbIdRoute: ThumbIdRoute,
   VIdRoute: VIdRoute,
-  WatchIdRoute: WatchIdRoute,
+  WatchIdRoute: WatchIdRouteWithChildren,
   CariIndexRoute: CariIndexRoute,
   ApiAnalyticsHealthRoute: ApiAnalyticsHealthRoute,
   ApiAnalyticsHourlyRoute: ApiAnalyticsHourlyRoute,

@@ -8,6 +8,8 @@
 export const SITE_ORIGIN = "https://koleksidrpinguin.com";
 
 export const WATCH_ID_RE = /^\/(?:watch|v)\/([A-Za-z0-9_-]{3,64})\/?$/;
+/** /watch/<id> or the keyword-slug form /watch/<id>/<slug> (src/lib/watch-slug.ts). */
+export const WATCH_SLUG_RE = /^\/watch\/([A-Za-z0-9_-]{3,64})\/([^/]+)$/;
 
 const GONE_CACHE = "public, max-age=3600";
 
@@ -16,7 +18,17 @@ export type WatchIdInfo = {
   targetHidden: boolean;
   /** Merged main id when this id is a copy; null if not merged or not looked up. */
   main: string | null;
+  /**
+   * Canonical keyword slug of the public target ("" = bare /watch/<id>); undefined when unknown
+   * (catalog miss: the page decides, e.g. 404).
+   */
+  slug?: string;
 };
+
+function watchTarget(id: string, slug: string | undefined): string {
+  const base = `${SITE_ORIGIN}/watch/${encodeURIComponent(id)}`;
+  return slug ? `${base}/${slug}` : base;
+}
 
 export type Decision =
   | { type: "next" }
@@ -37,9 +49,11 @@ export function decideWatchPlaceholder(
     const clean = pathname.replace(/\/+$/, "") || "/";
     return { type: "redirect", status: 301, location: `${SITE_ORIGIN}${clean}${search}` };
   }
-  const m = pathname.match(WATCH_ID_RE);
+  const slugged = pathname.match(WATCH_SLUG_RE);
+  const m = slugged || pathname.match(WATCH_ID_RE);
   if (m && info) {
     const id = m[1];
+    const isWatch = pathname.startsWith("/watch/");
     const main = info.main && info.main !== id ? info.main : null;
     // Hidden / blocked / rejected: let /watch render its 404 + noindex page.
     // A 302 to the homepage is a soft-404 and keeps the URL in GSC's error list.
@@ -50,9 +64,16 @@ export function decideWatchPlaceholder(
       return {
         type: "redirect",
         status: 301,
-        location: `${SITE_ORIGIN}/watch/${encodeURIComponent(main)}`,
+        location: watchTarget(main, info.slug),
         cacheControl: GONE_CACHE,
       };
+    }
+    // Old bare /watch/<id> links and stale slugs (title renamed) → the canonical slugged URL.
+    if (isWatch && typeof info.slug === "string") {
+      const asked = slugged ? slugged[2] : "";
+      if (asked !== info.slug) {
+        return { type: "redirect", status: 301, location: watchTarget(id, info.slug) + search };
+      }
     }
   }
   return { type: "next" };

@@ -44,7 +44,7 @@ export function decodeEntities(s = "") {
 /** /watch/<id> entries (not /ms|/en copies) of a sitemap-watch-N.xml: [{id,title,date,category}]. */
 export function parseWatchSitemap(xml = "") {
   const out = [];
-  const re = /<url>\s*<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)<\/loc>([\s\S]*?)<\/url>/g;
+  const re = /<url>\s*<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)(?:\/[a-z0-9-]+)?<\/loc>([\s\S]*?)<\/url>/g;
   for (const m of String(xml).matchAll(re)) {
     const body = m[2];
     const get = (tag) => (body.match(new RegExp(`<${tag}>([^<]*)</${tag}>`)) || [])[1] || "";

@@ -101,7 +101,8 @@ describe("watch page", () => {
     const alt = { id: "dd-test-copy", host: "DoodStream", url: "https://playmogo.com/e/test-copy" };
     const item = { ...video, video_url: main.url, servers: [main, alt], uploadDate: "2026-01-01" };
     for (const prefix of ["", "/ms", "/en"]) {
-      const path = prefix + "/watch/" + item.id;
+      // Canonical keyword-slug URL (src/lib/watch-slug.ts) in every language.
+      const path = prefix + "/watch/" + item.id + "/judul-contoh";
       for (const [s, expected] of [[alt.id, alt.url], ["unknown-copy", main.url], [undefined, main.url]]) {
         const context = Route.options.beforeLoad({ location: { publicHref: path + (s ? "?s=" + s : "") } });
         const head = Route.options.head({ loaderData: { ok: true, type: "detail", item }, match: { context, search: { s } } });

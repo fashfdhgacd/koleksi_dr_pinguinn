@@ -7,14 +7,13 @@
  */
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
 import { botToken, redactToken } from "@/lib/telegram-webhook";
-import { taggedWatchUrl } from "@/lib/utm";
+import { cleanDisplayTitle } from "@/lib/seo";
+import { announceable, channelBatchPosts } from "@/lib/bot/channel-batch";
 
-const HOST = "https://koleksidrpinguin.com";
 const KEY_ID = "tg_channel_id";
 const KEY_TITLE = "tg_channel_title";
-const MAX_POSTS = 20;
-/** Safe brand card (penguin logo, "Koleksi Dr. Pinguin", 18+); the site's og:image fallback. */
-const BRAND_PHOTO = `${HOST}/og-v2.jpg?v=14`;
+/** Most videos announced per upload batch (in posts of up to PER_POST entries). */
+const MAX_POSTS = 40;
 const GAP_MS = 1100;
 /** Owner's channel "koleksidrpinguin.com" (private; bot is admin). Used when no valid override is stored. */
 const DEFAULT_CHANNEL = "-1004457868656";
@@ -228,28 +227,23 @@ export async function postNewVideosToChannelReport(passedToken: string, videos: 
   const { token, src } = resolveToken(passedToken);
   const report: ChannelReport = { posted: 0, total: 0, chat: DEFAULT_CHANNEL, error: "" };
   try {
-    const list = (Array.isArray(videos) ? videos : []).filter((v) => v && v.id && !v.hidden).slice(0, MAX_POSTS);
+    // Only titled videos: placeholder-titled Videy pages are noindex (thin-videy.ts) and never announced.
+    const list = announceable(videos).slice(0, MAX_POSTS);
     report.total = list.length;
     if (!list.length) return report;
+    const posts = channelBatchPosts(list, cleanDisplayTitle);
     const ch = (await loadChannel()) || { id: DEFAULT_CHANNEL, title: DEFAULT_CHANNEL };
     report.chat = ch.id;
-    for (let i = 0; i < list.length; i++) {
+    for (let i = 0; i < posts.length; i++) {
       if (i > 0) await new Promise((r) => setTimeout(r, GAP_MS));
-      const v = list[i];
-      const caption = `${String(v.title || v.id).slice(0, 900)}\nTonton: ${taggedWatchUrl(HOST, v.id, "telegram", "channel")}`;
-      // Never the video's own poster/host thumbnail (explicit images could get the channel banned):
-      // always the site's brand card (same image as the og:image fallback).
-      const poster = BRAND_PHOTO;
-      let res: TgResult = { ok: false, error: "" };
-      if (/^https?:\/\//i.test(poster)) {
-        res = await tgCall(token, "sendPhoto", { chat_id: ch.id, photo: poster, caption });
-        if (!res.ok) report.error = res.error;
-      }
-      if (!res.ok) {
-        res = await tgCall(token, "sendMessage", { chat_id: ch.id, text: caption });
-        if (!res.ok) report.error = res.error;
-      }
-      if (res.ok) report.posted++;
+      const post = posts[i];
+      const res = await tgCall(token, "sendMessage", {
+        chat_id: ch.id,
+        text: post.text,
+        link_preview_options: { is_disabled: true },
+      });
+      if (!res.ok) report.error = res.error;
+      else report.posted += post.count;
     }
     if (report.posted < report.total) report.error = `${report.error} · token src ${src} · ${await probe(token, ch.id)}`.slice(0, 400);
     return report;

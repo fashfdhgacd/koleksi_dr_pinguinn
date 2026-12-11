@@ -1,4 +1,5 @@
 import type { PublicLanguage } from "./public-locale";
+import { watchPath } from "./watch-slug.ts";
 import { publicationDate } from "./catalog/publication-date.js";
 import { findCategory } from "@/lib/catalog/categories";
 import { curatedDescription } from "@/lib/catalog/video-descriptions";
@@ -643,7 +644,7 @@ export function collectionPageJsonLd(input: {
             itemListElement: items.map((v, i) => ({
               "@type": "ListItem",
               position: start + i,
-              url: `${SITE_ORIGIN}/watch/${encodeURIComponent(v.id)}`,
+              url: SITE_ORIGIN + watchPath(v.id, v.title),
               ...(v.title ? { name: String(v.title).slice(0, 110) } : {}),
             })),
           },

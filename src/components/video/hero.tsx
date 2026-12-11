@@ -1,4 +1,5 @@
 import { usePublicText } from "@/lib/public-ui";
+import { watchLink } from "@/lib/watch-slug";
 import { cleanDisplayTitle } from "@/lib/seo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -125,8 +126,7 @@ export function Hero({ video, videos, intervalMs = ROTATE_MS }: HeroProps) {
 
         {/* Mobile (< md): whole hero tappable, centered modest play (48px). */}
         <Link
-          to="/watch/$id"
-          params={{ id: current.id }}
+          {...watchLink(current.id, current.title)}
           className="absolute inset-0 z-10 flex items-center justify-center touch-manipulation md:hidden"
           aria-label={`${localText("Putar")} ${heroTitle}`}
         >
@@ -163,7 +163,7 @@ export function Hero({ video, videos, intervalMs = ROTATE_MS }: HeroProps) {
           </div>
           <div className="pointer-events-auto pt-0.5">
             <Button asChild size="default" className="h-11 rounded-lg px-5 text-base">
-              <Link to="/watch/$id" params={{ id: current.id }}>
+              <Link {...watchLink(current.id, current.title)}>
                 <Play className="size-4 fill-current" style={{ marginLeft: 2 }} />
                 {localText("Putar sekarang")}
               </Link>
@@ -172,7 +172,7 @@ export function Hero({ video, videos, intervalMs = ROTATE_MS }: HeroProps) {
         </div>
       </div>
       <h2 className="break-words px-3 py-2 text-base font-semibold leading-snug text-foreground md:hidden">
-        <Link to="/watch/$id" params={{ id: current.id }}>{heroTitle}</Link>
+        <Link {...watchLink(current.id, current.title)}>{heroTitle}</Link>
       </h2>
     </section>
   );

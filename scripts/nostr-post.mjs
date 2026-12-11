@@ -15,6 +15,7 @@
  *   node scripts/nostr-post.mjs --dry-run  print the note, send nothing
  */
 import { readFile, writeFile } from "node:fs/promises";
+import { watchIdsFromSitemap } from "./lib/watch-slugs.mjs";
 import { PROFILE, RELAYS, ORIGIN, buildNote, npub, pickNext, profileKey, publicKey, signEvent } from "./lib/nostr-lib.mjs";
 
 const STATE = new URL("../data/nostr-posted.json", import.meta.url);
@@ -50,7 +51,7 @@ async function liveIds() {
   const ids = new Set();
   for (const m of maps) {
     const xml = await getText(m);
-    for (const x of xml.matchAll(/<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)<\/loc>/g)) ids.add(decodeURIComponent(x[1]));
+    for (const id of watchIdsFromSitemap(xml)) ids.add(id);
   }
   return ids;
 }

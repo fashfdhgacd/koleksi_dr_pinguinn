@@ -6,6 +6,7 @@
  * Promo links on our own sites (videyy.icu, videqsss.icu): utm_campaign=promo.
  * Images: only the first IMAGE_CAP videos (Justpaste free/registered cap is 40).
  */
+import { watchPath } from "./watch-slug.ts";
 
 export const SITE_ORIGIN = "https://koleksidrpinguin.com";
 export const JUSTPASTE_ORIGIN = "https://justpaste.it/";
@@ -46,14 +47,14 @@ export type JustpasteCopy = {
   promoClosing: string;
 };
 
-export function justpasteWatchUrl(id: string, content = ""): string {
+export function justpasteWatchUrl(id: string, content = "", title?: string | null): string {
   const q = new URLSearchParams({
     utm_source: "justpaste",
     utm_medium: "paste",
     utm_campaign: "organic",
   });
   if (content) q.set("utm_content", content);
-  return `${SITE_ORIGIN}/watch/${encodeURIComponent(id)}?${q}`;
+  return `${SITE_ORIGIN}${watchPath(id, title)}?${q}`;
 }
 
 export function justpasteThumbUrl(id: string): string {
@@ -494,7 +495,7 @@ export function allPoolStrings(): string[] {
 }
 
 function itemHtml(item: JustpasteItem, index: number, withImage: boolean, content = ""): string {
-  const href = escapeHtml(justpasteWatchUrl(item.id, content));
+  const href = escapeHtml(justpasteWatchUrl(item.id, content, item.title));
   const title = escapeHtml(cleanTitle(item.title || item.id));
   const label = `${index}. ${title}`;
   const head = `<p><strong><a href="${href}">${label}</a></strong>`;
@@ -565,7 +566,7 @@ export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy, opts
   for (let i = 0; i < thumbCount; i++) {
     const it = items[i];
     lines.push(`${i + 1}. ${cleanTitle(it.title || it.id)}`);
-    lines.push(justpasteWatchUrl(it.id, utm));
+    lines.push(justpasteWatchUrl(it.id, utm, it.title));
     lines.push("");
   }
   if (rest.length) {
@@ -577,7 +578,7 @@ export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy, opts
       for (const it of g.items) {
         n += 1;
         lines.push(`${n}. ${cleanTitle(it.title || it.id)}`);
-        lines.push(justpasteWatchUrl(it.id, utm));
+        lines.push(justpasteWatchUrl(it.id, utm, it.title));
         lines.push("");
       }
     });
