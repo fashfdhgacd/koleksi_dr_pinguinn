@@ -42,3 +42,15 @@ export function recordPop(list: readonly PopEntry[], id: string, now: number): P
   const rest = list.filter((x) => x.id !== id);
   return prunePopMemory([...rest, { id, n: (prev?.n ?? 0) + 1, at: now }], now);
 }
+
+/**
+ * Gives back a pop that turned out not to open (tab killed by a blocker right after opening):
+ * the video's entry goes back to what it was before that pop (prev), or is removed if it had none.
+ */
+export function unrecordPop(list: readonly PopEntry[], id: string, prev: PopEntry | null, now: number): PopEntry[] {
+  const cur = popEntry(list, id, now);
+  if (!cur) return prunePopMemory(list, now);
+  const rest = list.filter((x) => x.id !== id);
+  if (!prev || prev.n <= 0 || cur.n <= 1) return prunePopMemory(rest, now);
+  return prunePopMemory([...rest, { id, n: Math.min(prev.n, cur.n - 1), at: prev.at }], now);
+}

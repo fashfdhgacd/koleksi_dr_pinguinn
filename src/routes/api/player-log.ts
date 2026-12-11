@@ -111,6 +111,8 @@ const EVENTS: Record<string, number> = {
   // Taps where TrafficStars, ExoClick and Wynq all failed to open: 1st / 2nd failed try on that video.
   pop_f1: 1,
   pop_f2: 1,
+  // A TrafficStars / ExoClick tab that opened but a blocker closed right after (slot given back).
+  pop_lc: 1,
   // First play tap: entitled to a popunder attempt (tap_e) or a revisit of a video already at its cap (tap_r).
   tap_e: 1,
   tap_r: 1,
