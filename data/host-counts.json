@@ -1,21 +1,29 @@
 {
-  "date": "2026-12-10",
+  "date": "2026-12-11",
   "counts": {
-    "Videy": 2732,
+    "Userbokep": 895,
+    "IndoAV": 6172,
+    "Videy": 3631,
     "Vidara": 432,
     "Byse": 1098,
     "LuluStream": 1600,
     "MXDrop": 310,
-    "IndoAV": 6152,
     "Streamtape": 1062,
-    "Userbokep": 875,
     "DoodStream": 285,
     "Putarin": 1706
   },
   "recent3d": {
-    "Videy": 1721
+    "Userbokep": 20,
+    "IndoAV": 20,
+    "Videy": 1899
   },
   "topHosts": {
+    "Userbokep": [
+      "tv1.userbokep.com"
+    ],
+    "IndoAV": [
+      "tv1.indoav.app"
+    ],
     "Videy": [
       "videy.co",
       "cdn2.aceimg.com"
@@ -32,14 +40,8 @@
     "MXDrop": [
       "mxdrop.sx"
     ],
-    "IndoAV": [
-      "tv1.indoav.app"
-    ],
     "Streamtape": [
       "streamtape.com"
-    ],
-    "Userbokep": [
-      "tv1.userbokep.com"
     ],
     "DoodStream": [
       "playmogo.com"
