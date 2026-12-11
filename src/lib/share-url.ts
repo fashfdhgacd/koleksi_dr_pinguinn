@@ -3,12 +3,14 @@
  * When the anti-blokir front door is live, share that URL (Telegram/X/Reddit, copy-link).
  * WhatsApp is offered only for that front URL — Doni reports WhatsApp flags the main domain.
  */
+import { watchPath } from "./watch-slug.ts";
+
 export const ANTI_BLOKIR_ORIGIN = "https://koleksidrpinguin.pages.dev";
 
 export const CANONICAL_ORIGIN = "https://koleksidrpinguin.com";
 
-export function canonicalWatchUrl(id: string): string {
-  return `${CANONICAL_ORIGIN}/watch/${encodeURIComponent(id)}`;
+export function canonicalWatchUrl(id: string, title?: string | null): string {
+  return CANONICAL_ORIGIN + watchPath(id, title);
 }
 
 /** URL put on share buttons. Prefers the pages.dev front door when configured. */

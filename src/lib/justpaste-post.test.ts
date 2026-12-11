@@ -94,8 +94,8 @@ describe("image cap", () => {
     assert.match(html, /<img src="https:\/\/koleksidrpinguin\.com\/thumb\/id1"/);
     assert.match(html, new RegExp(`<img src="https://koleksidrpinguin.com/thumb/id${IMAGE_CAP}"`));
     assert.equal(html.includes(`/thumb/id${IMAGE_CAP + 1}"`), false);
-    assert.match(html, new RegExp(`/watch/id${IMAGE_CAP + 1}\\?`));
-    assert.match(html, /\/watch\/id100\?/);
+    assert.match(html, new RegExp(`/watch/id${IMAGE_CAP + 1}/[a-z0-9-]+\\?`));
+    assert.match(html, /\/watch\/id100\/[a-z0-9-]+\?/);
     assert.equal((html.match(/<strong><a href="https:\/\/koleksidrpinguin\.com\/watch\/id\d+/g) || []).length, 100);
     assert.match(html, /<h3>/);
   });
@@ -113,7 +113,7 @@ describe("item layout", () => {
     const html = buildPostHtml(items, pickCopy({ count: 2, variation: 0, date: "5 Desember 2026", items }));
     assert.match(
       html,
-      /<p><strong><a href="https:\/\/koleksidrpinguin\.com\/watch\/id1\?[^"]*">1\. Judul video ke 1 yang cukup panjang<\/a><\/strong><br><a href="https:\/\/koleksidrpinguin\.com\/watch\/id1\?[^"]*"><img /,
+      /<p><strong><a href="https:\/\/koleksidrpinguin\.com\/watch\/id1\/judul-video-1-cukup-panjang\?[^"]*">1\. Judul video ke 1 yang cukup panjang<\/a><\/strong><br><a href="https:\/\/koleksidrpinguin\.com\/watch\/id1\/judul-video-1-cukup-panjang\?[^"]*"><img /,
     );
     const text = buildPostPlain(items, pickCopy({ count: 2, variation: 0, date: "5 Desember 2026", items }));
     assert.match(text, /^1\. Judul video ke 1 yang cukup panjang$/m);
@@ -299,7 +299,7 @@ describe("auto-poster options", () => {
     assert.ok(links.length >= 101);
     for (const l of links) assert.match(l, /utm_content=s20-t07/);
     const text = buildPostPlain(items, copy, { imageCap: 100, utmContent: "s20-t07" });
-    assert.match(text, /watch\/id1\?utm_source=justpaste&utm_medium=paste&utm_campaign=organic&utm_content=s20-t07/);
+    assert.match(text, /watch\/id1\/judul-video-1-cukup-panjang\?utm_source=justpaste&utm_medium=paste&utm_campaign=organic&utm_content=s20-t07/);
     assert.equal(copy.titleIndex >= 0 && copy.titleIndex < copyPoolSizes().titles, true);
     assert.equal(justpasteWatchUrl("a"), "https://koleksidrpinguin.com/watch/a?utm_source=justpaste&utm_medium=paste&utm_campaign=organic");
   });

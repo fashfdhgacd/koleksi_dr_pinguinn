@@ -11,7 +11,7 @@ const TITLE_LOOKUP_TIMEOUT_MS = 1500;
 export function watchIdFromPath(path: string): string {
   const p = (path || "").split("?")[0] || "";
   if (!p.startsWith(WATCH_PREFIX)) return "";
-  const raw = p.slice(WATCH_PREFIX.length).replace(/\/+$/, "");
+  const raw = p.slice(WATCH_PREFIX.length).replace(/\/+$/, "").replace(/^([^/]+)\/[^/]+$/, "$1");
   if (!raw || raw.includes("/")) return "";
   try {
     return decodeURIComponent(raw);

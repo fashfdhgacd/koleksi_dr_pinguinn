@@ -4,6 +4,7 @@
  * Dibangun dari katalog in-memory, di-cache per colo (Cache API) 1 jam: tanpa KV/D1, tanpa timer.
  */
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
+import { watchPath } from "../../src/lib/watch-slug.ts";
 import { SITE_NAME, SITE_ORIGIN, cleanDisplayTitle, publicWatchDescription, seoVideoThumbnail } from "../../src/lib/seo";
 
 interface RssEvent {
@@ -31,7 +32,7 @@ async function buildRss(): Promise<string> {
     .sort((a, b) => (b.lastmod || "").localeCompare(a.lastmod || "") || a.id.localeCompare(b.id))
     .slice(0, FEED_SIZE);
   const items = entries.map((e) => {
-    const link = `${SITE_ORIGIN}/watch/${encodeURIComponent(e.id)}`;
+    const link = SITE_ORIGIN + watchPath(e.id, e.title);
     const title = cleanDisplayTitle(e.title || "") || "Video";
     const desc = publicWatchDescription({
       id: e.id,

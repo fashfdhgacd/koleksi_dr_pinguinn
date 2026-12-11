@@ -1,4 +1,5 @@
 import { excludedFromOverview } from "./overview-exclusions";
+import { watchPath } from "@/lib/watch-slug";
 import { DEFAULT_PAGE_SIZE } from "./types";
 import type { PagedVideos, VideoCard, VideoDetail } from "./types";
 import { CATEGORY_LIST, MIN_LISTED_CATEGORY_COUNT, NOINDEX_CATEGORY_SLUGS, SEO_MIN_COUNT, findCategory, minIndexedCount } from "./categories";
@@ -387,11 +388,11 @@ const MAX_EPISODES = 60;
 async function seriesEpisodes(
   cache: CatalogCache,
   item: RawItem,
-): Promise<{ episodes?: Array<{ id: string; ep: number; label?: string }> }> {
+): Promise<{ episodes?: Array<{ id: string; ep: number; label?: string; path?: string }> }> {
   const key = seriesIndex(cache.items).byId.get(String(item.id));
   if (!key) return {};
   const ids = seriesIndex(cache.items).groups.get(key) || [];
-  const out: Array<{ id: string; ep: number; label?: string }> = [];
+  const out: Array<{ id: string; ep: number; label?: string; path?: string }> = [];
   // Keyed by label, so "Episode 1 - 2" and a separate "Episode 1" both keep their own chip.
   const seen = new Set<string>();
   for (const id of ids) {
@@ -401,7 +402,8 @@ async function seriesEpisodes(
     const n = parseSeries(String(ep.title || ""))?.ep || 0;
     if (!n) continue;
     const label = episodeLabel(String(ep.title || ""), n);
-    const row = label === String(n) ? { id, ep: n } : { id, ep: n, label };
+    const path = watchPath(id, String(ep.title || ""));
+    const row = label === String(n) ? { id, ep: n, path } : { id, ep: n, label, path };
     // Duplicate uploads of the same episode: keep the current video, else the first one.
     if (seen.has(label) && id !== item.id) continue;
     if (id !== item.id && (await isPublicHidden(id))) continue;

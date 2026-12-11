@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { watchLink } from "@/lib/watch-slug";
 import { usePublicText } from "@/lib/public-ui";
 import { cleanDisplayTitle, structuredVideoName } from "@/lib/seo";
 import { Link } from "@tanstack/react-router";
@@ -41,8 +42,7 @@ export function VideoCard({
 
   return (
     <Link
-      to="/watch/$id"
-      params={{ id: video.id }}
+      {...watchLink(video.id, video.title)}
       preload={preload}
       onClick={() => rememberCatalog()}
       className={`group block p-1 transition-colors duration-150 ease-out hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-1.5 ${catalog ? "rounded-none" : "rounded-xl"}`}

@@ -22,6 +22,7 @@
  *   node scripts/fedinsfw-post.mjs --dry-run  print what would be posted, no login, no writes
  */
 import { readFile, readdir, writeFile } from "node:fs/promises";
+import { watchIdsFromSitemap } from "./lib/watch-slugs.mjs";
 import {
   INSTANCE, MAX_JITTER_MS, ORIGIN, USERNAME_DEFAULT, buildPostBody, isHardStop, nextCommunity, pickNext,
 } from "./lib/fedinsfw-post-lib.mjs";
@@ -61,8 +62,8 @@ async function liveIds() {
   const ids = new Set();
   for (const m of maps) {
     const xml = await getText(m);
-    for (const x of xml.matchAll(/<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)<\/loc>/g)) {
-      ids.add(decodeURIComponent(x[1]));
+    for (const id of watchIdsFromSitemap(xml)) {
+      ids.add(id);
     }
   }
   return ids;

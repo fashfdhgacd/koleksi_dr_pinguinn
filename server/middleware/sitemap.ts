@@ -1,4 +1,5 @@
 import { decodePublicPath } from "../../src/lib/public-locale";
+import { watchPath } from "../../src/lib/watch-slug.ts";
 import { languageFamily } from "../../src/lib/language-family";
 /**
  * Dynamic sitemap for Google Search Console.
@@ -180,7 +181,7 @@ function watchEntries(
   end: number,
 ): string[] {
   return entries.slice(start, end).map((item) => {
-    const base = urlEntry(`${SITE_ORIGIN}/watch/${encodeURIComponent(item.id)}`, {
+    const base = urlEntry(SITE_ORIGIN + watchPath(item.id, item.title), {
       changefreq: "weekly",
       priority: "0.6",
       lastmod: item.lastmod,

@@ -1,3 +1,4 @@
+import { watchPathOf } from "./watch-slugs.mjs";
 /**
  * Pure helpers for scripts/myvidster-bookmark.mjs (tested in scripts/myvidster-bookmark.test.mjs).
  * No network, no secrets.
@@ -20,7 +21,7 @@ export const CONTENT_META_HETERO = 1;
 
 /** Canonical watch URL: no UTM, no /en (the site has no /en/watch route). */
 export function watchUrl(id) {
-  return `${ORIGIN}/watch/${encodeURIComponent(String(id))}`;
+  return `${ORIGIN}${watchPathOf(id)}`;
 }
 
 /**
@@ -38,7 +39,7 @@ export function catalogWatchId(url) {
     return "";
   }
   if (!/^(?:www\.)?koleksidrpinguin\.com$/i.test(parsed.hostname)) return "";
-  const m = parsed.pathname.match(/^\/(?:en\/)?watch\/([^/]+)\/?$/i);
+  const m = parsed.pathname.match(/^\/(?:en\/|ms\/)?watch\/([^/]+)(?:\/[^/]+)?\/?$/i);
   if (!m) return "";
   try {
     return decodeURIComponent(m[1]);

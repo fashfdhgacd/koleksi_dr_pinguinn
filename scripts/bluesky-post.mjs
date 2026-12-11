@@ -17,6 +17,7 @@
  *   node scripts/bluesky-post.mjs --dry-run  print what would be posted, change nothing
  */
 import { readFile, writeFile } from "node:fs/promises";
+import { watchIdsFromSitemap } from "./lib/watch-slugs.mjs";
 import {
   CARD_IMAGE_PATH, MAX_PER_DAY, ORIGIN, PROFILE_BIO, buildPost, pickNext, postsLast24h, profilePatch,
 } from "./lib/bluesky-post-lib.mjs";
@@ -58,8 +59,8 @@ async function liveIds() {
   const ids = new Set();
   for (const m of maps) {
     const xml = await getText(m);
-    for (const x of xml.matchAll(/<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)<\/loc>/g)) {
-      ids.add(decodeURIComponent(x[1]));
+    for (const id of watchIdsFromSitemap(xml)) {
+      ids.add(id);
     }
   }
   return ids;

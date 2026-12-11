@@ -7,6 +7,7 @@
  * Dipanggil sekali per batch upload dari bot (upload-handler.js). Tidak ada timer/polling.
  */
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
+import { watchPath } from "@/lib/watch-slug";
 
 export const VAPID_PUBLIC_KEY =
   "BBXqnGgBHfzCURAS5J60ltkSpMHD__nBM3-Jex_euH4hMs8M80yt7qnGQDuqc3SV7Ro9938YWYX1pyADypU7dpc";
@@ -218,7 +219,7 @@ export async function pushNewVideos(videos: { id: string; title: string; hidden?
     const msg: PushMessage = {
       title: visible.length > 1 ? `${visible.length} video baru di Koleksi Dr. Pinguin` : "Video baru di Koleksi Dr. Pinguin",
       body: String(first.title || "Video baru").slice(0, 120),
-      url: visible.length > 1 ? "/" : `/watch/${encodeURIComponent(first.id)}`,
+      url: visible.length > 1 ? "/" : watchPath(first.id, first.title),
       icon: "/logo-penguin.png",
     };
     let sent = 0;
