@@ -3,6 +3,7 @@ import { DEFAULT_PAGE_SIZE } from "./types";
 import type { PagedVideos, VideoCard, VideoDetail } from "./types";
 import { CATEGORY_LIST, MIN_LISTED_CATEGORY_COUNT, NOINDEX_CATEGORY_SLUGS, SEO_MIN_COUNT, findCategory, minIndexedCount } from "./categories";
 import deadSources from "./dead-sources.json";
+import { isThinVideyPage } from "./thin-videy";
 import type { CategoryInfo } from "./types";
 import {
   type RawItem,
@@ -342,7 +343,10 @@ export async function getDetail(requestedId: string, _signal?: AbortSignal): Pro
     categories: videoCategories(bag, item),
     sameCategory: await sameCategoryLinks(bag, item),
     ...(await seriesEpisodes(bag, item)),
-    ...((await isVideyNoThumbHidden(item.id)) ? { noindex: true } : {}),
+    ...((await isVideyNoThumbHidden(item.id)) ||
+    isThinVideyPage({ id: item.id, title: String(item.title || ""), videy: isVidey(item), description: String(item.ownerDescription || "") })
+      ? { noindex: true }
+      : {}),
     ...(servers ? { servers } : {}),
   };
 }
