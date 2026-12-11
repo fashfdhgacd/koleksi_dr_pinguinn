@@ -152,6 +152,72 @@ describe("watch page", () => {
     assert.doesNotMatch(html, /dalam koleksi contoh/);
     assert.doesNotMatch(html, /ada di kategori/);
   });
+
+  it("places one StripCash watch link below the player, outside the iframe and popunder layer", async () => {
+    const { STRIPCASH_HREF, STRIPCASH_REL } = await vite.ssrLoadModule("/src/lib/stripcash.ts");
+    const html = await renderWatch(video);
+    const links = [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1].replaceAll("&amp;", "&"));
+    assert.equal(links.filter((href) => href === STRIPCASH_HREF.nav).length, 2);
+    assert.equal(links.filter((href) => href === STRIPCASH_HREF.watch).length, 1);
+    assert.equal(html.split("campaignId=nav").length - 1, 2);
+    assert.equal(html.split("campaignId=watch").length - 1, 1);
+    assert.match(html, /tag=girls%2Fasian/);
+    assert.doesNotMatch(html, /tag=girls\/asian|tag=girls%252Fasian/);
+
+    const navAt = html.indexOf("campaignId=nav");
+    const watchAt = html.indexOf("campaignId=watch");
+    const popAt = html.indexOf('data-kdp-pop="test-video"');
+    const mainAt = html.indexOf("<main");
+    assert.ok(navAt > 0 && navAt < mainAt, "nav link stays in the header");
+    assert.ok(popAt > mainAt && watchAt > popAt, "watch link sits below the popunder target");
+    assert.match(html.slice(popAt, watchAt), /<\/div>/);
+
+    const navAnchors = [];
+    for (let from = 0; ; ) {
+      const at = html.indexOf("campaignId=nav", from);
+      if (at < 0) break;
+      navAnchors.push(html.slice(html.lastIndexOf("<a", at), html.indexOf("</a>", at)));
+      from = at + 1;
+    }
+    const watchAnchor = html.slice(html.lastIndexOf("<a", watchAt), html.indexOf("</a>", watchAt));
+    for (const anchor of [...navAnchors, watchAnchor]) {
+      assert.match(anchor, /target="_blank"/);
+      assert.match(anchor, new RegExp(`rel="${STRIPCASH_REL}"`));
+      assert.doesNotMatch(anchor, /iframe|onclick|data-kdp-pop|<script/);
+    }
+    assert.equal(navAnchors.length, 2);
+    for (const anchor of navAnchors) {
+      assert.match(anchor, /Live Cam/);
+      assert.doesNotMatch(anchor, /Asia|Asian/);
+    }
+    assert.match(watchAnchor, /Live Cam Asia/);
+    assert.match(watchAnchor, /Siaran langsung/);
+    assert.ok(watchAt < html.indexOf("<h1"), "watch link is directly under the player, before the title");
+
+    const videy = await renderWatch({ ...video, category: "videy", creator: "Videy" });
+    const videyLinks = [...videy.matchAll(/href="([^"]*)"/g)].map((match) => match[1].replaceAll("&amp;", "&"));
+    assert.equal(videyLinks.filter((href) => href === STRIPCASH_HREF.watch).length, 1);
+    const videyWatch = videy.indexOf("campaignId=watch");
+    assert.ok(videyWatch < videy.indexOf("<h1"));
+    assert.doesNotMatch(
+      videy.slice(videy.lastIndexOf("<a", videyWatch), videy.indexOf("</a>", videyWatch)),
+      /<video|iframe|data-kdp-pop/,
+    );
+  });
+
+  it("does not render StripCash on the owner dashboard", async () => {
+    const { OwnerDashboard } = await vite.ssrLoadModule("/src/components/owner-panel.tsx");
+    const rootRoute = createRootRoute({ component: () => createElement(OwnerDashboard) });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ["/pemilik"] }),
+      isServer: true,
+    });
+    await router.load();
+    const html = renderToStaticMarkup(createElement(RouterProvider, { router }));
+    assert.match(html, /Panel Pemilik/);
+    assert.doesNotMatch(html, /whitetrafsa|goToTheTag|campaignId=nav|campaignId=watch|Live Cam/);
+  });
 });
 
 describe("category sitemap", () => {

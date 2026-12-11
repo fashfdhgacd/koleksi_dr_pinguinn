@@ -3,8 +3,9 @@ import { watchLink, watchPath } from "@/lib/watch-slug";
 import { collectionLabel } from "@/lib/page-copy";
 import { usePublicHref, usePublicText } from "@/lib/public-ui";
 import { useCallback, useEffect, useState } from "react";
-import { Link, getRouteApi } from "@tanstack/react-router";
+import { Link, getRouteApi, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/layout/shell";
+import { LiveCamWatchCard } from "@/lib/stripcash";
 import { EmptyState, ErrorState } from "@/components/states/feed-states";
 import { VideoGrid, VideoGridSkeleton } from "@/components/video/video-grid";
 import { Comments } from "@/components/video/comments";
@@ -289,6 +290,7 @@ function RelatedSection({ related }: { related: VideoCard[] }) {
 
 export function WatchPage() {
   const language = usePublicLanguage();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const publicHref = usePublicHref();
   const localText = usePublicText();
   const { id } = routeApi.useParams();
@@ -466,6 +468,8 @@ export function WatchPage() {
               );
             })()}
           </div>
+          {/* Outside the player iframe and the data-kdp-pop / PopTapLayer tap target. */}
+          <LiveCamWatchCard path={pathname} language={language} />
           <header className="max-w-3xl space-y-2 sm:space-y-3">
             <h1 className="break-words font-display text-2xl leading-tight text-foreground sm:text-5xl">{cleanDisplayTitle(withoutDomainSuffix(item.title))}</h1>
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">
