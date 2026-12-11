@@ -1,10 +1,7 @@
 {
   "gaZ78tI21": {
-    "fails": 2,
-    "updated": 1796987461
-  },
-  "yi2h6zv61": {
-    "fails": 2,
-    "updated": 1796987461
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1796994660
   }
 }
