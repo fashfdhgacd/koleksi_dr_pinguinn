@@ -322,7 +322,9 @@ export default async function sitemapMiddleware(
 
   // Edge cache (Cache API, per colo, 1 jam): bots hitting the sitemap don't rebuild it each time.
   const edge = edgeCache();
-  const key = new Request(`${SITE_ORIGIN}${path}`);
+  // ?f= names the URL format (keyword-slug watch URLs since Dec 2026) so a format change never
+  // serves the previous hour's cached copy.
+  const key = new Request(`${SITE_ORIGIN}${path}?f=slug1`);
   if (edge) {
     const hit = await edge.match(key).catch(() => undefined);
     if (hit) {
