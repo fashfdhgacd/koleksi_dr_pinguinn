@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { BRAND_LOGO_SRC } from "@/lib/brand-logo";
+import { LiveCamNavAnchor, LiveCamNavLink, STRIPCASH_HREF, STRIPCASH_NAV_LABEL, STRIPCASH_REL } from "@/lib/stripcash";
 import { prefetchCatalog } from "@/lib/catalog/client";
 import { LanguageSwitcher } from "./language-switcher";
 import { DEFAULT_PAGE_SIZE } from "@/lib/catalog/types";
@@ -151,7 +152,7 @@ export function Header({
             value={draft}
             onChange={(e) => editSearch(e.target.value)}
             placeholder={localText("Cari judul…")}
-            className="pixel h-10 rounded-none border border-white/40 bg-black pl-9 pr-9 text-xs shadow-none placeholder:text-white/45 focus-visible:border-white/80 focus-visible:ring-0 sm:h-11 sm:pl-10 sm:pr-10 sm:text-sm"
+            className="pixel h-10 min-w-0 rounded-none border border-white/40 bg-black pl-9 pr-9 text-xs shadow-none placeholder:text-white/45 focus-visible:border-white/80 focus-visible:ring-0 sm:h-11 sm:pl-10 sm:pr-10 sm:text-sm"
             type="search"
             enterKeyHint="search"
             autoComplete="off"
@@ -171,6 +172,9 @@ export function Header({
 
         <LanguageSwitcher />
 
+        {/* Phones keep this out of the top bar so search and the language codes keep their room. */}
+        <LiveCamNavLink path={pathname} className="hidden sm:block" />
+
         <Button variant="ghost" size="icon" asChild aria-label={localText("Semua kategori")} className="size-10 shrink-0 rounded-none border border-white/40 hover:border-white/80 hover:bg-transparent sm:size-11">
           <Link to="/kategori">
             <LayoutGrid className="size-5" />
@@ -178,7 +182,11 @@ export function Header({
         </Button>
       </div>
 
-      {onWatchPage ? null : <nav
+      {onWatchPage ? (
+        <div className="mx-auto max-w-[1600px] px-3 pb-2 sm:hidden">
+          <LiveCamNavAnchor path={pathname} />
+        </div>
+      ) : <nav
         className={cn(
           // overflow-anchor:none — without it the browser's scroll anchoring
           // compensates for the collapsed row's height change by shifting
@@ -191,6 +199,17 @@ export function Header({
         inert={navHidden}
       >
         <ul className="-mx-3 flex gap-1.5 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
+          <li className="shrink-0 sm:hidden">
+            <a
+              href={STRIPCASH_HREF.nav}
+              target="_blank"
+              rel={STRIPCASH_REL}
+              className={cn(chipClass(false), "gap-1.5")}
+            >
+              <span className="size-1.5 rounded-full bg-[#6fbf8a]" aria-hidden="true" />
+              {STRIPCASH_NAV_LABEL}
+            </a>
+          </li>
           <li className="shrink-0">
             <Link
               to="/"
