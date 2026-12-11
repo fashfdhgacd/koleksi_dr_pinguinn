@@ -1,6 +1,7 @@
 import { publicationDate } from "./publication-date.js";
 import { loadItems } from "./local";
-import { slugOf, sourceLabel } from "./local-shared";
+import { isVidey, slugOf, sourceLabel } from "./local-shared";
+import { isThinVideyPage } from "./thin-videy";
 import { significantLastmod } from "./lastmod.js";
 import { readOwnerEditState } from "./owner-edit-store";
 import { isSeoBlockedId } from "./seo-block";
@@ -101,6 +102,8 @@ async function listBaseEntries(): Promise<SitemapWatchEntry[]> {
   const out: SitemapWatchEntry[] = [];
   for (const it of items) {
     if (!it?.id || seen.has(it.id) || isSeoBlockedId(it.id) || isGoneVideo(it.id)) continue;
+    // Placeholder-titled Videy pages are noindex (thin-videy.ts): keep them out of the sitemap too.
+    if (isThinVideyPage({ id: it.id, title: str(it.title), videy: isVidey(it), description: str(it.ownerDescription) })) continue;
     seen.add(it.id);
     const lastmod = significantLastmod(it.createdAt ?? it.date, undefined) ?? toSitemapLastmod(it.createdAt ?? it.date);
     const entry: SitemapWatchEntry = { id: it.id, published: publicationDate(it.createdAt) ?? publicationDate(it.date) ?? bundledFallbackDate(it.id) };

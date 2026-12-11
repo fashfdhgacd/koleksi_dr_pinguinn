@@ -130,18 +130,13 @@ function pageEntries(
     }
   }
   out.push(urlEntry(`${SITE_ORIGIN}/cari`, { changefreq: "weekly", priority: "0.6", lastmod: "2026-11-05" }));
+  // Keyword collections: only page 1 in the sitemap (deeper pages stay reachable via links).
   for (const landing of landings) {
     out.push(urlEntry(`${SITE_ORIGIN}/cari/${landing.slug}`, { changefreq: "daily", priority: "0.6" }));
-    for (let n = 2; n <= landing.pages; n++) {
-      out.push(urlEntry(`${SITE_ORIGIN}/cari/${landing.slug}/halaman/${n}`, { changefreq: "daily", priority: "0.5" }));
-    }
   }
   out.push(urlEntry(`${SITE_ORIGIN}/en`, { changefreq: "weekly", priority: "0.6", lastmod: "2026-11-13" }));
   for (const landing of enLandings) {
     out.push(urlEntry(`${SITE_ORIGIN}${enHref(landing.slug, 1)}`, { changefreq: "daily", priority: "0.6" }));
-    for (let n = 2; n <= landing.pages; n++) {
-      out.push(urlEntry(`${SITE_ORIGIN}${enHref(landing.slug, n)}`, { changefreq: "daily", priority: "0.5" }));
-    }
   }
   for (const path of LEGAL_PATHS) {
     out.push(urlEntry(`${SITE_ORIGIN}${path}`, { changefreq: "monthly", priority: "0.3", lastmod: STATIC_PAGE_LASTMOD[path] }));
