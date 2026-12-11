@@ -1,9 +1,8 @@
 {
-  "updatedAt": "2026-12-10T12:32:26Z",
+  "updatedAt": "2026-12-11T00:28:03Z",
   "currency": "USD",
   "source": "TrafficStars publisher report (UTC days)",
   "days": [
-    { "date": "2026-11-27", "impressions": 8503, "clicks": 4, "earnings": 0.73 },
     { "date": "2026-11-28", "impressions": 7641, "clicks": 4, "earnings": 0.88 },
     { "date": "2026-11-29", "impressions": 3288, "clicks": 0, "earnings": 0.75 },
     { "date": "2026-11-30", "impressions": 3083, "clicks": 13, "earnings": 0.59 },
@@ -16,11 +15,11 @@
     { "date": "2026-12-07", "impressions": 5185, "clicks": 53, "earnings": 1 },
     { "date": "2026-12-08", "impressions": 5038, "clicks": 53, "earnings": 1.12 },
     { "date": "2026-12-09", "impressions": 2863, "clicks": 48, "earnings": 0.58 },
-    { "date": "2026-12-10", "impressions": 1463, "clicks": 15, "earnings": 0.25 }
+    { "date": "2026-12-10", "impressions": 3315, "clicks": 45, "earnings": 0.62 },
+    { "date": "2026-12-11", "impressions": 74, "clicks": 0, "earnings": 0.01 }
   ],
   "spotNames": {"5210853":"kdp grid 300x250 (300x100 A)","5210854":"kdp grid 300x250 (300x100 B)","5210855":"kdp grid 300x250 (Native)","5210856":"kdp grid 300x250 (300x250)","5210859":"kdp videy popunder","5210886":"kdp videy preroll","5211537":"kdp watch inpage push","5211538":"kdp watch video slider","5219218":"beners (300x100 A)","5219219":"beners (300x100 B)","5219220":"beners (Native)","5219221":"beners (300x250)","5219228":"bener (300x100)","5219229":"bener (Native)"},
   "spots": [
-    {"date":"2026-11-27","spots":[{"id":"5210859","impressions":2325,"clicks":0,"earnings":0.66},{"id":"5219229","impressions":1541,"clicks":0,"earnings":0.02},{"id":"5219218","impressions":1307,"clicks":0,"earnings":0.01},{"id":"5219219","impressions":1304,"clicks":1,"earnings":0.01},{"id":"5219228","impressions":703,"clicks":0,"earnings":0},{"id":"5219220","impressions":648,"clicks":0,"earnings":0.01},{"id":"5219221","impressions":631,"clicks":3,"earnings":0.02},{"id":"5210886","impressions":44,"clicks":0,"earnings":0}]},
     {"date":"2026-11-28","spots":[{"id":"5210859","impressions":3586,"clicks":0,"earnings":0.83},{"id":"5219218","impressions":966,"clicks":1,"earnings":0.01},{"id":"5219219","impressions":964,"clicks":0,"earnings":0.01},{"id":"5219229","impressions":938,"clicks":3,"earnings":0.01},{"id":"5219228","impressions":439,"clicks":0,"earnings":0},{"id":"5219221","impressions":432,"clicks":0,"earnings":0.01},{"id":"5219220","impressions":282,"clicks":0,"earnings":0},{"id":"5210886","impressions":34,"clicks":0,"earnings":0}]},
     {"date":"2026-11-29","spots":[{"id":"5210859","impressions":3262,"clicks":0,"earnings":0.75},{"id":"5210886","impressions":19,"clicks":0,"earnings":0},{"id":"5219229","impressions":4,"clicks":0,"earnings":0},{"id":"5219220","impressions":3,"clicks":0,"earnings":0}]},
     {"date":"2026-11-30","spots":[{"id":"5210859","impressions":2542,"clicks":0,"earnings":0.58},{"id":"5211537","impressions":481,"clicks":13,"earnings":0.01},{"id":"5210886","impressions":38,"clicks":0,"earnings":0},{"id":"5219229","impressions":11,"clicks":0,"earnings":0},{"id":"5219221","impressions":8,"clicks":0,"earnings":0},{"id":"5219220","impressions":3,"clicks":0,"earnings":0}]},
@@ -33,6 +32,7 @@
     {"date":"2026-12-07","spots":[{"id":"5210859","impressions":3600,"clicks":0,"earnings":0.94},{"id":"5211537","impressions":1585,"clicks":53,"earnings":0.06}]},
     {"date":"2026-12-08","spots":[{"id":"5210859","impressions":3398,"clicks":0,"earnings":1.05},{"id":"5211537","impressions":1640,"clicks":53,"earnings":0.07}]},
     {"date":"2026-12-09","spots":[{"id":"5210859","impressions":1940,"clicks":0,"earnings":0.51},{"id":"5211537","impressions":923,"clicks":48,"earnings":0.06}]},
-    {"date":"2026-12-10","spots":[{"id":"5210859","impressions":919,"clicks":0,"earnings":0.22},{"id":"5211537","impressions":544,"clicks":15,"earnings":0.03}]}
+    {"date":"2026-12-10","spots":[{"id":"5210859","impressions":2127,"clicks":0,"earnings":0.55},{"id":"5211537","impressions":1188,"clicks":45,"earnings":0.07}]},
+    {"date":"2026-12-11","spots":[{"id":"5210859","impressions":46,"clicks":0,"earnings":0.01},{"id":"5211537","impressions":28,"clicks":0,"earnings":0}]}
   ]
 }
