@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -30,6 +30,11 @@ const {
   popsLeft,
   popWaitMs,
   WYNQ_PATH,
+  warmPopProbe,
+  resetPopProbe,
+  brandUsable,
+  PROBE_URLS,
+  LATE_CLOSE_MS,
 } = await import("./card-popunder.ts");
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; clear(): void };
 
@@ -542,4 +547,145 @@ test("sources: ExoClick zone is not a satellite zone, only the tap paths open it
   assert.equal(client.includes('"pop_w1"'), true);
   assert.equal(client.includes('"tap_e"'), true);
   assert.equal(client.includes('"tap_r"'), true);
+});
+
+
+// ---- Dec 11, 2026: dead-brand detection (reach probe + late close) ----
+
+const ok204 = async () => new Response(null, { status: 204 });
+const netErr = async () => {
+  throw new TypeError("Failed to fetch");
+};
+
+test("probe: only domain roots are probed, HEAD no-cors, never the ad links", async () => {
+  resetPopProbe();
+  const calls: { url: string; init?: RequestInit }[] = [];
+  await warmPopProbe(async (url, init) => {
+    calls.push({ url, init });
+    return new Response(null);
+  });
+  assert.deepEqual(calls.map((c) => c.url).sort(), [PROBE_URLS.exo, PROBE_URLS.ts].sort());
+  for (const c of calls) {
+    assert.equal(c.init?.method, "HEAD");
+    assert.equal(c.init?.mode, "no-cors");
+    assert.equal(c.init?.credentials, "omit");
+    assert.ok(!c.url.includes("link.php") && !c.url.includes("/direct/"), c.url);
+  }
+  // Runs once per page.
+  await warmPopProbe(async (url) => {
+    calls.push({ url });
+    return new Response(null);
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(firePop("prbok000001", POP_MAX_OTHER, "IndoAV"), "ok");
+  resetPopProbe();
+});
+
+test("probe: TrafficStars domain blocked -> the tap goes straight to ExoClick (TS never opened)", async () => {
+  resetPopProbe();
+  await warmPopProbe(async (url) => (url === PROBE_URLS.ts ? netErr() : ok204()));
+  assert.equal(brandUsable("ts"), false);
+  assert.equal(firePop("prbts000001", POP_MAX_OTHER, "IndoAV"), "exo");
+  assert.deepEqual(opened, [EXO_URL]);
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"]);
+  resetPopProbe();
+});
+
+test("probe: both ad domains blocked -> Wynq, still one tab", async () => {
+  resetPopProbe();
+  await warmPopProbe(netErr);
+  assert.equal(firePop("prbboth0001", POP_MAX_OTHER, "UserBokep"), "wynq");
+  assert.deepEqual(opened, [WYNQ_PATH]);
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_w1"]);
+  resetPopProbe();
+});
+
+test("probe: ExoClick blocked but TrafficStars fine -> TrafficStars as before", async () => {
+  resetPopProbe();
+  await warmPopProbe(async (url) => (url === PROBE_URLS.exo ? netErr() : ok204()));
+  assert.equal(firePop("prbexo00001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(opened.length, 1);
+  assert.ok(opened[0].includes(TS_HOST));
+  resetPopProbe();
+});
+
+test("probe: offline or not finished = unknown, TrafficStars is still tried first", async () => {
+  resetPopProbe();
+  (globalThis as unknown as { navigator: { onLine?: boolean } }).navigator.onLine = false;
+  await warmPopProbe(netErr);
+  (globalThis as unknown as { navigator: { onLine?: boolean } }).navigator.onLine = true;
+  assert.equal(brandUsable("ts"), true);
+  assert.equal(firePop("prboff00001", POP_MAX_OTHER, "IndoAV"), "ok");
+  resetPopProbe();
+  void warmPopProbe(() => new Promise(() => {}));
+  assert.equal(firePop("prbpend0001", POP_MAX_OTHER, "IndoAV"), "ok");
+  resetPopProbe();
+});
+
+test("late close: a TrafficStars tab killed by a blocker gives the slot back and the next tap gets ExoClick", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    resetPopProbe();
+    const id = "lateclose01";
+    const tsTab = { opener: {}, closed: false };
+    openImpl = (url) => (url.includes(TS_HOST) ? tsTab : { opener: {}, closed: false });
+    let rearmed = 0;
+    assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV", () => rearmed++), "ok");
+    assert.equal(canPop(id, POP_MAX_OTHER), false);
+    tsTab.closed = true; // blocker closes it a moment later
+    mock.timers.tick(LATE_CLOSE_MS);
+    assert.equal(rearmed, 1);
+    assert.equal(canPop(id, POP_MAX_OTHER), true, "slot given back");
+    assert.equal(brandUsable("ts"), false);
+    assert.ok(events().includes("pop_lc"));
+    opened = [];
+    assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "exo");
+    assert.deepEqual(opened, [EXO_URL], "TrafficStars is skipped, ExoClick opens");
+    assert.equal(canPop(id, POP_MAX_OTHER), false, "still one popunder per video");
+    // A new page in the same browser remembers it (localStorage), other videos skip TS too.
+    resetPopProbe();
+    opened = [];
+    assert.equal(firePop("lateclose02", POP_MAX_OTHER, "IndoAV"), "exo");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("late close: a tab still open after the check changes nothing", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    resetPopProbe();
+    const id = "lateopen001";
+    let rearmed = 0;
+    openImpl = () => ({ opener: {}, closed: false });
+    assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV", () => rearmed++), "ok");
+    mock.timers.tick(LATE_CLOSE_MS);
+    assert.equal(rearmed, 0);
+    assert.equal(canPop(id, POP_MAX_OTHER), false);
+    assert.equal(brandUsable("ts"), true);
+    assert.equal(events().includes("pop_lc"), false);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("late close: Videy pop #2 killed -> count goes back to 1, not reset to 0", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    resetPopProbe();
+    const id = "latevidey01";
+    openImpl = () => ({ opener: {}, closed: false });
+    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+    mock.timers.tick(LATE_CLOSE_MS);
+    now += POP_MIN_GAP_MS;
+    const tab = { opener: {}, closed: false };
+    openImpl = () => tab;
+    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+    tab.closed = true;
+    mock.timers.tick(LATE_CLOSE_MS);
+    const mem = JSON.parse(localStorage.getItem("kdp_pop_v2") || "[]") as { id: string; n: number }[];
+    assert.equal(mem.find((e) => e.id === id)?.n, 1);
+  } finally {
+    mock.timers.reset();
+  }
 });

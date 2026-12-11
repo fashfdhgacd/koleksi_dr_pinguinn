@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { POP_MEMORY_MAX, POP_MEMORY_TTL_MS, parsePopMemory, popEntry, prunePopMemory, recordPop } from "./pop-memory.ts";
+import { POP_MEMORY_MAX, POP_MEMORY_TTL_MS, parsePopMemory, popEntry, prunePopMemory, recordPop, unrecordPop } from "./pop-memory.ts";
 
 const T = 1_700_000_000_000;
 
@@ -36,4 +36,17 @@ test("parsePopMemory ignores malformed or expired data", () => {
   const raw = JSON.stringify([{ id: "a", n: 1, at: T }, { id: "", n: 1, at: T }, { id: "b", n: "x", at: T }, { id: "old", n: 1, at: T - POP_MEMORY_TTL_MS }]);
   assert.deepEqual(parsePopMemory(raw, T).map((e) => e.id), ["a"]);
   assert.equal(prunePopMemory([{ id: "a", n: 1, at: T }], T + POP_MEMORY_TTL_MS).length, 0);
+});
+
+test("unrecordPop gives back the last pop: first pop removes the entry, a later one restores the previous count", () => {
+  const one = recordPop([], "a", T);
+  assert.deepEqual(unrecordPop(one, "a", null, T + 1), []);
+  const prev = popEntry(one, "a", T + 10);
+  const two = recordPop(one, "a", T + 10);
+  const back = unrecordPop(two, "a", prev, T + 11);
+  assert.deepEqual(back, [{ id: "a", n: 1, at: T }]);
+  // Other videos are untouched; an unknown video is a no-op.
+  const mixed = recordPop(two, "b", T + 12);
+  assert.deepEqual(unrecordPop(mixed, "c", null, T + 13), mixed);
+  assert.equal(popEntry(unrecordPop(mixed, "b", null, T + 13), "a", T + 13)?.n, 2);
 });

@@ -36,6 +36,7 @@ export type PlayerLogEvent =
   | "pop_w6"
   | "pop_f1"
   | "pop_f2"
+  | "pop_lc"
   | "tap_e"
   | "tap_r"
   | "pre_req"
