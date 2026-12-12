@@ -1,6 +1,6 @@
 {
   "description": "Pengunjung harian per sumber (AKTUAL dari D1 koleksi-analytics, hari WIB). sources = visitor_id unik per hari menurut referrer kunjungan pertama hari itu; 'internal' = referrer domain sendiri. Bukan request Cloudflare. Data mulai 2026-10-05 11:03 WIB (sebelumnya tidak tercatat). Diisi .github/workflows/traffic-monitor.yml.",
-  "updatedAt": "2026-12-11T09:10:32Z",
+  "updatedAt": "2026-12-12T09:28:31Z",
   "timezone": "Asia/Jakarta (WIB)",
   "days": {
     "2026-10-05": {
@@ -1814,32 +1814,64 @@
     },
     "2026-12-11": {
       "sources": {
-        "brave": 20,
-        "direct": 8,
-        "google": 30,
-        "internal": 266,
-        "justpaste": 208,
-        "other": 46,
-        "tube_ref": 7,
+        "brave": 29,
+        "direct": 11,
+        "google": 44,
+        "internal": 433,
+        "justpaste": 325,
+        "other": 73,
+        "tube_ref": 9,
         "x": 1,
-        "yandex": 23
+        "yandex": 36
       },
       "sources_id": {
-        "brave": 20,
+        "brave": 27,
         "direct": 1,
-        "google": 6,
-        "internal": 164,
-        "justpaste": 167,
-        "other": 24,
-        "tube_ref": 1,
+        "google": 9,
+        "internal": 269,
+        "justpaste": 265,
+        "other": 37,
+        "tube_ref": 2,
         "x": 1,
-        "yandex": 3
+        "yandex": 5
       },
-      "unique_visitors": 300,
-      "pageviews": 3901,
-      "new": 389,
-      "returning": 220,
-      "landing_visitors": 609,
+      "unique_visitors": 1073,
+      "pageviews": 13030,
+      "new": 633,
+      "returning": 328,
+      "landing_visitors": 961
+    },
+    "2026-12-12": {
+      "sources": {
+        "bing": 1,
+        "brave": 34,
+        "direct": 16,
+        "duckduckgo": 1,
+        "google": 25,
+        "internal": 432,
+        "justpaste": 254,
+        "other": 56,
+        "tube_ref": 13,
+        "x": 2,
+        "yandex": 28
+      },
+      "sources_id": {
+        "bing": 1,
+        "brave": 26,
+        "direct": 1,
+        "google": 7,
+        "internal": 256,
+        "justpaste": 205,
+        "other": 27,
+        "tube_ref": 3,
+        "x": 1,
+        "yandex": 1
+      },
+      "unique_visitors": 248,
+      "pageviews": 2544,
+      "new": 594,
+      "returning": 268,
+      "landing_visitors": 862,
       "partial": true
     }
   }
