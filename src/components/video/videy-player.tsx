@@ -3,7 +3,7 @@ import type { VideoDetail } from "@/lib/catalog/types";
 import { videyFileOf } from "@/lib/catalog/embed";
 import { sendPlayerLog } from "@/lib/player-log-client";
 import { popTap } from "@/components/ts-videy-popunder";
-import { warmPopProbe } from "@/components/card-popunder";
+import { clearLegacyPopBad } from "@/components/card-popunder";
 import { PopTapLayer } from "@/components/tap-popunder";
 
 /**
@@ -100,9 +100,9 @@ export function VideyPlayer({ item }: { item: VideoDetail }) {
 
   // New video (SPA navigation, e.g. Tonton juga): the old video is stopped and unloaded,
   // back to the poster.
-  // Poster tap pops before the control layer mounts: probe the ad domains as soon as the player shows.
+  // Poster tap pops before the control layer mounts: drop the stale PR #372 kdp_pop_bad key as soon as the player shows.
   useEffect(() => {
-    void warmPopProbe();
+    clearLegacyPopBad();
   }, []);
 
   useEffect(() => {

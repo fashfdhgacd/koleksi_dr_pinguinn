@@ -104,3 +104,33 @@ test("pageButtons shows first, last and around the current page", () => {
   assert.deepEqual(pageButtons(10, 20), [1, 2, 0, 9, 10, 11, 0, 19, 20]);
   assert.deepEqual(pageButtons(1, 20), [1, 2, 0, 19, 20]);
 });
+
+test("mergeWatched clamps per video: a brand count can never exceed what was opened, TrafficStars never negative", () => {
+  // Dec 11-12 2026 (PR #372 retries): pop_x / pop_w were logged without their pop_n.
+  const rows = mergeWatched([], [
+    { id: "legacy1", n: 1, exo: 1, wynq: 1 },
+    { id: "legacy2", n: 2, exo: 0, wynq: 5 },
+    { id: "legacy3", n: 3, exo: 9, wynq: 9 },
+    { id: "fine", n: 5, exo: 1, wynq: 2 },
+  ]);
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  for (const r of rows) {
+    const o = popOutcomes(r.pops, r.popsExo, r.popsFail, r.popsWynq);
+    assert.ok(o.ts >= 0 && r.popsExo + r.popsWynq <= r.pops, r.id);
+    assert.equal(o.ts + o.exo + o.wynq, r.pops, r.id + " outcomes add up to opened");
+  }
+  assert.deepEqual([by.legacy1.popsExo, by.legacy1.popsWynq], [1, 0]);
+  assert.deepEqual([by.legacy2.popsExo, by.legacy2.popsWynq], [0, 2]);
+  assert.deepEqual([by.legacy3.popsExo, by.legacy3.popsWynq], [3, 0]);
+  assert.deepEqual(popOutcomes(by.fine.pops, by.fine.popsExo, 0, by.fine.popsWynq), { ts: 2, exo: 1, wynq: 2, fail: 0 });
+});
+
+test("popunder SQL clamps per video (day, host, id) before summing", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const d1 = read("./stats14-d1.ts");
+  assert.ok(d1.includes("sum(min(exo, n)) as exo"));
+  assert.ok(d1.includes("sum(min(wynq, max(0, n - min(exo, n)))) as wynq"));
+  assert.ok(d1.includes("group by day, host, id"), "readPopDays groups per video first");
+  assert.ok(read("../routes/api/owner-videos.ts").includes("group by day, host, id"), "/pemilik per-video list groups per video first");
+});

@@ -529,8 +529,9 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
       pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
       for (const r of extras.pops) {
         const n = Math.max(0, Number(r.n) || 0);
-        const exo = Math.max(0, Number(r.exo) || 0);
-        const wynq = Math.max(0, Number(r.wynq) || 0);
+        // Per row: a brand can never exceed what was opened (TrafficStars = n - exo - wynq stays >= 0).
+        const exo = Math.min(n, Math.max(0, Number(r.exo) || 0));
+        const wynq = Math.min(Math.max(0, n - exo), Math.max(0, Number(r.wynq) || 0));
         const fail = Math.max(0, Number(r.fail) || 0);
         const tap = Math.max(0, Number(r.tap) || 0);
         const revisit = Math.max(0, Number(r.revisit) || 0);
