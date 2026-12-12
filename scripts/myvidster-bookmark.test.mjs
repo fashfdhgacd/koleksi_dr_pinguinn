@@ -4,7 +4,7 @@ import {
   CONTENT_META_HETERO, DEFAULT_CHANNEL_ID, DEFAULT_USER_ID, MAX_PER_RUN, PRIVATE_ADULT,
   bookmarkedIdsFromState, bookmarkedIdsFromVideos, buildBookmark, catalogWatchId, categoryOf,
   compareWithinCategory, isIndoAv, pickNext, resolveChannelId, resolveUserId, skipReason,
-  startIndexFor, tagsOf, thumbnailOf, watchUrl,
+  startIndexFor, tagsOf, thumbnailOf, watchUrl, cleanTitle, discoveryTags,
 } from "./lib/myvidster-bookmark-lib.mjs";
 
 const ok = (over = {}) => ({
@@ -18,11 +18,18 @@ const ok = (over = {}) => ({
   ...over,
 });
 
-test("watchUrl is the canonical /watch page with no UTM and no /en", () => {
-  assert.equal(watchUrl("Ab_1"), "https://koleksidrpinguin.com/watch/Ab_1");
-  assert.equal(watchUrl("lu-abc/def"), "https://koleksidrpinguin.com/watch/lu-abc%2Fdef");
+test("watchUrl is the English /en/watch page with no UTM", () => {
+  assert.equal(watchUrl("Ab_1"), "https://koleksidrpinguin.com/en/watch/Ab_1");
+  assert.equal(watchUrl("lu-abc/def"), "https://koleksidrpinguin.com/en/watch/lu-abc%2Fdef");
   assert.ok(!watchUrl("Ab_1").includes("utm_"));
-  assert.ok(!watchUrl("Ab_1").includes("/en/"));
+});
+
+test("cleanTitle shows a repeated leading code once; discoveryTags adds English words", () => {
+  assert.equal(cleanTitle("DVAJ 746 DVAJ 746 Obsesi Budak Birahi - koleksidrpinguin.com"), "DVAJ 746 Obsesi Budak Birahi - koleksidrpinguin.com");
+  assert.equal(cleanTitle("Cici  Cantik   Nyepong"), "Cici Cantik Nyepong");
+  assert.equal(cleanTitle("Ahh Ahh seru"), "Ahh Ahh seru");
+  assert.equal(discoveryTags({ category: "jav", tags: ["jav", "ssis"] }), "jav ssis asian japanese");
+  assert.equal(discoveryTags({ category: "lainnya" }), "lainnya asian amateur");
 });
 
 test("catalogWatchId reads koleksidrpinguin.com watch URLs, including ?v=13", () => {
@@ -116,10 +123,10 @@ test("buildBookmark: adult public, hetero flag, canonical url, real thumb, no to
   assert.equal(body.channel_id, 4928921);
   assert.equal(body.private, PRIVATE_ADULT);
   assert.equal(body.content_meta, CONTENT_META_HETERO);
-  assert.equal(body.url, "https://koleksidrpinguin.com/watch/abc123");
+  assert.equal(body.url, "https://koleksidrpinguin.com/en/watch/abc123");
   assert.equal(body.title, "Cici Cantik Jago Nyepong - koleksidrpinguin.com");
   assert.equal(body.thumbnail, "https://cdn.example.com/abc123.jpg");
-  assert.equal(body.tags, "lainnya indo");
+  assert.equal(body.tags, "lainnya indo asian amateur");
   assert.ok(!body.url.includes("SECRET"));
   assert.ok(!body.url.includes("utm_"));
 });

@@ -7,8 +7,8 @@
  * site + Bluesky blocklists (scripts/lib/bluesky-post-lib.mjs) and the English blocklist.
  */
 import { baseTitle, blockReason, englishBlockReason } from "./bluesky-post-lib.mjs";
-import { watchPathOf } from "./watch-slugs.mjs";
 import { toEnglishTitle } from "./bluesky-english.mjs";
+import { categoryLabel, enWatchUrl } from "./poster-common.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
 export const AUTHOR_NAME = "Koleksi Dr. Pinguin";
@@ -20,8 +20,7 @@ export const MIN_ITEMS = 4;
 export const NEW_DAYS = 5;
 
 export function watchUrl(id) {
-  const q = new URLSearchParams({ utm_source: "telegraph", utm_medium: "referral", utm_campaign: "organic" });
-  return `${ORIGIN}/en${watchPathOf(id)}?${q}`;
+  return enWatchUrl(id, { utm_source: "telegraph", utm_medium: "referral", utm_campaign: "organic" });
 }
 
 function durationText(sec) {
@@ -71,7 +70,7 @@ export function pickItems(items, liveIds, state, now = Date.now()) {
     if (titles.has(key) || titles.has(en.toLowerCase())) continue;
     titles.add(key);
     titles.add(en.toLowerCase());
-    picked.push({ id, title: en, duration: it.duration });
+    picked.push({ id, title: en, duration: it.duration, label: categoryLabel(it) });
   }
   return { items: picked, skipped };
 }
@@ -85,16 +84,27 @@ export function pageDate(now = new Date()) {
 /** Telegraph createPage fields (title + Node[] content). */
 export function buildPage(picked, now = new Date()) {
   const date = pageDate(now);
-  const title = `New Asian Amateur Videos – ${date}`;
+  // Group by category label (biggest group first): the page title and the section headings carry the
+  // words people search for ("Malay", "Japanese JAV", ...).
+  const groups = new Map();
+  for (const it of picked) {
+    const label = it.label || "Asian amateur";
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(it);
+  }
+  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  const top = ordered.slice(0, 2).map(([l]) => l);
+  const title = top.length ? `New Asian Amateur Videos: ${top.join(" & ")} – ${date}` : `New Asian Amateur Videos – ${date}`;
+  const li = (it) => {
+    const dur = durationText(it.duration);
+    return { tag: "li", children: [{ tag: "a", attrs: { href: watchUrl(it.id) }, children: [it.title] }, ...(dur ? [` (${dur})`] : [])] };
+  };
   const content = [
     { tag: "p", children: [`${picked.length} new free 18+ videos added to Koleksi Dr. Pinguin on ${date}. Indonesian, Malay and Asian clips, streaming in the browser, no sign-up. All performers are adults.`] },
-    {
-      tag: "ol",
-      children: picked.map((it) => {
-        const dur = durationText(it.duration);
-        return { tag: "li", children: [{ tag: "a", attrs: { href: watchUrl(it.id) }, children: [it.title] }, ...(dur ? [` (${dur})`] : [])] };
-      }),
-    },
+    ...ordered.flatMap(([label, list]) => [
+      ...(ordered.length > 1 ? [{ tag: "h4", children: [label] }] : []),
+      { tag: "ol", children: list.map(li) },
+    ]),
     { tag: "p", children: ["More videos, updated daily: ", { tag: "a", attrs: { href: `${ORIGIN}/en?utm_source=telegraph&utm_medium=referral&utm_campaign=organic` }, children: ["koleksidrpinguin.com"] }] },
   ];
   return { title, content };

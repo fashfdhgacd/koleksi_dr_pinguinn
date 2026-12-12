@@ -5,7 +5,7 @@
  * One run = at most 10 public catalog videos (live in the public sitemap, not hidden/locked,
  * not bookmarked before), interleaved across categories (rotated start each run; IndoAV host first
  * within a category). Bookmarks go to the owner's "Collection Dr. Pinguin Porn, M.S.B." channel
- * via POST ?action=bookmark_video (private=2 adult public, content_meta=1, canonical /watch URL,
+ * via POST ?action=bookmark_video (private=2 adult public, content_meta=1, English /en/watch URL,
  * no UTM). Dedupe against live MyVidster user_videos and data/myvidster-bookmarked.json (committed
  * by the workflow, [skip ci]).
  *

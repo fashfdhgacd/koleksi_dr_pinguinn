@@ -40,4 +40,12 @@ describe("nostr-lib", () => {
     assert.ok(n.content.includes(watchUrl("abc")));
     assert.ok(!/img|\.jpg|\.png/i.test(n.content));
   });
+
+  it("links the English watch page and tags by category", () => {
+    assert.equal(watchUrl("abc"), "https://koleksidrpinguin.com/en/watch/abc?utm_source=nostr&utm_medium=social&utm_campaign=organic");
+    const n = buildNote({ id: "abc", category: "jav", title: "SSIS 123 Ayu Sakura - koleksidrpinguin.com" });
+    assert.deepEqual(n.tags.filter((t) => t[0] === "t").map((t) => t[1]), ["nsfw", "jav", "japanese", "porn", "18plus"]);
+    assert.ok(n.content.endsWith("#nsfw #jav #japanese #porn #18plus"));
+    assert.ok(n.content.startsWith("Japanese JAV clip: SSIS 123 Ayu Sakura"));
+  });
 });

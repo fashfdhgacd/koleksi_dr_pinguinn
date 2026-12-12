@@ -2,7 +2,7 @@
 # scripts/myvidster-bookmark.mjs pilih video BARU yang publik (ada di sitemap live),
 # bukan hidden/locked, belum ada di akun MyVidster; bookmark ke channel
 # "Collection Dr. Pinguin Porn, M.S.B." (channel_id 4928921) lewat API.
-# URL kanonik /watch/{id} tanpa UTM. State data/myvidster-bookmarked.json
+# URL Inggris /en/watch/{id}/{slug} tanpa UTM; judul placeholder Videy, minor-locked dan tema berisiko dilewati; tag Inggris ditambahkan. State data/myvidster-bookmarked.json
 # di-commit pakai [skip ci].
 # Secret: MYVIDSTER_API_KEY (kunci API dari https://www.myvidster.com/user/options).
 # Opsional (repo Variables): MYVIDSTER_USER_ID, MYVIDSTER_CHANNEL_ID.

@@ -1,4 +1,6 @@
-import { watchPathOf } from "./watch-slugs.mjs";
+import { enWatchUrl, hashtagsFor, isPlaceholderTitle } from "./poster-common.mjs";
+import { isLockedMinorId, lockedMinorReason } from "../../src/lib/catalog/minor-lock.js";
+import { uploadModeration } from "../../src/lib/catalog/moderation.js";
 /**
  * Pure helpers for scripts/myvidster-bookmark.mjs (tested in scripts/myvidster-bookmark.test.mjs).
  * No network, no secrets.
@@ -19,9 +21,9 @@ export const GAP_MS = 4000;
 export const PRIVATE_ADULT = 2;
 export const CONTENT_META_HETERO = 1;
 
-/** Canonical watch URL: no UTM, no /en (the site has no /en/watch route). */
+/** English watch URL (/en/watch/<id>/<slug>, no UTM): MyVidster visitors are mostly foreign. */
 export function watchUrl(id) {
-  return `${ORIGIN}${watchPathOf(id)}`;
+  return enWatchUrl(id);
 }
 
 /**
@@ -55,6 +57,21 @@ export function thumbnailOf(item, posters = {}) {
   if (/^https:\/\//i.test(t)) return t;
   if (t.startsWith("//")) return `https:${t}`;
   return "";
+}
+
+/** Repeated leading words ("DVAJ 746 DVAJ 746 Obsesi ...") shown once; collapse whitespace. */
+export function cleanTitle(title) {
+  const t = String(title || "").replace(/\s+/g, " ").trim();
+  const m = t.match(/^(.{3,40}?)\s+\1(?=\s|$)/i);
+  return m && /\d/.test(m[1]) ? t.replace(m[0], m[1]) : t; // only codes ("DVAJ 746"), never words like "Ahh Ahh"
+}
+
+/** Catalog tags plus English discovery words (category-based, e.g. "jav japanese asian") for foreign searchers. */
+export function discoveryTags(item) {
+  const have = tagsOf(item);
+  const seen = new Set(have.split(" ").filter(Boolean).map((w) => w.toLowerCase()));
+  const extra = hashtagsFor(item, { base: ["asian"], max: 4 }).filter((w) => !seen.has(w));
+  return [have, ...extra].filter(Boolean).join(" ");
 }
 
 /** Tags string from category + catalog tags. */
@@ -94,8 +111,44 @@ export function skipReason(item) {
   if (item.hidden || item.hidden_reason) return "hidden";
   if (item.title_hold) return "title_hold";
   if (item.locked) return "locked";
+  const raw = String(item.title || "");
+  // Bot placeholder Videy titles are noindex / not in the sitemap: nothing to bookmark.
+  if (isPlaceholderTitle(raw)) return "placeholder-videy";
+  // Hard-locked minor / school-themed titles and anything moderation would hide or hold for review.
+  if (isLockedMinorId(item.id) || lockedMinorReason(raw)) return "minor-locked";
+  const mod = uploadModeration(raw, { category: item.category });
+  if (mod.hide) return `moderation:${mod.hide}`;
+  if (mod.review) return "review-pending";
+  const cat = String(item.category || "").toLowerCase();
+  if (RISK_CATEGORIES.has(cat) || cat.startsWith("ai-gay")) return `kategori ${cat}`;
+  const m = raw.match(RISK_RE);
+  if (m) return `kata "${m[0].toLowerCase()}"`;
+  if (UNDER_AGE_RE.test(raw)) return "angka umur";
   return "";
 }
+
+/** Categories never bookmarked (age / school / amateur-leak themes). */
+const RISK_CATEGORIES = new Set(["teen-18", "college-18", "abg", "sma", "pelajar", "kosan", "selebgram", "tiktok"]);
+/**
+ * MyVidster is an adult bookmark library, so only the high-risk themes are left out: voyeur /
+ * hidden camera, leaks, non-consent, school / age words, family-role (incest-theme) words.
+ */
+const RISK_RE = new RegExp(
+  "(?:^|[^\\p{L}\\p{N}])(?:" +
+    [
+      "ngintip\\w*", "intip\\w*", "mengintip", "voyeur\\w*", "peeping", "hidden\\s*cam\\w*", "spy\\s*cam\\w*", "kamera\\s+tersembunyi", "cctv",
+      "bocor\\w*", "leak\\w*", "kesebar", "tersebar", "disebar\\w*",
+      "perkosa\\w*", "diperkosa", "rape\\w*", "paksa\\w*", "dipaksa", "forced", "chikan", "molest\\w*", "dibius", "drugged", "pingsan", "non-?consent\\w*",
+      "sekolah", "school\\w*", "student\\w*", "siswi?", "murid", "pelajar", "seragam", "smp", "smk", "jk", "joshi\\w*", "kyoushitsu", "classroom", "osis", "pramuka",
+      "abg", "abege", "teen\\w*", "bocil", "bocah", "loli\\w*", "underage", "under\\s*age", "minor", "belia", "perawan", "virgin", "kids?", "child\\w*", "dedek", "adek",
+      "ayah\\w*", "bapak\\w*", "papa\\w*", "papi", "mama\\w*", "mami", "ibu\\w*", "emak", "kakak\\w*", "adik\\w*", "anak\\w*", "keponakan", "ponakan", "paman", "bibi", "incest", "inses", "sedarah",
+      "haha", "okaa\\w*", "oyako", "imouto", "otouto", "onii\\w*", "onee\\w*", "mertua", "menantu", "tiri\\w*", "step\\w*", "mother\\w*", "daughter\\w*", "sister\\w*", "brother\\w*", "father\\w*", "sibling\\w*", "nephew", "niece",
+    ].join("|") +
+    ")(?![\\p{L}\\p{N}])",
+  "iu",
+);
+/** Under-18 age numbers in the title ("17yo", "16 tahun"). */
+const UNDER_AGE_RE = /\b(?:[1-9]|1[0-7])\s?(?:yo|y\.?o\.?|years?\s?old|tahun|thn)\b/i;
 
 export function bookmarkedIdsFromState(state) {
   return new Set((state?.bookmarked || []).map((b) => String(b.id || b)).filter(Boolean));
@@ -256,8 +309,8 @@ export function pickNext(items, liveIds, bookmarkedIds, { limit = MAX_PER_RUN, s
 /** POST body for bookmark_video. Caller injects user_id / token / channel_id. */
 export function buildBookmark(item, { userId, token, channelId, posters = {} } = {}) {
   const thumb = thumbnailOf(item, posters);
-  const tags = tagsOf(item);
-  const title = String(item?.title || "").trim();
+  const tags = discoveryTags(item);
+  const title = cleanTitle(item?.title);
   const body = {
     user_id: userId,
     token,

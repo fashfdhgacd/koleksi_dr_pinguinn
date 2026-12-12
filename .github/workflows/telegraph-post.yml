@@ -1,4 +1,4 @@
-# Telegraph (telegra.ph) auto-post: 1 halaman Inggris per hari (sekitar 16.20 WIB), berisi maksimal
+# Telegraph (telegra.ph) auto-post: maks 1 halaman Inggris per run, 2 run per hari (sekitar 16.20 dan 04.20 WIB; run tanpa minimal 4 video baru tidak posting), berisi maksimal
 # 12 video publik baru (lolos blocklist situs + Bluesky + Inggris), link /en/watch/{id} + UTM
 # utm_source=telegraph. Teks dan link saja, tanpa thumbnail. Tanpa secret: author anonim dibuat
 # lewat API publik createAccount tiap run. State data/telegraph-posted.json di-commit pakai [skip ci].
@@ -6,7 +6,7 @@ name: Telegraph post
 
 on:
   schedule:
-    - cron: "23 9 * * *"
+    - cron: "23 9,21 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

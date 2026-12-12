@@ -1,4 +1,4 @@
-# Nostr auto-post: tiap 8 jam, tepat 1 catatan per run (~3/hari). Nostr tidak butuh akun: identitas = keypair.
+# Nostr auto-post: tiap 4 jam, tepat 1 catatan per run (~6/hari). Nostr tidak butuh akun: identitas = keypair.
 # scripts/nostr-post.mjs pilih video baru yang publik (aturan sama dengan Bluesky: live di sitemap,
 # blocklist ketat, belum pernah diposting) dan kirim sebagai teks + link Inggris (utm_source=nostr)
 # dengan content-warning NSFW ke beberapa relay publik. Teks dan link saja, tanpa thumbnail.
@@ -8,7 +8,7 @@ name: Nostr post
 
 on:
   schedule:
-    - cron: "53 */8 * * *"
+    - cron: "53 */4 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

@@ -3,16 +3,20 @@
  * No network, no secrets.
  */
 import { uploadModeration } from "../../src/lib/catalog/moderation.js";
-import { watchPathOf } from "./watch-slugs.mjs";
 import { reviewPendingReason, titleReviewReason } from "../../src/lib/catalog/review-pending.js";
 import { titleHold } from "../../src/lib/bot/title-hold.js";
 import { toEnglishTitle } from "./bluesky-english.mjs";
+import { isLockedMinorId, lockedMinorReason } from "../../src/lib/catalog/minor-lock.js";
+import { categoryLabel, enWatchUrl, hashtagsFor, isPlaceholderTitle } from "./poster-common.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
 export const MAX_PER_DAY = 6;
 /** Only videos added in the last NEW_DAYS days are "new". */
 export const NEW_DAYS = 4;
 export const POST_LABEL = "porn";
+/** Bluesky discovery hashtags: #nsfw plus the category words (at most 3 per post, anti-spam). */
+export const HASHTAG_BASE = ["nsfw"];
+export const MAX_HASHTAGS = 3;
 
 /**
  * Extra Bluesky-only blocklist on top of the site's own title checks: leak / non-consent wording,
@@ -77,6 +81,10 @@ export function blockReason(item) {
   if (item.hidden || item.hidden_reason) return "hidden";
   if (item.title_hold) return "title_hold";
   if (item.locked) return "locked";
+  // Bot placeholder Videy titles ("Koleksi Videy #2900"): noindex, out of the sitemap, nothing to click on.
+  if (isPlaceholderTitle(raw)) return "placeholder-videy";
+  // Clear school/minor-themed titles are hard-locked on the site; never promoted anywhere.
+  if (isLockedMinorId(item.id) || lockedMinorReason(raw)) return "minor-locked";
   const mod = uploadModeration(raw, { category: item.category });
   if (mod.hide) return `moderation:${mod.hide}`;
   if (mod.review) return "review-pending";
@@ -108,6 +116,24 @@ export function englishTitle(item) {
   return toEnglishTitle(baseTitle(item.title), item.id).title;
 }
 
+/**
+ * Post headline. The English word map when it understands the title; otherwise the real
+ * (brand-stripped, Latin letters only) title behind an English category label, e.g.
+ * "Malay amateur clip: Awek Mly Readhead", never the generic "Hot new upload" that says nothing
+ * to a reader or a search engine.
+ */
+export function postTitle(item) {
+  const base = baseTitle(item.title);
+  const en = toEnglishTitle(base, item.id);
+  if (!en.fallback) return en.title;
+  const real = base
+    .replace(/[^\p{Script=Latin}\p{N}\s'&.,!?+-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if ([...real.replace(/[^\p{L}]/gu, "")].length < 8) return en.title;
+  return `${categoryLabel(item)} clip: ${clip(real, 90)}`;
+}
+
 /** Count of posts made in the 24 h before `now`. */
 export function postsLast24h(state, now = Date.now()) {
   return (state?.posted || []).filter((p) => now - Date.parse(p.at) < 86_400_000).length;
@@ -137,7 +163,7 @@ export function pickNext(items, liveIds, state, now = Date.now()) {
       continue;
     }
     if (postedTitles.has(baseTitle(it.title).toLowerCase())) continue;
-    const why = blockReason(it) || englishBlockReason(englishTitle(it));
+    const why = blockReason(it) || englishBlockReason(postTitle(it));
     if (why) {
       skipped.push([id, why]);
       continue;
@@ -147,14 +173,14 @@ export function pickNext(items, liveIds, state, now = Date.now()) {
   return { item: null, skipped };
 }
 
+/** English watch page (/en/watch/<id>/<slug>) so foreign visitors land on the English UI. */
 export function watchUrl(id) {
-  const q = new URLSearchParams({
+  return enWatchUrl(id, {
     utm_source: "bluesky",
     utm_medium: "social",
     utm_campaign: "organic",
     utm_content: String(id),
   });
-  return `${ORIGIN}${watchPathOf(id)}?${q}`;
 }
 
 const enc = new TextEncoder();
@@ -181,12 +207,23 @@ export const CARD_IMAGE_PATH = "public/og.jpg";
  * @param {any} [thumb] blob ref from com.atproto.repo.uploadBlob (brand image only)
  */
 export function buildPost(item, now = new Date(), thumb = null) {
-  const title = clip(englishTitle(item), 200);
+  const title = clip(postTitle(item), 150);
   const url = watchUrl(item.id);
-  const shown = `koleksidrpinguin.com/watch/${item.id}`;
+  const shown = `koleksidrpinguin.com/en/watch/${item.id}`;
   const head = `${title}\n🔞 18+ · Watch: `;
-  const text = `${head}${shown}`;
+  const tags = hashtagsFor(item, { base: HASHTAG_BASE, max: MAX_HASHTAGS });
+  const tagLine = tags.map((t) => `#${t}`).join(" ");
+  const text = `${head}${shown}\n${tagLine}`;
   const start = byteLen(head);
+  let tagStart = start + byteLen(shown) + 1;
+  const tagFacets = tags.map((t) => {
+    const f = {
+      index: { byteStart: tagStart, byteEnd: tagStart + byteLen(`#${t}`) },
+      features: [{ $type: "app.bsky.richtext.facet#tag", tag: t }],
+    };
+    tagStart += byteLen(`#${t} `);
+    return f;
+  });
   return {
     $type: "app.bsky.feed.post",
     text,
@@ -197,7 +234,9 @@ export function buildPost(item, now = new Date(), thumb = null) {
         index: { byteStart: start, byteEnd: start + byteLen(shown) },
         features: [{ $type: "app.bsky.richtext.facet#link", uri: url }],
       },
+      ...tagFacets,
     ],
+    tags,
     embed: {
       $type: "app.bsky.embed.external",
       external: {

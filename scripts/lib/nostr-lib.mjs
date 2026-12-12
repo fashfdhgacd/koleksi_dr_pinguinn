@@ -4,8 +4,8 @@
  * only), checked against the official BIP-340 test vectors, so the Action needs no npm install.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { watchPathOf } from "./watch-slugs.mjs";
-import { baseTitle, englishTitle, pickNext as pickBluesky } from "./bluesky-post-lib.mjs";
+import { baseTitle, pickNext as pickBluesky, postTitle } from "./bluesky-post-lib.mjs";
+import { enWatchUrl, hashtagsFor } from "./poster-common.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
 export const RELAYS = [
@@ -25,7 +25,9 @@ export const PROFILE = {
   website: ORIGIN,
   bot: true,
 };
-export const HASHTAGS = ["nsfw", "asian", "amateur", "porn"];
+/** Always-on hashtags; buildNote adds the category words (jav, malay, ...) right after #nsfw. */
+export const HASHTAGS = ["nsfw", "porn", "18plus"];
+export const MAX_HASHTAGS = 5;
 
 // ---- secp256k1 / BIP-340 ----
 const P = 2n ** 256n - 2n ** 32n - 977n;
@@ -170,8 +172,7 @@ export function npub(pkHex, hrp = "npub") {
 
 // ---- Post content ----
 export function watchUrl(id) {
-  const q = new URLSearchParams({ utm_source: "nostr", utm_medium: "social", utm_campaign: "organic" });
-  return `${ORIGIN}/en${watchPathOf(id)}?${q}`;
+  return enWatchUrl(id, { utm_source: "nostr", utm_medium: "social", utm_campaign: "organic" });
 }
 
 /** Same pick rules as the Bluesky poster (blocklists, live in sitemap, new, not posted). */
@@ -181,12 +182,13 @@ export function pickNext(items, liveIds, state, now = Date.now()) {
 
 /** Kind-1 note template (NSFW content warning per NIP-36, hashtags per NIP-24). Text and link only. */
 export function buildNote(item) {
-  const title = englishTitle(item).slice(0, 160);
-  const content = `${title}\n\n18+ free video, plays instantly, no sign-up:\n${watchUrl(item.id)}\n\n${HASHTAGS.map((t) => `#${t}`).join(" ")}`;
+  const title = postTitle(item).slice(0, 160);
+  const tags = hashtagsFor(item, { base: HASHTAGS, max: MAX_HASHTAGS });
+  const content = `${title}\n\n18+ free video, plays instantly, no sign-up:\n${watchUrl(item.id)}\n\n${tags.map((t) => `#${t}`).join(" ")}`;
   return {
     kind: 1,
     content,
-    tags: [["content-warning", "NSFW"], ["L", "content-warning"], ["l", "NSFW", "content-warning"], ...HASHTAGS.map((t) => ["t", t]), ["r", watchUrl(item.id)]],
+    tags: [["content-warning", "NSFW"], ["L", "content-warning"], ["l", "NSFW", "content-warning"], ...tags.map((t) => ["t", t]), ["r", watchUrl(item.id)]],
   };
 }
 

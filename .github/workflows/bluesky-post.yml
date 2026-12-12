@@ -1,13 +1,13 @@
-# Bluesky auto-post: tiap 8 jam (maks 3 post/hari), 1 post per run.
+# Bluesky auto-post: tiap 6 jam (4 post/hari, batas keras 6/24 jam di skrip), 1 post per run.
 # scripts/bluesky-post.mjs pilih 1 video BARU yang publik (ada di sitemap live), lolos cek judul situs
 # + blocklist ketat, belum pernah diposting; posting teks + kartu link TANPA gambar, label 18+ (porn),
-# link pakai UTM (utm_source=bluesky). State data/bluesky-posted.json di-commit pakai [skip ci].
+# link /en/watch/{id}/{slug} + UTM (utm_source=bluesky), 3 hashtag (#nsfw + kategori). Judul placeholder Videy dan minor-locked tidak pernah diposting. State data/bluesky-posted.json di-commit pakai [skip ci].
 # Secret: BLUESKY_HANDLE, BLUESKY_APP_PASSWORD (app password Bluesky), tidak pernah dicetak.
 name: Bluesky post
 
 on:
   schedule:
-    - cron: "17 */8 * * *"
+    - cron: "17 1,7,13,19 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
