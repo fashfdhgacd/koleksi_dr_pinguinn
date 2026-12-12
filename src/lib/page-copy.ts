@@ -10,7 +10,30 @@ const sections: Record<string, [string, string]> = {
   "2257": ["Pernyataan 2257", "2257 statement"],
 };
 
-export function pageCopy(path: string, language: PublicLanguage, originalTitle: string, query?: string | null) {
+/** The route's own head description for a watch page that is not the generic not-found text. */
+function routeWatchDescription(original?: string | null): string {
+  const text = String(original || "").trim();
+  return text && !/^Koleksi bokep Indo Dr\. Pinguin\. Konten 18\+\.?$/.test(text) ? text : "";
+}
+
+/**
+ * Malay and English copy for the two hub pages (/kategori, /cari). Without it those pages fall back to
+ * "<section> — information and links on <brand>". GSC 12 Nov–11 Dec 2026: /ms/kategori, /en/kategori
+ * and /kategori had 100+ impressions from MY/SG/US with no keyword in the snippet. Mirrors the
+ * Indonesian hub titles, which already list the real categories.
+ */
+const hubCopy: Record<string, Record<"ms" | "en", { label: string; description: string }>> = {
+  kategori: {
+    ms: { label: "Kategori Video Melayu, Indo, Videy, JAV & AI", description: "Semua kategori Koleksi Dr. Pinguin di satu halaman: video Melayu Malaysia, Videy Indo, bokep Indo viral, jilbab, JAV, AI dan lain-lain. Pilih kategori, lalu tonton di telefon." },
+    en: { label: "Video Categories: Indo, Malay, Videy, JAV & AI", description: "All Koleksi Dr. Pinguin categories on one page: Malay and Malaysian videos, Videy Indo, viral Indonesian, hijab, JAV, AI drama and more. Pick a category and watch on your phone." },
+  },
+  cari: {
+    ms: { label: "Carian Popular Video Indo & Melayu 18+", description: "Senarai carian popular di Koleksi Dr. Pinguin: videy indo, STW, amatur, jilbab, threesome dan lain-lain. Pilih topik, lalu tonton percuma di telefon tanpa log masuk." },
+    en: { label: "Popular Searches: Videy Indo, Amateur & Hijab Videos", description: "Popular searches on Koleksi Dr. Pinguin: Videy Indo, STW, amateur, hijab, threesome and more. Pick a topic and watch free on your phone, no login." },
+  },
+};
+
+export function pageCopy(path: string, language: PublicLanguage, originalTitle: string, query?: string | null, originalDescription?: string | null) {
   if (path.startsWith("/en/") && language !== "en") {
     const label = collectionHeading(path.split("/")[2], language, originalTitle.split(" | ")[0]);
     return { label, title: label + " | " + (originalTitle.split(" | ").at(-1) || label), description: collectionIntro(label, language) };
@@ -24,13 +47,17 @@ export function pageCopy(path: string, language: PublicLanguage, originalTitle: 
   let description = ms ? "Terokai koleksi video terkini untuk penonton berumur 18 tahun ke atas." : "Explore the latest videos for viewers aged 18 and over.";
   if (section === "watch" || section === "v") {
     label = original;
-    description = ms ? `Tonton “${original}”. Lihat maklumat video dan pilihan tontonan berkaitan. Khas untuk dewasa.` : `Watch “${original}”. View video details and related titles. Adults only.`;
+    // The watch route already builds a per-video description in the page language (category, runtime,
+    // source). Keep it instead of the same boilerplate sentence on every watch page.
+    description = routeWatchDescription(originalDescription) || (ms ? `Tonton “${original}”. Lihat maklumat video dan pilihan tontonan berkaitan. Khas untuk dewasa.` : `Watch “${original}”. View video details and related titles. Adults only.`);
   } else if (query) {
     label = ms ? `Hasil carian untuk “${query}”` : `Search results for “${query}”`;
     description = label + ".";
   } else if (["kategori","genre","cari"].includes(section) && slug) {
     label = collectionLabel(slug, language);
     description = collectionBlurb(label, language);
+  } else if (!slug && hubCopy[section]?.[language as "ms" | "en"]) {
+    ({ label, description } = hubCopy[section][language as "ms" | "en"]);
   } else if (sections[section]) {
     description = ms ? `${label} — maklumat dan pautan di ${brand}.` : `${label} — information and links on ${brand}.`;
   }
