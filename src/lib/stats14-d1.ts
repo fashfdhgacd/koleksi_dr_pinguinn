@@ -10,6 +10,7 @@
  * of today's events. The first read back-fills up to 28 days once.
  */
 import type { D1DatabaseLike } from "@/lib/analytics-d1";
+import { POP_CLAMPED_SUMS, POP_PER_VIDEO } from "@/lib/pop-sql";
 import {
   type BreakdownRow,
   type DayTotal,
@@ -218,41 +219,18 @@ export async function readStats14(db: D1DatabaseLike, today: string, now = Date.
   return buildStats14(today, breakdown, totals, now, { distinct, pops });
 }
 
-export const POP_EVENTS = ["pop_n1", "pop_n2", "pop_n3", "pop_n4", "pop_n5", "pop_n6"] as const;
-/** Same tabs, but only the ones the ExoClick fallback opened (the rest are TrafficStars; old rows have none). */
-export const POP_EXO_EVENTS = ["pop_x1", "pop_x2", "pop_x3", "pop_x4", "pop_x5", "pop_x6"] as const;
-/** Same tabs, but only the ones the Wynq fallback opened (TrafficStars and ExoClick both blocked). */
-export const POP_WYNQ_EVENTS = ["pop_w1", "pop_w2", "pop_w3", "pop_w4", "pop_w5", "pop_w6"] as const;
-/** Taps where TrafficStars, ExoClick and Wynq all failed to open: 1st / 2nd failed try on a video. */
-export const POP_FAIL_EVENTS = ["pop_f1", "pop_f2"] as const;
-export const POP_TAP_EVENTS = ["tap_e"] as const;
-export const POP_REVISIT_EVENTS = ["tap_r"] as const;
-const POP_IN = POP_EVENTS.map((e) => `'${e}'`).join(",");
-const POP_EXO_IN = POP_EXO_EVENTS.map((e) => `'${e}'`).join(",");
-const POP_WYNQ_IN = POP_WYNQ_EVENTS.map((e) => `'${e}'`).join(",");
-const POP_FAIL_IN = POP_FAIL_EVENTS.map((e) => `'${e}'`).join(",");
-const POP_TAP_IN = POP_TAP_EVENTS.map((e) => `'${e}'`).join(",");
-const POP_REVISIT_IN = POP_REVISIT_EVENTS.map((e) => `'${e}'`).join(",");
-/** SQL select list shared by the owner reads: opened, ExoClick fallback, both failed, first play taps. */
-export const POP_SUMS = `sum(case when event in (${POP_IN}) then n else 0 end) as n,
-       sum(case when event in (${POP_EXO_IN}) then n else 0 end) as exo,
-       sum(case when event in (${POP_WYNQ_IN}) then n else 0 end) as wynq,
-       sum(case when event in (${POP_FAIL_IN}) then n else 0 end) as fail,
-       sum(case when event in (${POP_TAP_IN}) then n else 0 end) as tap,
-       sum(case when event in (${POP_REVISIT_IN}) then n else 0 end) as revisit`;
-/**
- * Same sums, but clamped PER VIDEO so a brand count can never exceed what was opened (TrafficStars can not go
- * negative): exo <= n, wynq <= n - exo. Reads the inner select (day, host, id grouped, POP_SUMS columns). Old D1 rows,
- * where a pop_x / pop_w was logged without its pop_n (PR #372 retries, 11-12 Dec 2026), are capped instead of being
- * subtracted twice; rows from the fixed client always have n >= exo + wynq.
- */
-export const POP_CLAMPED_SUMS = `sum(n) as n,
-       sum(min(exo, n)) as exo,
-       sum(min(wynq, max(0, n - min(exo, n)))) as wynq,
-       sum(fail) as fail,
-       sum(tap) as tap,
-       sum(revisit) as revisit`;
-export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_FAIL_IN},${POP_TAP_IN},${POP_REVISIT_IN}`;
+export {
+  POP_ALL_IN,
+  POP_CLAMPED_SUMS,
+  POP_EVENTS,
+  POP_EXO_EVENTS,
+  POP_FAIL_EVENTS,
+  POP_PER_VIDEO,
+  POP_REVISIT_EVENTS,
+  POP_SUMS,
+  POP_TAP_EVENTS,
+  POP_WYNQ_EVENTS,
+} from "@/lib/pop-sql";
 
 /**
  * Popunder tabs opened per day and host. Read from the existing player-log daily counters
@@ -264,10 +242,7 @@ export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_FAIL_IN}
 export async function readPopDays(db: D1DatabaseLike, first: string, last: string): Promise<PopDayRow[]> {
   const rows = await all<{ day: string; host: string; n: number; exo: number; wynq: number; fail: number; tap: number; revisit: number }>(
     db,
-    `select day, host, ${POP_CLAMPED_SUMS} from (
-       select day, host, id, ${POP_SUMS} from player_errors
-        where day >= ?1 and day <= ?2 and event in (${POP_ALL_IN}) group by day, host, id
-     ) group by day, host`,
+    `select day, host, ${POP_CLAMPED_SUMS} from (${POP_PER_VIDEO}) group by day, host`,
     first,
     last,
   );
