@@ -6,7 +6,11 @@
 import { uploadModeration } from "../../src/lib/catalog/moderation.js";
 import { reviewPendingReason, titleReviewReason } from "../../src/lib/catalog/review-pending.js";
 import { titleHold } from "../../src/lib/bot/title-hold.js";
+import { isLockedMinorId, lockedMinorReason } from "../../src/lib/catalog/minor-lock.js";
+import { isPlaceholderVideyTitle } from "../../src/lib/catalog/thin-videy.ts";
 import { FIXED_TAGS, cleanTitle, itemTheme } from "../../src/lib/justpaste-post.ts";
+import { toEnglishTitle } from "./bluesky-english.mjs";
+import { englishBlockReason } from "./bluesky-post-lib.mjs";
 export { FIXED_TAGS };
 
 export const ORIGIN = "https://koleksidrpinguin.com";
@@ -19,6 +23,13 @@ export const SLOTS_WIB = [7, 12, 17, 20, 23];
 export const VIDEOS_PER_POST = 50;
 /** About this many proven-popular videos per post (rest = newest never-posted). */
 export const POPULAR_PER_POST = 12;
+/**
+ * Language lanes, in rotation (state.laneCursor): 2 English (US/EU/global), 1 Malay (MY/SG), 2 Indonesian
+ * per 5 posts. English notes link /en/watch/<id>/<slug>, Malay notes /ms/watch/<id>/<slug>.
+ */
+export const LANE_CYCLE = ["en", "id", "ms", "en", "id"];
+/** Never two notes closer than this (minutes), even when GitHub runs delayed crons back to back. */
+export const MIN_GAP_MINUTES = 120;
 /** A post needs at least this many videos, else the run is skipped. */
 export const MIN_VIDEOS = 30;
 /** A popular video may come back at most once every N days. New videos never repeat. */
@@ -41,12 +52,12 @@ export function decodeEntities(s = "") {
     .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
 }
 
-/** /watch/<id> entries (not /ms|/en copies) of a sitemap-watch-N.xml: [{id,title,date,category}]. */
+/** /watch/<id>[/<slug>] entries (not /ms|/en copies) of a sitemap-watch-N.xml: [{id,title,date,category,slug}]. */
 export function parseWatchSitemap(xml = "") {
   const out = [];
-  const re = /<url>\s*<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)(?:\/[a-z0-9-]+)?<\/loc>([\s\S]*?)<\/url>/g;
+  const re = /<url>\s*<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)(?:\/([a-z0-9-]+))?<\/loc>([\s\S]*?)<\/url>/g;
   for (const m of String(xml).matchAll(re)) {
-    const body = m[2];
+    const body = m[3];
     const get = (tag) => (body.match(new RegExp(`<${tag}>([^<]*)</${tag}>`)) || [])[1] || "";
     const id = decodeURIComponent(m[1]);
     const title = decodeEntities(get("video:title")).trim();
@@ -56,6 +67,7 @@ export function parseWatchSitemap(xml = "") {
       title,
       date: get("video:publication_date").slice(0, 10) || get("lastmod").slice(0, 10),
       category: decodeEntities((body.match(/<video:tag>([^<]*)</) || [])[1] || ""),
+      slug: m[2] || "",
     });
   }
   return out;
@@ -86,6 +98,12 @@ export function blockReason(item) {
   const raw = String(item?.title || "");
   const t = cleanTitle(raw);
   if (!t || t.length < 6) return "judul kosong/pendek";
+  // Defensive (the sitemap already leaves these out): placeholder Videy titles and minor-locked videos never go in a note.
+  if (isPlaceholderVideyTitle(raw)) return "placeholder-videy";
+  // Auto-generated file names ("Video g1ivmkwd") say nothing to a reader or a search engine.
+  const auto = /^(?:video|vid|file|clip)[\s_-]*([a-z0-9]{5,})$/i.exec(t);
+  if (auto && (/\d/.test(auto[1]) || (auto[1].match(/[aeiou]/gi) || []).length < 2)) return "judul-otomatis";
+  if (isLockedMinorId(item.id) || lockedMinorReason(raw)) return "minor-lock";
   const mod = uploadModeration(raw, { category: item.category });
   if (mod.hide) return `moderation:${mod.hide}`;
   if (mod.review) return "review-pending";
@@ -121,13 +139,38 @@ export function slotFor(now = Date.now(), slots = SLOTS_WIB) {
   return { hour: best, label: `s${String(best).padStart(2, "0")}` };
 }
 
-export function utmContent(slotLabel, titleIndex) {
-  return `${slotLabel}-t${String(titleIndex).padStart(2, "0")}`;
+export function utmContent(slotLabel, titleIndex, lane = "id") {
+  const base = `${slotLabel}-t${String(titleIndex).padStart(2, "0")}`;
+  return lane === "id" ? base : `${base}-${lane}`;
+}
+
+/** Lane of the next note: rotates through LANE_CYCLE with a cursor that survives state trimming. */
+export function nextLane(state) {
+  const c = Number.isInteger(state?.laneCursor) && state.laneCursor >= 0 ? state.laneCursor : 0;
+  return LANE_CYCLE[c % LANE_CYCLE.length];
+}
+
+/** Minutes since the newest recorded post (Infinity when there is none). */
+export function minutesSinceLastPost(state, now = Date.now()) {
+  const last = Math.max(0, ...state.posts.map((p) => Date.parse(p.at) || 0));
+  return last ? (now - last) / 60_000 : Infinity;
+}
+
+/** English gloss for the English lane (shown in brackets after the real title), or null when it would read as noise. */
+export function englishLabel(item) {
+  const en = toEnglishTitle(cleanTitle(item?.title || ""), item?.id || "");
+  if (en.fallback) return null;
+  if (englishBlockReason(en.title)) return null;
+  // The word map drops unknown words, so very short or repetitive results read as noise ("Long sex long").
+  const words = en.title.toLowerCase().split(/\s+/).filter((w) => /[a-z0-9]/.test(w));
+  if (words.length < 3 || words.length > 14) return null;
+  if (new Set(words).size < words.length) return null;
+  return en.title;
 }
 
 // ---- State ------------------------------------------------------------------------------------
 export function emptyState() {
-  return { version: 1, enabled: false, block: null, lastPosted: {}, posts: [] };
+  return { version: 1, enabled: false, block: null, laneCursor: 0, lastPosted: {}, posts: [] };
 }
 
 export function normalizeState(raw) {
@@ -136,6 +179,7 @@ export function normalizeState(raw) {
     version: 1,
     enabled: s.enabled === true,
     block: s.block && typeof s.block === "object" ? s.block : null,
+    laneCursor: Number.isInteger(s.laneCursor) && s.laneCursor >= 0 ? s.laneCursor : 0,
     lastPosted: s.lastPosted && typeof s.lastPosted === "object" ? s.lastPosted : {},
     posts: Array.isArray(s.posts) ? s.posts : [],
   };
@@ -164,6 +208,7 @@ export function recordPost(state, post, ids, now = Date.now()) {
   for (const id of ids) state.lastPosted[id] = day;
   state.posts.push(post);
   state.posts = state.posts.slice(-STATE_POSTS_KEEP);
+  state.laneCursor = (Number.isInteger(state.laneCursor) ? state.laneCursor : 0) + 1;
   return state;
 }
 
@@ -200,7 +245,7 @@ export function interleave(first, fresh, popular) {
  * @param catalog [{id,title,date,category}] from the live sitemap (public, indexable only)
  * @param stats   {id: [views, duration, likes]} (src/lib/catalog/video-stats.json)
  */
-export function pickBatch(catalog, stats, state, { now = Date.now(), random = Math.random, total = VIDEOS_PER_POST, popularTarget = POPULAR_PER_POST } = {}) {
+export function pickBatch(catalog, stats, state, { now = Date.now(), random = Math.random, total = VIDEOS_PER_POST, popularTarget = POPULAR_PER_POST, lane = "id" } = {}) {
   const today = wibParts(now).date;
   const skipped = {};
   const seenTitle = new Set();
@@ -214,8 +259,9 @@ export function pickBatch(catalog, stats, state, { now = Date.now(), random = Ma
       skipped[k] = (skipped[k] || 0) + 1;
       return;
     }
+    const gloss = lane === "en" ? englishLabel(it) : null;
     seenTitle.add(key);
-    safe.push({ ...it, index, views: Number(stats?.[it.id]?.[0]) || 0 });
+    safe.push({ ...it, index, views: Number(stats?.[it.id]?.[0]) || 0, ...(gloss ? { gloss } : {}) });
   });
 
   const unposted = safe
@@ -242,7 +288,11 @@ export function pickBatch(catalog, stats, state, { now = Date.now(), random = Ma
   // The strongest popular video leads (its title feeds the hook); else the newest one.
   const first = popular.length ? popular.shift() : fresh.shift();
   const ordered = first ? interleave(first, fresh, popular) : [];
-  const items = ordered.map((it) => ({ id: it.id, title: it.title, category: it.category, views: it.views, kind: it.kind }));
+  const items = ordered.map((it) => ({
+    id: it.id, title: it.title, category: it.category, views: it.views, kind: it.kind,
+    ...(it.gloss ? { gloss: it.gloss } : {}),
+    ...(typeof it.slug === "string" ? { slug: it.slug } : {}),
+  }));
   return {
     items,
     newCount: items.filter((x) => x.kind === "new").length,
@@ -307,7 +357,40 @@ export function titleWords(title) {
  * Tags for a post: Doni's 6 fixed tags first (exact capitalization and order), then — only if
  * MAX_TAGS is ever raised above 6 — rotating tags from the post's themes and TAG_POOL.
  */
-export function buildTags(items, { now = Date.now(), random = Math.random, max = MAX_TAGS } = {}) {
+/**
+ * Overseas lanes: justpaste still allows 6 tags. Doni's fixed Indonesian set stays on the Indonesian
+ * lane; English and Malay notes use their own search words, with one slot for the batch's top theme.
+ */
+export const LANE_TAGS = {
+  en: {
+    fixed: ["porn", "asian", "indonesian", "video", "viral"],
+    byTheme: { Hijab: "hijab", Tante: "milf", JAV: "jav", Malaysia: "malaysian", Videy: "amateur", Amatir: "amateur", Chindo: "chindo", AI: "ai" },
+    pool: ["jav", "hijab", "milf", "amateur", "malaysian", "newvideo"],
+  },
+  ms: {
+    fixed: ["video", "porn", "viral", "melayu", "malaysia"],
+    byTheme: { Hijab: "tudung", Tante: "milf", JAV: "jav", Indo: "indo", Videy: "amatur", Amatir: "amatur", Chindo: "chindo", AI: "ai" },
+    pool: ["indo", "jav", "tudung", "milf", "amatur", "terkini"],
+  },
+};
+
+export function buildTags(items, { now = Date.now(), random = Math.random, max = MAX_TAGS, lane = "id" } = {}) {
+  if (lane !== "id" && LANE_TAGS[lane]) {
+    const cfg = LANE_TAGS[lane];
+    const out = [];
+    const add = (t) => {
+      if (validTag(t) && !out.some((x) => x.toLowerCase() === t.toLowerCase()) && out.length < max) out.push(t);
+    };
+    cfg.fixed.forEach(add);
+    const counts = new Map();
+    for (const it of items || []) {
+      const th = itemTheme(it);
+      counts.set(th, (counts.get(th) || 0) + 1);
+    }
+    for (const [th] of [...counts.entries()].sort((a, b) => b[1] - a[1])) if (cfg.byTheme[th]) add(cfg.byTheme[th]);
+    for (const t of shuffled(cfg.pool, random)) add(t);
+    return out;
+  }
   const tags = [];
   const seen = new Set();
   const add = (raw, keepCase = false) => {

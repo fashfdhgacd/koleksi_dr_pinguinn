@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JustpasteClient, JustpasteError } from "./lib/justpaste-client.mjs";
 import {
+  LANE_CYCLE, LANE_TAGS, MIN_GAP_MINUTES, englishLabel, minutesSinceLastPost, nextLane,
   FIXED_TAGS, MAX_TAGS, POPULAR_COOLDOWN_DAYS, POSTS_PER_DAY, SLOTS_WIB, TAG_POOL, VIDEOS_PER_POST,
   activeBlock, blockReason, buildTags, emptyState, interleave, normalizeState, parseWatchSitemap, pickBatch,
   postsLast24h, recordPost, slotDoneToday, slotFor, utmContent, validTag, wibParts,
@@ -61,7 +62,7 @@ test("parseWatchSitemap keeps /watch/<id> only, decodes entities, reads tag and 
     <video:title>Tom &amp; Jerry &quot;hot&quot;</video:title><video:publication_date>2026-12-04T00:00:00Z</video:publication_date>
     <video:tag>Jilbab</video:tag><video:tag>x</video:tag></video:video></url>
   <url><loc>https://koleksidrpinguin.com/en/watch/A1</loc></url></urlset>`;
-  assert.deepEqual(parseWatchSitemap(xml), [{ id: "A1", title: 'Tom & Jerry "hot"', date: "2026-12-04", category: "Jilbab" }]);
+  assert.deepEqual(parseWatchSitemap(xml), [{ id: "A1", title: 'Tom & Jerry "hot"', date: "2026-12-04", category: "Jilbab", slug: "" }]);
 });
 
 test("blockReason: minors, family, non-consent and ages are never posted; hijab/tante/viral are fine", () => {
@@ -228,4 +229,124 @@ test("client: rejected login, captcha and validation errors are typed, and never
   await assert.rejects(cap.saveArticle(draft, { title: "t", html: "h" }), (e) => e.kind === "captcha");
   const val = new JustpasteClient({ fetchImpl: fakeFetch({ "/api/v1/save-article": { body: { success: false, tags: "article.tags.tooMany" } } }) });
   await assert.rejects(val.saveArticle(draft, { title: "t", html: "h" }), (e) => e.kind === "validation" && /tags:article\.tags\.tooMany/.test(e.message));
+});
+
+// ---- Overseas lanes (English / Malay), slugs, safety, gap guard ----------------------------------
+
+test("parseWatchSitemap keeps the canonical slug; placeholder pages have none", () => {
+  const xml = `<urlset>
+  <url><loc>https://koleksidrpinguin.com/watch/A1/tante-sisca-staycation</loc><video:video><video:title>Tante Sisca staycation</video:title></video:video></url>
+  <url><loc>https://koleksidrpinguin.com/en/watch/A1/tante-sisca-staycation</loc></url>
+  <url><loc>https://koleksidrpinguin.com/watch/B2</loc><video:video><video:title>Hijab hot di mobil</video:title></video:video></url></urlset>`;
+  const out = parseWatchSitemap(xml);
+  assert.deepEqual(out.map((x) => [x.id, x.slug]), [["A1", "tante-sisca-staycation"], ["B2", ""]]);
+});
+
+test("blockReason also drops auto-generated 'Video <hash>' titles", () => {
+  assert.equal(blockReason({ id: "h1", title: "Video g1ivmkwd", category: "Videy" }), "judul-otomatis");
+  assert.equal(blockReason({ id: "h3", title: "Video gfszbfc", category: "Videy" }), "judul-otomatis");
+  assert.equal(blockReason({ id: "h2", title: "Video Sex Baru Indo Cantik Mesum", category: "Videy" }), "");
+  assert.equal(blockReason({ id: "h4", title: "Video Cantik", category: "Videy" }), "");
+});
+
+test("blockReason also drops placeholder Videy titles and minor-locked ids", () => {
+  assert.equal(blockReason({ id: "p1", title: "Koleksi Videy #0123", category: "Videy" }), "placeholder-videy");
+  assert.equal(blockReason({ id: "p2", title: "Bokep Videy Indo 0786", category: "Videy" }), "placeholder-videy");
+  assert.notEqual(blockReason({ id: "4RBCLH2sf4Xe", title: "Cewek hijab cantik di mobil", category: "Jilbab" }), "");
+  assert.equal(blockReason({ id: "ok1", title: "Ukhti hijab ngewe dimobil", category: "Jilbab" }), "");
+});
+
+test("englishLabel: readable adult English only, never a generic fallback or a risky word", () => {
+  const ok = englishLabel({ id: "e1", title: "Tante cantik ngentot di hotel" });
+  assert.ok(ok && /MILF/i.test(ok) && /hotel/i.test(ok), String(ok));
+  assert.equal(englishLabel({ id: "e2", title: "Zzz qqq xxx wwww" }), null);
+  assert.equal(englishLabel({ id: "e3", title: "Bokep Indo Cewek" }), null, "needs two real content words");
+  // Titles whose English rendering hits the risk list (school, family, leak, viral scandal, AI...) are dropped.
+  for (const title of ["Tante viral ngentot di hotel", "Istri cantik ngentot di kamar tidur family", "Cewek seksi ngentot di kantor AI"]) {
+    const l = englishLabel({ id: "e4", title });
+    assert.ok(l === null || !/viral|family|\bai\b/i.test(l), String(l));
+  }
+});
+
+function enCatalog(n) {
+  const words = ["Tante", "Istri", "Cewek", "Pasutri", "Janda", "Model"];
+  const acts = ["ngentot di hotel", "sepong di mobil", "ngewe di kamar", "goyang di sofa", "genjot di dapur", "ciuman di pantai"];
+  return Array.from({ length: n }, (_, i) => ({
+    id: `e${String(i).padStart(3, "0")}`,
+    title: `${words[i % 6]} cantik ${acts[Math.floor(i / 6) % 6]} ${["merah", "hitam", "putih", "biru", "pink"][i % 5]} ${i}`,
+    date: "2026-12-05",
+    category: "bokep",
+    slug: `slug-${i}`,
+  }));
+}
+
+test("pickBatch lane en: real titles kept, English gloss only when readable, sitemap slugs kept", () => {
+  const cat = [...enCatalog(120), { id: "z1", title: "Zzz qqq xxx wwww yyyy", date: "2026-12-05", category: "bokep", slug: "z" }];
+  const picked = pickBatch(cat, stats(cat, 40), emptyState(), { now: NOW, random: seeded(4), lane: "en" });
+  assert.ok(picked.items.length >= 50);
+  assert.ok(picked.items.every((x) => x.title && x.label === undefined));
+  const glossed = picked.items.filter((x) => x.gloss);
+  assert.ok(glossed.length >= 40, "most titles get a gloss: " + glossed.length);
+  assert.ok(glossed.every((x) => /^[A-Z][A-Za-z0-9 ]+$/.test(x.gloss) && x.gloss.split(" ").length >= 3));
+  assert.ok(picked.items.filter((x) => x.id === "z1").every((x) => !x.gloss), "unreadable title: no gloss, still a real title");
+  assert.ok(picked.items.every((x) => x.slug === `slug-${Number(x.id.slice(1))}` || x.id === "z1"));
+  // the id lane never glosses
+  const idLane = pickBatch(cat, stats(cat, 40), emptyState(), { now: NOW, random: seeded(4) });
+  assert.ok(idLane.items.every((x) => x.gloss === undefined));
+});
+
+test("lane rotation: 2 English, 1 Malay, 2 Indonesian per 5 notes; cursor survives state trimming", () => {
+  assert.deepEqual(LANE_CYCLE, ["en", "id", "ms", "en", "id"]);
+  const state = emptyState();
+  const seen = [];
+  for (let i = 0; i < 10; i++) {
+    seen.push(nextLane(state));
+    recordPost(state, { at: new Date(NOW + i * 3 * 3600_000).toISOString(), date: "2026-12-05", slot: "s07" }, [`id${i}`], NOW + i * 3 * 3600_000);
+  }
+  assert.deepEqual(seen, [...LANE_CYCLE, ...LANE_CYCLE]);
+  assert.equal(nextLane(normalizeState({})), "en");
+  assert.equal(nextLane(normalizeState({ laneCursor: 7 })), "ms");
+  assert.equal(normalizeState({ laneCursor: -3 }).laneCursor, 0);
+  // 300 stored posts (trim limit) must not freeze the rotation
+  const full = emptyState();
+  for (let i = 0; i < 305; i++) recordPost(full, { at: new Date(NOW + i * 1000).toISOString(), date: "2026-12-05", slot: "s07" }, [], NOW);
+  assert.equal(full.posts.length, 300);
+  assert.equal(nextLane(full), LANE_CYCLE[305 % 5]);
+});
+
+test("min gap between notes", () => {
+  assert.equal(MIN_GAP_MINUTES, 120);
+  const state = emptyState();
+  assert.equal(minutesSinceLastPost(state, NOW), Infinity);
+  recordPost(state, { at: new Date(NOW).toISOString(), date: "2026-12-05", slot: "s17" }, ["a"], NOW);
+  assert.equal(minutesSinceLastPost(state, NOW + 90 * 60_000), 90);
+  assert.ok(minutesSinceLastPost(state, NOW + 150 * 60_000) >= MIN_GAP_MINUTES);
+});
+
+test("utmContent adds a lane suffix only for overseas lanes", () => {
+  assert.equal(utmContent("s20", 7), "s20-t07");
+  assert.equal(utmContent("s20", 7, "id"), "s20-t07");
+  assert.equal(utmContent("s20", 7, "en"), "s20-t07-en");
+  assert.equal(utmContent("s07", 12, "ms"), "s07-t12-ms");
+});
+
+test("buildTags overseas lanes: 6 valid unique tags in their own language, Indonesian lane unchanged", () => {
+  const items = [
+    { id: "1", title: "Ukhti hijab di mobil", category: "Jilbab" },
+    { id: "2", title: "Ukhti hijab lagi", category: "Jilbab" },
+    { id: "3", title: "Tante Sisca", category: "Tante" },
+  ];
+  for (const lane of ["en", "ms"]) {
+    for (let i = 1; i <= 6; i++) {
+      const tags = buildTags(items, { now: NOW, random: seeded(i), lane });
+      assert.equal(tags.length, MAX_TAGS, lane);
+      assert.equal(new Set(tags.map((t) => t.toLowerCase())).size, tags.length);
+      assert.ok(tags.every(validTag));
+      assert.deepEqual(tags.slice(0, 5), LANE_TAGS[lane].fixed);
+      assert.equal(tags.includes("Doodstream"), false);
+    }
+  }
+  assert.equal(buildTags(items, { now: NOW, random: seeded(1), lane: "en" })[5], "hijab");
+  assert.equal(buildTags(items, { now: NOW, random: seeded(1), lane: "ms" })[5], "tudung");
+  assert.deepEqual(buildTags(items, { now: NOW, random: seeded(1), lane: "id" }), ["Doodstream", "bokep", "bokepindo", "Video", "porn", "viral"]);
 });
