@@ -6,7 +6,24 @@
  * Promo links on our own sites (videyy.icu, videqsss.icu): utm_campaign=promo.
  * Images: only the first IMAGE_CAP videos (Justpaste free/registered cap is 40).
  */
-import { watchPath } from "./watch-slug.ts";
+import { watchSlug } from "./watch-slug.ts";
+import {
+  EN_LANDING_FOR_THEME,
+  EN_POOL,
+  HOME_PATH,
+  HOOK_FALLBACK,
+  HUB_CATEGORY,
+  HUB_DEFAULT_THEMES,
+  HUB_HEADING,
+  LOCALE_PREFIX,
+  MS_POOL,
+  themeName,
+  type CopyPool,
+  type Lang,
+} from "./justpaste-lang.ts";
+
+export type { Lang } from "./justpaste-lang.ts";
+export { LANGS } from "./justpaste-lang.ts";
 
 export const SITE_ORIGIN = "https://koleksidrpinguin.com";
 export const JUSTPASTE_ORIGIN = "https://justpaste.it/";
@@ -30,9 +47,27 @@ export function formatFixedTags(tags: readonly string[] = FIXED_TAGS): string {
   return tags.join(", ");
 }
 
-export type JustpasteItem = { id: string; title: string; category?: string };
+export type JustpasteItem = {
+  id: string;
+  /** Catalog title. Keeps driving the keyword slug and the theme; never rewritten. */
+  title: string;
+  category?: string;
+  /** English gloss shown in brackets after the title (English lane); never replaces the real title. */
+  gloss?: string;
+  /** Canonical slug read from the live sitemap ("" = bare /watch/<id>); derived from the title when undefined. */
+  slug?: string;
+};
+
+/** Text shown for an item in a post: the cleaned catalog title, plus the English gloss in brackets when set. */
+export function displayTitle(item: JustpasteItem): string {
+  const title = cleanTitle(item.title || item.id);
+  const gloss = String(item.gloss || "").trim();
+  return gloss ? `${title} (${gloss})` : title;
+}
 
 export type JustpasteCopy = {
+  /** Language lane the copy was written for (links follow it). */
+  lang?: Lang;
   title: string;
   heading: string;
   intro: string;
@@ -47,28 +82,45 @@ export type JustpasteCopy = {
   promoClosing: string;
 };
 
-export function justpasteWatchUrl(id: string, content = "", title?: string | null): string {
+export type WatchUrlOptions = {
+  lang?: Lang;
+  /** Sitemap slug: a string wins over the title-derived slug ("" = bare /watch/<id>). */
+  slug?: string | null;
+};
+
+/** /watch/<id>/<slug>, /en/watch/<id>/<slug> or /ms/watch/<id>/<slug> (bare id when no real slug). */
+export function localizedWatchPath(id: string, title?: string | null, opts: WatchUrlOptions = {}): string {
+  const base = `${LOCALE_PREFIX[opts.lang || "id"]}/watch/${encodeURIComponent(String(id))}`;
+  const slug = typeof opts.slug === "string" ? opts.slug : watchSlug(title);
+  return slug ? `${base}/${slug}` : base;
+}
+
+function utmQuery(content: string): URLSearchParams {
   const q = new URLSearchParams({
     utm_source: "justpaste",
     utm_medium: "paste",
     utm_campaign: "organic",
   });
   if (content) q.set("utm_content", content);
-  return `${SITE_ORIGIN}${watchPath(id, title)}?${q}`;
+  return q;
+}
+
+export function justpasteWatchUrl(id: string, content = "", title?: string | null, opts: WatchUrlOptions = {}): string {
+  return `${SITE_ORIGIN}${localizedWatchPath(id, title, opts)}?${utmQuery(content)}`;
+}
+
+/** Any own-site path (hub pages) with the justpaste UTM. */
+export function justpastePathUrl(path: string, content = ""): string {
+  return `${SITE_ORIGIN}${path}?${utmQuery(content)}`;
 }
 
 export function justpasteThumbUrl(id: string): string {
   return `${SITE_ORIGIN}/thumb/${encodeURIComponent(id)}`;
 }
 
-export function justpasteHomeUrl(content = ""): string {
-  const q = new URLSearchParams({
-    utm_source: "justpaste",
-    utm_medium: "paste",
-    utm_campaign: "organic",
-  });
-  if (content) q.set("utm_content", content);
-  return `${SITE_ORIGIN}/?${q}`;
+/** Home of the lane's language (/id, /en/home, /ms) so nobody takes the bare "/" to /ms hop. */
+export function justpasteHomeUrl(content = "", lang: Lang = "id"): string {
+  return `${SITE_ORIGIN}${HOME_PATH[lang]}?${utmQuery(content)}`;
 }
 
 
@@ -146,8 +198,10 @@ export function fillPromo(template: string, mode: "html" | "plain"): string {
   });
 }
 
-export function wibDateLabel(now = new Date()): string {
-  return new Intl.DateTimeFormat("id-ID", {
+const DATE_LOCALE: Record<Lang, string> = { id: "id-ID", en: "en-US", ms: "ms-MY" };
+
+export function wibDateLabel(now = new Date(), lang: Lang = "id"): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[lang], {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -218,7 +272,7 @@ export function hookPhrase(value: string, max = 42): string {
 
 const HOOK_SKIP = /\b(bocil|underage|\bsmp\b|anak\s+sd|anak\s+smp)\b/i;
 
-export function hookTitles(items: JustpasteItem[], want = 3): string[] {
+export function hookTitles(items: JustpasteItem[], want = 3, lang: Lang = "id"): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const it of items) {
@@ -229,7 +283,7 @@ export function hookTitles(items: JustpasteItem[], want = 3): string[] {
     out.push(title);
     if (out.length >= want) break;
   }
-  while (out.length < want) out.push("judul terbaru");
+  while (out.length < want) out.push(HOOK_FALLBACK[lang]);
   return out;
 }
 
@@ -305,7 +359,7 @@ export function groupByTheme(items: JustpasteItem[]): { theme: string; items: Ju
   return groups;
 }
 
-export function hookCategories(items: JustpasteItem[], want = 2): string[] {
+export function hookCategories(items: JustpasteItem[], want = 2, lang: Lang = "id"): string[] {
   const counts = new Map<string, number>();
   for (const it of items) {
     const theme = itemTheme(it);
@@ -315,7 +369,7 @@ export function hookCategories(items: JustpasteItem[], want = 2): string[] {
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, want)
-    .map(([name]) => name);
+    .map(([name]) => themeName(name, lang));
 }
 
 type FillCtx = {
@@ -427,13 +481,27 @@ const THEME_HEADINGS = [
   "Bokep {theme} selanjutnya",
 ];
 
+const ID_POOL: CopyPool = {
+  titles: TITLE_PATTERNS,
+  intros: INTRO_PATTERNS,
+  closings: CLOSING_PATTERNS,
+  firstHeadings: FIRST_HEADINGS,
+  themeHeadings: THEME_HEADINGS,
+  promoTops: PROMO_TOP_PATTERNS,
+  promoClosings: PROMO_CLOSING_PATTERNS,
+};
+
+const POOLS: Record<Lang, CopyPool> = { id: ID_POOL, en: EN_POOL, ms: MS_POOL };
+
 /** Wording that must never reach a published post (meta labels, layout notes, weak titles). */
 export const LEAK_RE =
   /pembuka yang menarik|judul yang menonjol|yang paling baru:|tanpa gambar|dengan gambar|dengan thumbnail|cuplikan dengan|bagian\s*[12]\s*[—\-]|lihat koleksi lengkap|video siap ditonton di hp|yang paling baru, lengkap/i;
 
-export function copyContext(items: JustpasteItem[], count: number, date: string): FillCtx {
-  const [title1, title2, title3] = hookTitles(items, 3);
-  const cats = hookCategories(items, 2);
+const CAT_FALLBACK: Record<Lang, [string, string]> = { id: ["Indo", "JAV"], en: ["Indonesian", "JAV"], ms: ["Indo", "JAV"] };
+
+export function copyContext(items: JustpasteItem[], count: number, date: string, lang: Lang = "id"): FillCtx {
+  const [title1, title2, title3] = hookTitles(items, 3, lang);
+  const cats = hookCategories(items, 2, lang);
   const year = (date.match(/\d{4}/) || ["2026"])[0];
   return {
     n: String(Math.max(0, Math.floor(count))),
@@ -444,8 +512,8 @@ export function copyContext(items: JustpasteItem[], count: number, date: string)
     title3,
     short1: hookPhrase(title1, 36),
     short2: hookPhrase(title2, 36),
-    cat1: cats[0] || "Indo",
-    cat2: cats[1] || "JAV",
+    cat1: cats[0] || CAT_FALLBACK[lang][0],
+    cat2: cats[1] || CAT_FALLBACK[lang][1],
   };
 }
 
@@ -454,49 +522,59 @@ export function pickCopy(opts: {
   variation: number;
   date: string;
   items?: JustpasteItem[];
+  lang?: Lang;
 }): JustpasteCopy {
   const items = opts.items || [];
+  const lang = opts.lang || "id";
+  const pool = POOLS[lang];
   const n = items.length || opts.count;
-  const ctx = copyContext(items, n, opts.date);
+  const ctx = copyContext(items, n, opts.date, lang);
   const v = opts.variation;
-  const titleIndex = mod(v, TITLE_PATTERNS.length);
-  const title = fill(TITLE_PATTERNS[titleIndex], ctx);
+  const titleIndex = mod(v, pool.titles.length);
+  const title = fill(pool.titles[titleIndex], ctx);
   return {
+    lang,
     title,
     heading: title,
-    intro: fill(INTRO_PATTERNS[mod(v, INTRO_PATTERNS.length)], ctx),
-    closing: fill(CLOSING_PATTERNS[mod(v, CLOSING_PATTERNS.length)], ctx),
-    firstHeading: fill(FIRST_HEADINGS[mod(v, FIRST_HEADINGS.length)], ctx),
-    promoTop: PROMO_TOP_PATTERNS[mod(v, PROMO_TOP_PATTERNS.length)],
-    promoClosing: PROMO_CLOSING_PATTERNS[mod(v, PROMO_CLOSING_PATTERNS.length)],
+    intro: fill(pool.intros[mod(v, pool.intros.length)], ctx),
+    closing: fill(pool.closings[mod(v, pool.closings.length)], ctx),
+    firstHeading: fill(pool.firstHeadings[mod(v, pool.firstHeadings.length)], ctx),
+    promoTop: pool.promoTops[mod(v, pool.promoTops.length)],
+    promoClosing: pool.promoClosings[mod(v, pool.promoClosings.length)],
     variation: v,
     titleIndex,
   };
 }
 
-export function themeHeading(theme: string, variation: number, offset = 0): string {
-  const tmpl = THEME_HEADINGS[mod(variation + offset, THEME_HEADINGS.length)];
-  return tmpl.replace(/\{theme\}/g, theme);
+export function themeHeading(theme: string, variation: number, offset = 0, lang: Lang = "id"): string {
+  const pool = POOLS[lang].themeHeadings;
+  return pool[mod(variation + offset, pool.length)].replace(/\{theme\}/g, themeName(theme, lang));
 }
 
-export function copyPoolSizes(): { titles: number; intros: number; closings: number; firstHeadings: number; promoTops: number; promoClosings: number } {
+export function copyPoolSizes(lang: Lang = "id"): { titles: number; intros: number; closings: number; firstHeadings: number; promoTops: number; promoClosings: number } {
+  const p = POOLS[lang];
   return {
-    titles: TITLE_PATTERNS.length,
-    intros: INTRO_PATTERNS.length,
-    closings: CLOSING_PATTERNS.length,
-    firstHeadings: FIRST_HEADINGS.length,
-    promoTops: PROMO_TOP_PATTERNS.length,
-    promoClosings: PROMO_CLOSING_PATTERNS.length,
+    titles: p.titles.length,
+    intros: p.intros.length,
+    closings: p.closings.length,
+    firstHeadings: p.firstHeadings.length,
+    promoTops: p.promoTops.length,
+    promoClosings: p.promoClosings.length,
   };
 }
 
-export function allPoolStrings(): string[] {
-  return [...TITLE_PATTERNS, ...INTRO_PATTERNS, ...CLOSING_PATTERNS, ...FIRST_HEADINGS, ...THEME_HEADINGS, ...PROMO_TOP_PATTERNS, ...PROMO_CLOSING_PATTERNS];
+/** Every copy string of one lane, or of all lanes when no lane is given. */
+export function allPoolStrings(lang?: Lang): string[] {
+  const lanes: Lang[] = lang ? [lang] : ["id", "en", "ms"];
+  return lanes.flatMap((l) => {
+    const p = POOLS[l];
+    return [...p.titles, ...p.intros, ...p.closings, ...p.firstHeadings, ...p.themeHeadings, ...p.promoTops, ...p.promoClosings];
+  });
 }
 
-function itemHtml(item: JustpasteItem, index: number, withImage: boolean, content = ""): string {
-  const href = escapeHtml(justpasteWatchUrl(item.id, content, item.title));
-  const title = escapeHtml(cleanTitle(item.title || item.id));
+function itemHtml(item: JustpasteItem, index: number, withImage: boolean, content = "", lang: Lang = "id"): string {
+  const href = escapeHtml(justpasteWatchUrl(item.id, content, item.title, { lang, slug: item.slug }));
+  const title = escapeHtml(displayTitle(item));
   const label = `${index}. ${title}`;
   const head = `<p><strong><a href="${href}">${label}</a></strong>`;
   if (!withImage) return `${head}</p>`;
@@ -520,7 +598,37 @@ export function plusMentions(text: string): number {
   return (folded.match(/18\s*\+|\bdewasa\b/gi) || []).length;
 }
 
+export type HubLink = { path: string; label: string };
+
+/**
+ * Own-site hub pages worth linking from a note: categories of the themes in the batch first
+ * (English notes prefer the hand-written /en landing pages), then the default themes, 4 links max.
+ * Candidates only: the poster checks each one is live before it goes into a note.
+ */
+export function hubCandidates(lang: Lang, themes: string[], max = 4): HubLink[] {
+  const out: HubLink[] = [];
+  const seen = new Set<string>();
+  for (const theme of [...themes, ...HUB_DEFAULT_THEMES]) {
+    if (out.length >= max) break;
+    const landing = lang === "en" ? EN_LANDING_FOR_THEME[theme] : undefined;
+    const cat = HUB_CATEGORY[theme];
+    const link: HubLink | null = landing
+      ? { path: landing.path, label: landing.label }
+      : cat
+        ? { path: `${LOCALE_PREFIX[lang]}/kategori/${cat.slug}`, label: cat[lang] }
+        : null;
+    if (!link || seen.has(link.path)) continue;
+    seen.add(link.path);
+    out.push(link);
+  }
+  return out;
+}
+
 export type BuildOptions = {
+  /** Language lane for links, headings and the home link (default: the copy's lane, else Indonesian). */
+  lang?: Lang;
+  /** Verified own-site hub links (see hubCandidates), shown after the list. */
+  hubs?: HubLink[];
   /** Videos that get an image (default IMAGE_CAP; Premium accounts allow up to 100 per note). */
   imageCap?: number;
   /** utm_content added to every link (e.g. "s20-t07"). */
@@ -532,25 +640,32 @@ export function buildPostHtml(items: JustpasteItem[], copy: JustpasteCopy, opts:
   const title = escapeHtml(copy.heading || copy.title);
   const intro = escapeHtml(copy.intro);
   const utm = opts.utmContent || "";
-  const home = justpasteHomeUrl(utm);
+  const lang = opts.lang || copy.lang || "id";
+  const home = justpasteHomeUrl(utm, lang);
   const thumbCount = Math.min(opts.imageCap ?? IMAGE_CAP, items.length);
   const rest = items.slice(thumbCount);
   const parts = [`<h2>${title}</h2>`, `<p>${intro}</p>`, `<p>${fillPromo(copy.promoTop, "html")}</p>`];
   if (thumbCount) {
     parts.push(`<h3>${escapeHtml(copy.firstHeading)}</h3>`);
-    for (let i = 0; i < thumbCount; i++) parts.push(itemHtml(items[i], i + 1, true, utm));
+    for (let i = 0; i < thumbCount; i++) parts.push(itemHtml(items[i], i + 1, true, utm, lang));
   }
   if (rest.length) {
     const groups = groupByTheme(rest);
     let n = thumbCount;
     groups.forEach((g, gi) => {
-      const heading = groups.length === 1 ? themeHeading(g.theme, copy.variation, 0) : themeHeading(g.theme, copy.variation, gi);
+      const heading = themeHeading(g.theme, copy.variation, groups.length === 1 ? 0 : gi, lang);
       parts.push(`<h3>${escapeHtml(heading)}</h3>`);
       for (const it of g.items) {
         n += 1;
-        parts.push(itemHtml(it, n, false, utm));
+        parts.push(itemHtml(it, n, false, utm, lang));
       }
     });
+  }
+  if (opts.hubs?.length) {
+    parts.push(`<h3>${escapeHtml(HUB_HEADING[lang])}</h3>`);
+    parts.push(
+      `<p>${opts.hubs.map((h) => `<a href="${escapeHtml(justpastePathUrl(h.path, utm))}">${escapeHtml(h.label)}</a>`).join(" · ")}</p>`,
+    );
   }
   parts.push(`<p>${linkClosing(copy.closing, home)}</p>`);
   parts.push(`<p>${fillPromo(copy.promoClosing, "html")}</p>`);
@@ -561,27 +676,33 @@ export function buildPostPlain(items: JustpasteItem[], copy: JustpasteCopy, opts
   const utm = opts.utmContent || "";
   const thumbCount = Math.min(opts.imageCap ?? IMAGE_CAP, items.length);
   const rest = items.slice(thumbCount);
-  const home = justpasteHomeUrl(utm);
+  const lang = opts.lang || copy.lang || "id";
+  const home = justpasteHomeUrl(utm, lang);
   const lines = [copy.title, "", copy.intro, "", fillPromo(copy.promoTop, "plain"), "", copy.firstHeading, ""];
   for (let i = 0; i < thumbCount; i++) {
     const it = items[i];
-    lines.push(`${i + 1}. ${cleanTitle(it.title || it.id)}`);
-    lines.push(justpasteWatchUrl(it.id, utm, it.title));
+    lines.push(`${i + 1}. ${displayTitle(it)}`);
+    lines.push(justpasteWatchUrl(it.id, utm, it.title, { lang, slug: it.slug }));
     lines.push("");
   }
   if (rest.length) {
     const groups = groupByTheme(rest);
     let n = thumbCount;
     groups.forEach((g, gi) => {
-      const heading = groups.length === 1 ? themeHeading(g.theme, copy.variation, 0) : themeHeading(g.theme, copy.variation, gi);
+      const heading = themeHeading(g.theme, copy.variation, groups.length === 1 ? 0 : gi, lang);
       lines.push(heading, "");
       for (const it of g.items) {
         n += 1;
-        lines.push(`${n}. ${cleanTitle(it.title || it.id)}`);
-        lines.push(justpasteWatchUrl(it.id, utm, it.title));
+        lines.push(`${n}. ${displayTitle(it)}`);
+        lines.push(justpasteWatchUrl(it.id, utm, it.title, { lang, slug: it.slug }));
         lines.push("");
       }
     });
+  }
+  if (opts.hubs?.length) {
+    lines.push(HUB_HEADING[lang], "");
+    for (const h of opts.hubs) lines.push(`${h.label}: ${justpastePathUrl(h.path, utm)}`);
+    lines.push("");
   }
   lines.push(plainClosing(copy.closing, home));
   lines.push("");

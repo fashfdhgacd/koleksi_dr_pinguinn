@@ -2,7 +2,9 @@
 /**
  * justpaste.it auto-poster (GitHub Actions, .github/workflows/justpaste-post.yml).
  *
- * One run = at most ONE public justpaste note: 50 videos (mostly the newest never-posted ones, about
+ * One run = at most ONE public justpaste note, in the next language lane of the rotation (en, id, ms, en, id:
+ * English notes link /en/watch/<id>/<slug> with English labels, Malay notes /ms/watch/..., Indonesian /watch/...):
+ * 50 videos (mostly the newest never-posted ones, about
  * 12 proven-popular ones mixed in), every video with an image, copy from the same generator as the
  * /pemilik "Posting Justpaste" tool, links tagged utm_source=justpaste&utm_medium=paste&
  * utm_campaign=organic&utm_content=sHH-tNN (slot hour WIB + title pattern), up to 6 tags.
@@ -21,12 +23,12 @@
  *               JUSTPASTE_RESET_BLOCK=1 (clear a stored block).
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { buildPostHtml, buildPostPlain, countImages, htmlLooksSafe, pickCopy, wibDateLabel } from "../src/lib/justpaste-post.ts";
+import { buildPostHtml, buildPostPlain, countImages, hubCandidates, htmlLooksSafe, itemTheme, pickCopy, wibDateLabel } from "../src/lib/justpaste-post.ts";
 import { JustpasteClient, JustpasteError } from "./lib/justpaste-client.mjs";
 import {
-  COOLDOWN_HOURS, FREE_IMAGE_CAP, ORIGIN, POSTS_PER_DAY, PREMIUM_IMAGE_CAP, MIN_VIDEOS, VIDEOS_PER_POST,
-  activeBlock, buildTags, normalizeState, parseWatchSitemap, pickBatch, postsLast24h, recordPost, slotDoneToday,
-  slotFor, utmContent, wibParts,
+  COOLDOWN_HOURS, FREE_IMAGE_CAP, LANE_CYCLE, MIN_GAP_MINUTES, ORIGIN, POSTS_PER_DAY, PREMIUM_IMAGE_CAP, MIN_VIDEOS, VIDEOS_PER_POST,
+  activeBlock, buildTags, minutesSinceLastPost, nextLane, normalizeState, parseWatchSitemap, pickBatch, postsLast24h, recordPost,
+  slotDoneToday, slotFor, utmContent, wibParts,
 } from "./lib/justpaste-post-lib.mjs";
 
 const STATE = process.env.JUSTPASTE_STATE_FILE ? new URL(`file://${process.env.JUSTPASTE_STATE_FILE}`) : new URL("../data/justpaste-posted.json", import.meta.url);
@@ -74,6 +76,34 @@ async function loadCatalog() {
   return out;
 }
 
+/** Own-site hub pages that really answer 200 right now (a dead hub link never goes into a note). */
+async function liveHubs(candidates) {
+  const out = [];
+  for (const c of candidates) {
+    try {
+      const r = await fetch(`${ORIGIN}${c.path}`, { method: "HEAD", headers: { "user-agent": UA }, redirect: "manual" });
+      if (r.status === 200) out.push(c);
+      else console.warn(`hub ${c.path} -> HTTP ${r.status}, dilewati`);
+    } catch (e) {
+      console.warn(`hub ${c.path} -> ${e.message}, dilewati`);
+    }
+  }
+  return out.length >= 2 ? out : [];
+}
+
+/** Login / draft are safe to repeat (nothing is saved yet); a failed network call gets 3 tries. */
+async function withNetworkRetry(fn) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (!(e instanceof JustpasteError) || e.kind !== "network" || i >= 3) throw e;
+      console.warn(`Jaringan gagal (${e.message}), coba lagi ${i + 1}/3 setelah ${20 * i} detik.`);
+      await new Promise((res) => setTimeout(res, 20_000 * i));
+    }
+  }
+}
+
 async function saveState(state) {
   const { lastPosted, ...rest } = state;
   const head = JSON.stringify(rest, null, 2).replace(/\n}$/, "");
@@ -119,6 +149,11 @@ async function main() {
         console.log(`SKIP: sudah ${recent} post dalam 24 jam (maks ${POSTS_PER_DAY}).`);
         return 0;
       }
+      const gap = minutesSinceLastPost(state, now);
+      if (gap < MIN_GAP_MINUTES) {
+        console.log(`SKIP: catatan terakhir baru ${Math.round(gap)} menit lalu (minimal jarak ${MIN_GAP_MINUTES} menit).`);
+        return 0;
+      }
       if (slotDoneToday(state, slot.label, now)) {
         console.log(`SKIP: slot ${slot.label} hari ini (${wibParts(now).date} WIB) sudah diposting.`);
         return 0;
@@ -129,8 +164,8 @@ async function main() {
   // ---- Login check only ----
   if (CHECK) {
     const client = new JustpasteClient({ origin: process.env.JUSTPASTE_ORIGIN || undefined });
-    await client.login(email, password);
-    const draft = await client.newArticle();
+    await withNetworkRetry(() => client.login(email, password));
+    const draft = await withNetworkRetry(() => client.newArticle());
     console.log(`Login OK. premiumLevel=${draft.premiumLevel || "?"}. Tidak ada yang diposting.`);
     return 0;
   }
@@ -139,19 +174,32 @@ async function main() {
   const catalog = await loadCatalog();
   const stats = await readJson(STATS, {});
   console.log(`Sitemap live: ${catalog.length} video · statistik: ${Object.keys(stats).length} id.`);
-  const picked = pickBatch(catalog, stats, state, { now });
+  let lane = process.env.JUSTPASTE_LANE || nextLane(state);
+  if (!LANE_CYCLE.includes(lane)) lane = nextLane(state);
+  let picked = pickBatch(catalog, stats, state, { now, lane });
+  if (picked.items.length < MIN_VIDEOS && lane !== "id") {
+    console.log(`Lane ${lane}: hanya ${picked.items.length} video layak, pakai lane id.`);
+    lane = "id";
+    picked = pickBatch(catalog, stats, state, { now, lane });
+  }
+  console.log(`Lane: ${lane}`);
   console.log(`Aman diposting: ${picked.safeCount} · belum pernah diposting: ${picked.unpostedLeft + picked.newCount} · dilewati: ${JSON.stringify(picked.skipped)}`);
   if (picked.items.length < MIN_VIDEOS) {
     console.log(`SKIP: hanya ${picked.items.length} video yang layak (minimal ${MIN_VIDEOS}). Tidak posting.`);
     return 0;
   }
   const variation = Math.floor(Math.random() * 100000);
-  const copy = pickCopy({ count: picked.items.length, variation, date: wibDateLabel(new Date(now)), items: picked.items });
-  const utm = utmContent(slot.label, copy.titleIndex);
-  const tags = buildTags(picked.items, { now });
+  const copy = pickCopy({ count: picked.items.length, variation, date: wibDateLabel(new Date(now), lane), items: picked.items, lang: lane });
+  const utm = utmContent(slot.label, copy.titleIndex, lane);
+  const tags = buildTags(picked.items, { now, lane });
+  const themeCount = new Map();
+  for (const it of picked.items) themeCount.set(itemTheme(it), (themeCount.get(itemTheme(it)) || 0) + 1);
+  const themes = [...themeCount.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  const hubs = await liveHubs(hubCandidates(lane, themes));
+  console.log(`Hub: ${hubs.map((h) => h.path).join(", ") || "tidak ada"}`);
   const build = (imageCap) => ({
-    html: buildPostHtml(picked.items, copy, { imageCap, utmContent: utm }),
-    plain: buildPostPlain(picked.items, copy, { imageCap, utmContent: utm }),
+    html: buildPostHtml(picked.items, copy, { imageCap, utmContent: utm, lang: lane, hubs }),
+    plain: buildPostPlain(picked.items, copy, { imageCap, utmContent: utm, lang: lane, hubs }),
   });
 
   if (DRY) {
@@ -160,10 +208,10 @@ async function main() {
     await mkdir(OUT_DIR, { recursive: true });
     await writeFile(new URL("post.html", OUT_DIR), `${html}\n`);
     await writeFile(new URL("post.txt", OUT_DIR), plain);
-    const urls = (html.match(/https:\/\/koleksidrpinguin\.com\/watch\/[^"]+/g) || []).length;
+    const urls = (html.match(/https:\/\/koleksidrpinguin\.com(?:\/(?:en|ms))?\/watch\/[^"]+/g) || []).length;
     console.log("=== DRY RUN (tidak login, tidak posting) ===");
     console.log(`Judul    : ${copy.title}`);
-    console.log(`Slot     : ${slot.label} · utm_content=${utm}`);
+    console.log(`Slot     : ${slot.label} · lane ${lane} · utm_content=${utm}`);
     console.log(`Video    : ${picked.items.length} (baru ${picked.newCount}, populer ${picked.popularCount}) · gambar ${countImages(html)} · link ${urls}`);
     console.log(`Tag (${tags.length}) : ${tags.join(", ")}`);
     console.log(`Pembuka  : ${copy.intro}`);
@@ -177,8 +225,8 @@ async function main() {
   // ---- Real post ----
   const client = new JustpasteClient({ origin: process.env.JUSTPASTE_ORIGIN || undefined });
   try {
-    await client.login(email, password);
-    const draft = await client.newArticle();
+    await withNetworkRetry(() => client.login(email, password));
+    const draft = await withNetworkRetry(() => client.newArticle());
     const level = draft.premiumLevel;
     const premium = !["", "anonymous", "registered"].includes(level);
     if (!premium && process.env.JUSTPASTE_IGNORE_PREMIUM !== "1") {
@@ -190,9 +238,9 @@ async function main() {
     if (!htmlLooksSafe(html)) throw new Error("HTML tidak aman (script/iframe terdeteksi).");
     const url = await client.saveArticle(draft, { title: copy.title, html, tags, privacy: "public", description: copy.intro.slice(0, 300) });
     recordPost(state, {
-      at: new Date(now).toISOString(), date: wibParts(now).date, slot: slot.label, utm, url, title: copy.title, tags,
+      at: new Date(now).toISOString(), date: wibParts(now).date, slot: slot.label, lane, utm, url, title: copy.title, tags,
       videos: picked.items.length, newCount: picked.newCount, popularCount: picked.popularCount,
-      images: countImages(html), first: picked.items[0].id, premiumLevel: level,
+      hubs: hubs.length, images: countImages(html), first: picked.items[0].id, premiumLevel: level,
     }, picked.items.map((x) => x.id), now);
     await saveState(state);
     console.log(`Terposting: ${url} (${picked.items.length} video, ${countImages(html)} gambar, tag: ${tags.join(", ")})`);

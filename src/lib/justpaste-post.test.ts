@@ -74,7 +74,7 @@ describe("justpaste URLs", () => {
       "https://koleksidrpinguin.com/watch/Abc_1?utm_source=justpaste&utm_medium=paste&utm_campaign=organic",
     );
     assert.equal(justpasteThumbUrl("Abc_1"), "https://koleksidrpinguin.com/thumb/Abc_1");
-    assert.match(justpasteHomeUrl(), /^https:\/\/koleksidrpinguin\.com\/\?utm_source=justpaste/);
+    assert.match(justpasteHomeUrl(), /^https:\/\/koleksidrpinguin\.com\/id\?utm_source=justpaste/);
   });
 });
 
@@ -262,7 +262,7 @@ describe("theme subheadings and closing", () => {
       assert.ok(plusMentions(copy.closing) <= 1, copy.closing);
       assert.match(copy.closing, /koleksidrpinguin\.com/);
       const html = buildPostHtml(items, copy);
-      const ctas = html.match(/<a href="https:\/\/koleksidrpinguin\.com\/\?[^"]*">koleksidrpinguin\.com<\/a>/g) || [];
+      const ctas = html.match(/<a href="https:\/\/koleksidrpinguin\.com\/id\?[^"]*">koleksidrpinguin\.com<\/a>/g) || [];
       assert.equal(ctas.length, 1, `variation ${v} ctas ${ctas.length}`);
       assert.equal((html.match(/lihat koleksi lengkap/gi) || []).length, 0);
     }
@@ -295,7 +295,7 @@ describe("auto-poster options", () => {
     const html = buildPostHtml(items, copy, { imageCap: 100, utmContent: "s20-t07" });
     assert.equal(countImages(html), 50);
     assert.equal(htmlLooksSafe(html), true);
-    const links = html.match(/https:\/\/koleksidrpinguin\.com\/(?:watch\/[^"]+|\?[^"]+)/g) || [];
+    const links = html.match(/https:\/\/koleksidrpinguin\.com\/(?:watch\/[^"]+|id\?[^"]+)/g) || [];
     assert.ok(links.length >= 101);
     for (const l of links) assert.match(l, /utm_content=s20-t07/);
     const text = buildPostPlain(items, copy, { imageCap: 100, utmContent: "s20-t07" });
