@@ -240,6 +240,18 @@ export const POP_SUMS = `sum(case when event in (${POP_IN}) then n else 0 end) a
        sum(case when event in (${POP_FAIL_IN}) then n else 0 end) as fail,
        sum(case when event in (${POP_TAP_IN}) then n else 0 end) as tap,
        sum(case when event in (${POP_REVISIT_IN}) then n else 0 end) as revisit`;
+/**
+ * Same sums, but clamped PER VIDEO so a brand count can never exceed what was opened (TrafficStars can not go
+ * negative): exo <= n, wynq <= n - exo. Reads the inner select (day, host, id grouped, POP_SUMS columns). Old D1 rows,
+ * where a pop_x / pop_w was logged without its pop_n (PR #372 retries, 11-12 Dec 2026), are capped instead of being
+ * subtracted twice; rows from the fixed client always have n >= exo + wynq.
+ */
+export const POP_CLAMPED_SUMS = `sum(n) as n,
+       sum(min(exo, n)) as exo,
+       sum(min(wynq, max(0, n - min(exo, n)))) as wynq,
+       sum(fail) as fail,
+       sum(tap) as tap,
+       sum(revisit) as revisit`;
 export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_FAIL_IN},${POP_TAP_IN},${POP_REVISIT_IN}`;
 
 /**
@@ -252,8 +264,10 @@ export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_FAIL_IN}
 export async function readPopDays(db: D1DatabaseLike, first: string, last: string): Promise<PopDayRow[]> {
   const rows = await all<{ day: string; host: string; n: number; exo: number; wynq: number; fail: number; tap: number; revisit: number }>(
     db,
-    `select day, host, ${POP_SUMS} from player_errors
-      where day >= ?1 and day <= ?2 and event in (${POP_ALL_IN}) group by day, host`,
+    `select day, host, ${POP_CLAMPED_SUMS} from (
+       select day, host, id, ${POP_SUMS} from player_errors
+        where day >= ?1 and day <= ?2 and event in (${POP_ALL_IN}) group by day, host, id
+     ) group by day, host`,
     first,
     last,
   );

@@ -126,8 +126,9 @@ export function mergeWatched(
   for (const p of popRows) {
     const id = String(p.id || "");
     const n = Math.max(0, Math.round(Number(p.n) || 0));
-    const exo = Math.max(0, Math.round(Number(p.exo) || 0));
-    const wynq = Math.max(0, Math.round(Number(p.wynq) || 0));
+    // Per video: ExoClick <= opened, Wynq <= opened - ExoClick, so TrafficStars (n - exo - wynq) never goes negative.
+    const exo = Math.min(n, Math.max(0, Math.round(Number(p.exo) || 0)));
+    const wynq = Math.min(Math.max(0, n - exo), Math.max(0, Math.round(Number(p.wynq) || 0)));
     const fail = Math.max(0, Math.round(Number(p.fail) || 0));
     if (!id || (!n && !fail)) continue;
     const r = get(id);

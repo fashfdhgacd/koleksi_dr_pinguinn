@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, mock, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -30,11 +30,7 @@ const {
   popsLeft,
   popWaitMs,
   WYNQ_PATH,
-  warmPopProbe,
-  resetPopProbe,
-  brandUsable,
-  PROBE_URLS,
-  LATE_CLOSE_MS,
+  clearLegacyPopBad,
 } = await import("./card-popunder.ts");
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; clear(): void };
 
@@ -550,142 +546,109 @@ test("sources: ExoClick zone is not a satellite zone, only the tap paths open it
 });
 
 
-// ---- Dec 11, 2026: dead-brand detection (reach probe + late close) ----
+// ---- Dec 13, 2026: TrafficStars strict #1 again (PR #372 reach probe + 24h kdp_pop_bad removed) ----
 
-const ok204 = async () => new Response(null, { status: 204 });
-const netErr = async () => {
-  throw new TypeError("Failed to fetch");
-};
+const popSource = readFileSync(fileURLToPath(new URL("./card-popunder.ts", import.meta.url)), "utf8");
+const code = popSource.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
-test("probe: only domain roots are probed, HEAD no-cors, never the ad links", async () => {
-  resetPopProbe();
-  const calls: { url: string; init?: RequestInit }[] = [];
-  await warmPopProbe(async (url, init) => {
-    calls.push({ url, init });
-    return new Response(null);
-  });
-  assert.deepEqual(calls.map((c) => c.url).sort(), [PROBE_URLS.exo, PROBE_URLS.ts].sort());
-  for (const c of calls) {
-    assert.equal(c.init?.method, "HEAD");
-    assert.equal(c.init?.mode, "no-cors");
-    assert.equal(c.init?.credentials, "omit");
-    assert.ok(!c.url.includes("link.php") && !c.url.includes("/direct/"), c.url);
+test("sources: no HEAD reach probe, no fetch, no late-close timer, no 24h brand lockout", () => {
+  assert.equal(/method:\s*"HEAD"/.test(code), false);
+  assert.equal(code.includes("fetch("), false);
+  assert.equal(code.includes("pemsrv.com/\""), false, "no ExoClick domain-root probe");
+  assert.equal(code.includes("setTimeout"), false);
+  assert.equal(/LATE_CLOSE|warmPopProbe|brandUsable|markBad|BAD_TTL/.test(code), false);
+  assert.equal(code.includes("setItem(LEGACY_BAD_KEY"), false, "kdp_pop_bad is never written");
+  for (const f of ["../components/tap-popunder.tsx", "../components/video/videy-player.tsx"]) {
+    const src = readFileSync(fileURLToPath(new URL(f, import.meta.url)), "utf8");
+    assert.equal(src.includes("warmPopProbe"), false, f);
   }
-  // Runs once per page.
-  await warmPopProbe(async (url) => {
-    calls.push({ url });
-    return new Response(null);
-  });
-  assert.equal(calls.length, 2);
-  assert.equal(firePop("prbok000001", POP_MAX_OTHER, "IndoAV"), "ok");
-  resetPopProbe();
 });
 
-test("probe: TrafficStars domain blocked -> the tap goes straight to ExoClick (TS never opened)", async () => {
-  resetPopProbe();
-  await warmPopProbe(async (url) => (url === PROBE_URLS.ts ? netErr() : ok204()));
-  assert.equal(brandUsable("ts"), false);
-  assert.equal(firePop("prbts000001", POP_MAX_OTHER, "IndoAV"), "exo");
-  assert.deepEqual(opened, [EXO_URL]);
-  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"]);
-  resetPopProbe();
-});
-
-test("probe: both ad domains blocked -> Wynq, still one tab", async () => {
-  resetPopProbe();
-  await warmPopProbe(netErr);
-  assert.equal(firePop("prbboth0001", POP_MAX_OTHER, "UserBokep"), "wynq");
-  assert.deepEqual(opened, [WYNQ_PATH]);
-  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_w1"]);
-  resetPopProbe();
-});
-
-test("probe: ExoClick blocked but TrafficStars fine -> TrafficStars as before", async () => {
-  resetPopProbe();
-  await warmPopProbe(async (url) => (url === PROBE_URLS.exo ? netErr() : ok204()));
-  assert.equal(firePop("prbexo00001", POP_MAX_OTHER, "IndoAV"), "ok");
+test("TrafficStars is always attempted first, even with a stale kdp_pop_bad in the browser", () => {
+  localStorage.setItem("kdp_pop_bad", JSON.stringify({ ts: now - 1000, exo: now - 1000 }));
+  assert.equal(firePop("tsfirst0001", POP_MAX_OTHER, "IndoAV"), "ok");
   assert.equal(opened.length, 1);
-  assert.ok(opened[0].includes(TS_HOST));
-  resetPopProbe();
+  assert.ok(opened[0].includes(TS_HOST), "TrafficStars link opened, nothing skipped");
+  assert.deepEqual(events(), ["tap_e", "pop_n1"], "no pop_x / pop_w / pop_lc");
 });
 
-test("probe: offline or not finished = unknown, TrafficStars is still tried first", async () => {
-  resetPopProbe();
-  (globalThis as unknown as { navigator: { onLine?: boolean } }).navigator.onLine = false;
-  await warmPopProbe(netErr);
-  (globalThis as unknown as { navigator: { onLine?: boolean } }).navigator.onLine = true;
-  assert.equal(brandUsable("ts"), true);
-  assert.equal(firePop("prboff00001", POP_MAX_OTHER, "IndoAV"), "ok");
-  resetPopProbe();
-  void warmPopProbe(() => new Promise(() => {}));
-  assert.equal(firePop("prbpend0001", POP_MAX_OTHER, "IndoAV"), "ok");
-  resetPopProbe();
+test("stale kdp_pop_bad is cleared (localStorage and sessionStorage), and clearing never throws", () => {
+  localStorage.setItem("kdp_pop_bad", "{}");
+  sessionStorage.setItem("kdp_pop_bad", "{}");
+  localStorage.setItem("kdp_pop_v2", "[]");
+  clearLegacyPopBad();
+  assert.equal(localStorage.getItem("kdp_pop_bad"), null);
+  assert.equal(sessionStorage.getItem("kdp_pop_bad"), null);
+  assert.equal(localStorage.getItem("kdp_pop_v2"), "[]", "other keys untouched");
+  localStorage.setItem("kdp_pop_bad", "{}");
+  firePop("clearbad001", POP_MAX_OTHER, "IndoAV");
+  assert.equal(localStorage.getItem("kdp_pop_bad"), null, "firePop also clears it");
+  const g = globalThis as unknown as { localStorage: unknown; sessionStorage: unknown };
+  const throwing = {
+    getItem: () => {
+      throw new Error("denied");
+    },
+    setItem: () => {
+      throw new Error("denied");
+    },
+    removeItem: () => {
+      throw new Error("denied");
+    },
+  };
+  g.localStorage = throwing;
+  g.sessionStorage = throwing;
+  assert.doesNotThrow(() => clearLegacyPopBad());
 });
 
-test("late close: a TrafficStars tab killed by a blocker gives the slot back and the next tap gets ExoClick", () => {
-  mock.timers.enable({ apis: ["setTimeout"] });
-  try {
-    resetPopProbe();
-    const id = "lateclose01";
-    const tsTab = { opener: {}, closed: false };
-    openImpl = (url) => (url.includes(TS_HOST) ? tsTab : { opener: {}, closed: false });
-    let rearmed = 0;
-    assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV", () => rearmed++), "ok");
-    assert.equal(canPop(id, POP_MAX_OTHER), false);
-    tsTab.closed = true; // blocker closes it a moment later
-    mock.timers.tick(LATE_CLOSE_MS);
-    assert.equal(rearmed, 1);
-    assert.equal(canPop(id, POP_MAX_OTHER), true, "slot given back");
-    assert.equal(brandUsable("ts"), false);
-    assert.ok(events().includes("pop_lc"));
-    opened = [];
-    assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "exo");
-    assert.deepEqual(opened, [EXO_URL], "TrafficStars is skipped, ExoClick opens");
-    assert.equal(canPop(id, POP_MAX_OTHER), false, "still one popunder per video");
-    // A new page in the same browser remembers it (localStorage), other videos skip TS too.
-    resetPopProbe();
-    opened = [];
-    assert.equal(firePop("lateclose02", POP_MAX_OTHER, "IndoAV"), "exo");
-  } finally {
-    mock.timers.reset();
-  }
+test("a tab closed a moment after opening is NOT treated as a block: no timers, no lockout, slot stays used", () => {
+  const id = "noclose0001";
+  const tsTab = { opener: {}, closed: false };
+  openImpl = (url) => (url.includes(TS_HOST) ? tsTab : { opener: {}, closed: false });
+  assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "ok");
+  tsTab.closed = true; // a blocker kills it later; the page does not react
+  assert.equal(canPop(id, POP_MAX_OTHER), false, "the tap's one slot stays used");
+  assert.equal(localStorage.getItem("kdp_pop_bad"), null);
+  assert.equal(events().includes("pop_lc"), false);
+  opened = [];
+  openImpl = () => ({ opener: {}, closed: false });
+  assert.equal(firePop("noclose0002", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.ok(opened[0].includes(TS_HOST), "next video still starts with TrafficStars");
 });
 
-test("late close: a tab still open after the check changes nothing", () => {
-  mock.timers.enable({ apis: ["setTimeout"] });
-  try {
-    resetPopProbe();
-    const id = "lateopen001";
-    let rearmed = 0;
-    openImpl = () => ({ opener: {}, closed: false });
-    assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV", () => rearmed++), "ok");
-    mock.timers.tick(LATE_CLOSE_MS);
-    assert.equal(rearmed, 0);
-    assert.equal(canPop(id, POP_MAX_OTHER), false);
-    assert.equal(brandUsable("ts"), true);
-    assert.equal(events().includes("pop_lc"), false);
-  } finally {
-    mock.timers.reset();
-  }
+test("chain: TrafficStars -> ExoClick -> Wynq, each only after the previous window.open returned null", () => {
+  const order: string[] = [];
+  openImpl = (url) => {
+    order.push(url);
+    return null;
+  };
+  assert.equal(firePop("chain000001", POP_MAX_OTHER, "IndoAV"), "block");
+  assert.equal(order.length, 3);
+  assert.ok(order[0].includes(TS_HOST));
+  assert.equal(order[1], EXO_URL);
+  assert.equal(order[2], WYNQ_PATH);
+
+  // TrafficStars null -> ExoClick opens: Wynq untouched.
+  order.length = 0;
+  opened = [];
+  openImpl = (url) => (url.includes(TS_HOST) ? null : { opener: {} });
+  assert.equal(firePop("chain000002", POP_MAX_OTHER, "IndoAV"), "exo");
+  assert.deepEqual(opened, [EXO_URL]);
+
+  // TrafficStars and ExoClick null -> Wynq opens, one tab.
+  opened = [];
+  openImpl = (url) => (url.includes(TS_HOST) || url === EXO_URL ? null : { opener: {} });
+  assert.equal(firePop("chain000003", POP_MAX_OTHER, "IndoAV"), "wynq");
+  assert.deepEqual(opened, [WYNQ_PATH]);
+  assert.deepEqual(events().filter((e) => e.startsWith("pop_")), ["pop_n1", "pop_x1", "pop_n1", "pop_w1"]);
 });
 
-test("late close: Videy pop #2 killed -> count goes back to 1, not reset to 0", () => {
-  mock.timers.enable({ apis: ["setTimeout"] });
-  try {
-    resetPopProbe();
-    const id = "latevidey01";
-    openImpl = () => ({ opener: {}, closed: false });
-    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
-    mock.timers.tick(LATE_CLOSE_MS);
-    now += POP_MIN_GAP_MS;
-    const tab = { opener: {}, closed: false };
-    openImpl = () => tab;
-    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
-    tab.closed = true;
-    mock.timers.tick(LATE_CLOSE_MS);
-    const mem = JSON.parse(localStorage.getItem("kdp_pop_v2") || "[]") as { id: string; n: number }[];
-    assert.equal(mem.find((e) => e.id === id)?.n, 1);
-  } finally {
-    mock.timers.reset();
-  }
+test("no network request is made by popunder logic (no probe on mount or on tap)", () => {
+  let fetches = 0;
+  (globalThis as unknown as { fetch: unknown }).fetch = async () => {
+    fetches++;
+    return new Response(null);
+  };
+  clearLegacyPopBad();
+  firePop("nofetch0001", POP_MAX_OTHER, "IndoAV");
+  assert.equal(fetches, 0);
 });

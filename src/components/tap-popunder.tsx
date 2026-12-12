@@ -20,7 +20,7 @@ import {
   popsLeft,
   popWaitMs,
   POP_MIN_GAP_MS,
-  warmPopProbe,
+  clearLegacyPopBad,
 } from "@/components/card-popunder";
 import { sendPlayerLog } from "@/lib/player-log-client";
 import { takeEarlyTap } from "@/lib/early-play-tap";
@@ -57,8 +57,7 @@ export function PopTapLayer({
   const failsRef = useRef(0);
   const tryPop = () => {
     sendPlayerLog(videoId, lh, "pop_fire");
-    // A tab a blocker killed right after opening gives its slot back: re-arm for the next brand.
-    const r = firePop(videoId, max, lh, () => checkArmedRef.current?.());
+    const r = firePop(videoId, max, lh);
     if (popOpened(r)) {
       sendPlayerLog(videoId, lh, "pop_ok");
       setArmed(false);
@@ -96,9 +95,9 @@ export function PopTapLayer({
     return () => root.removeEventListener("pointerdown", onFirst, { capture: true });
   }, [videoId, max, lh]);
 
-  // Find out early whether an ad domain is blocked for this visitor, so a tap skips it.
+  // Browsers poisoned by PR #372 (kdp_pop_bad) are cleaned on mount, TrafficStars is tried first again.
   useEffect(() => {
-    void warmPopProbe();
+    clearLegacyPopBad();
   }, []);
 
   // A tap on the player before hydration (early-play-tap.ts): if the browser still counts it as a
