@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { BODY_LINE } from "./lib/fedinsfw-post-lib.mjs";
 import {
   COMMUNITIES, MAX_TITLE, buildPostBody, cleanTitle, fediBlockReason, isHardStop, javCode, nextCommunity,
   pickNext, watchUrl,
@@ -83,7 +84,8 @@ test("buildPostBody is nsfw, has title, url, one body line with the link", () =>
   assert.equal(b.nsfw, true);
   assert.equal(b.community_id, 243);
   assert.equal(b.url, watchUrl("abc123"));
-  assert.ok(b.body.endsWith(b.url) && !b.body.includes("\n"));
+  assert.ok(b.body.startsWith(`${BODY_LINE} ${b.url}`));
+  assert.match(b.body, /\n\n#nsfw #jav #japanese #asian$/);
   assert.deepEqual(Object.keys(b).sort(), ["body", "community_id", "nsfw", "title", "url"]);
 });
 

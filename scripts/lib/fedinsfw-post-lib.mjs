@@ -9,7 +9,7 @@
  * amateur and Indonesian/Malay clips, which the product-code check keeps out.
  */
 import { baseTitle, blockReason as siteBlockReason } from "./bluesky-post-lib.mjs";
-import { watchPathOf } from "./watch-slugs.mjs";
+import { enWatchUrl, hashtagsFor } from "./poster-common.mjs";
 
 export const ORIGIN = "https://koleksidrpinguin.com";
 export const INSTANCE = "https://fedinsfw.app";
@@ -118,8 +118,7 @@ export function cleanTitle(item) {
 
 /** Site watch URL for the post: /en/watch/<id> with FediNSFW UTM tags. Never a host embed URL. */
 export function watchUrl(id) {
-  const q = new URLSearchParams({ utm_source: "fedinsfw", utm_medium: "social" });
-  return `${ORIGIN}/en${watchPathOf(id)}?${q}`;
+  return enWatchUrl(id, { utm_source: "fedinsfw", utm_medium: "social" });
 }
 
 /** Community for this run: alternate with the previous post (first run: the first one). */
@@ -173,7 +172,7 @@ export function buildPostBody(item, communityId) {
     title: cleanTitle(item),
     community_id: communityId,
     url,
-    body: `${BODY_LINE} ${url}`,
+    body: `${BODY_LINE} ${url}\n\n${hashtagsFor(item, { base: ["nsfw", "asian"], max: 4 }).map((t) => `#${t}`).join(" ")}`,
     nsfw: true,
   };
 }

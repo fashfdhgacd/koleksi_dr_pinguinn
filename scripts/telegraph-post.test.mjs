@@ -37,7 +37,24 @@ describe("telegraph-post-lib", () => {
     const page = buildPage(r.items, new Date(NOW));
     const json = JSON.stringify(page.content);
     assert.ok(!/img|thumb|\.jpg|\.png/i.test(json));
-    assert.match(page.title, /^New Asian Amateur Videos – 4 December 2026$/);
+    assert.match(page.title, /^New Asian Amateur Videos: Indonesian – 4 December 2026$/);
+  });
+
+  it("groups by category with headings and a keyword title; never lists placeholder Videy", () => {
+    const items = [
+      item("j1", "SSIS 123 Ayu Sakura hotel", { category: "jav" }),
+      item("j2", "SSIS 124 Ayu Sakura hotel", { category: "jav" }),
+      item("m1", "Awek Mly Readhead hotel", { category: "bokep" }),
+      item("v1", "Koleksi Videy #2900", { category: "videy" }),
+    ];
+    const live = new Set(items.map((x) => x.id));
+    const r = pickItems(items, live, { pages: [] }, NOW);
+    assert.ok(!r.items.some((x) => x.id === "v1"));
+    const page = buildPage(r.items, new Date(NOW));
+    assert.match(page.title, /^New Asian Amateur Videos: Japanese JAV & Malay amateur – 4 December 2026$/);
+    const tags = page.content.map((n) => n.tag);
+    assert.deepEqual(tags.filter((t) => t === "h4").length, 2);
+    assert.ok(JSON.stringify(page.content).includes("/en/watch/j1"));
   });
 
   it("collects posted ids from earlier pages", () => {

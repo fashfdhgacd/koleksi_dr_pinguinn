@@ -8,6 +8,19 @@
  */
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
 import { watchPath } from "@/lib/watch-slug";
+import {
+  b64uToBytes,
+  bytesToB64u,
+  encryptPayload,
+  pickPushVideo,
+  summarizeStatuses,
+  validSubscription,
+  type PushSub,
+} from "@/lib/web-push-core";
+
+export { b64uToBytes, bytesToB64u, encryptPayload, validSubscription, type PushSub };
+
+const enc = new TextEncoder();
 
 export const VAPID_PUBLIC_KEY =
   "BBXqnGgBHfzCURAS5J60ltkSpMHD__nBM3-Jex_euH4hMs8M80yt7qnGQDuqc3SV7Ro9938YWYX1pyADypU7dpc";
@@ -45,30 +58,6 @@ export async function pushDb(): Promise<D1DatabaseLike | null> {
     });
   await g.__pushSchema__;
   return db;
-}
-
-// ---------- base64url ----------
-const enc = new TextEncoder();
-export function b64uToBytes(s: string): Uint8Array {
-  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
-  const out = new Uint8Array(b.length);
-  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
-  return out;
-}
-export function bytesToB64u(bytes: Uint8Array | ArrayBuffer): string {
-  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let s = "";
-  for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let o = 0;
-  for (const p of parts) {
-    out.set(p, o);
-    o += p.length;
-  }
-  return out;
 }
 
 // ---------- VAPID ----------
@@ -120,34 +109,6 @@ async function vapidAuthHeader(endpoint: string): Promise<string> {
   return `vapid t=${unsigned}.${bytesToB64u(sig)}, k=${VAPID_PUBLIC_KEY}`;
 }
 
-// ---------- aes128gcm (RFC 8291) ----------
-async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, bytes: number): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, bytes * 8);
-  return new Uint8Array(bits);
-}
-
-export async function encryptPayload(p256dh: string, authSecret: string, plaintext: string): Promise<Uint8Array> {
-  const uaPub = b64uToBytes(p256dh);
-  const auth = b64uToBytes(authSecret);
-  const eph = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
-  const asPub = new Uint8Array((await crypto.subtle.exportKey("raw", eph.publicKey)) as ArrayBuffer);
-  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const shared = new Uint8Array(
-    await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey } as EcdhKeyDeriveParams, eph.privateKey, 256),
-  );
-  const ikm = await hkdf(auth, shared, concat(enc.encode("WebPush: info\0"), uaPub, asPub), 32);
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const cek = await hkdf(salt, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
-  const nonce = await hkdf(salt, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
-  const aesKey = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
-  const padded = concat(enc.encode(plaintext), new Uint8Array([2]));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, padded));
-  const rs = new Uint8Array([0, 0, 0x10, 0]); // 4096
-  return concat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
-}
-
-export type PushSub = { endpoint: string; p256dh: string; auth: string };
 export type PushMessage = { title: string; body: string; url: string; icon?: string };
 
 /** Kirim satu notifikasi. Return status HTTP dari push service (201 = ok, 404/410 = langganan mati). */
@@ -167,38 +128,21 @@ export async function sendOne(sub: PushSub, msg: PushMessage): Promise<number> {
   return res.status;
 }
 
-const ALLOWED_PUSH_HOSTS =
-  /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com|web\.push\.apple\.com|updates\.push\.services\.mozilla\.com)$/i;
-
-export function validSubscription(raw: unknown): PushSub | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
-  const endpoint = String(o.endpoint || "").trim();
-  const p256dh = String(o.keys?.p256dh || "").trim();
-  const auth = String(o.keys?.auth || "").trim();
-  if (endpoint.length > 1000 || !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,32}$/.test(auth)) return null;
-  try {
-    const u = new URL(endpoint);
-    if (u.protocol !== "https:" || !ALLOWED_PUSH_HOSTS.test(u.hostname)) return null;
-  } catch {
-    return null;
-  }
-  return { endpoint, p256dh, auth };
-}
-
 function wibDay(now = Date.now()): string {
   return new Date(now + 7 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-export type PushReport = { sent: number; total: number; removed: number; skipped?: string; error?: string };
+export type PushReport = { sent: number; total: number; removed: number; skipped?: string; error?: string; statuses?: string };
 
 /**
  * Sekali per batch upload: kirim "video baru" ke semua pelanggan, maks MAX_PUSH_PER_DAY per hari (WIB).
  * Tidak pernah melempar error ke pemanggil.
  */
 export async function pushNewVideos(videos: { id: string; title: string; hidden?: boolean }[]): Promise<PushReport> {
-  const visible = videos.filter((v) => v && v.id && !v.hidden);
-  if (!visible.length) return { sent: 0, total: 0, removed: 0, skipped: "tidak ada video publik" };
+  // Only videos with a real title: placeholder Videy titles ("Koleksi Videy #2900") make a useless
+  // notification and must not use up the daily quota.
+  const { first, count } = pickPushVideo(videos);
+  if (!first) return { sent: 0, total: 0, removed: 0, skipped: "tidak ada video publik berjudul" };
   try {
     if (!(await readSecret())) return { sent: 0, total: 0, removed: 0, skipped: "VAPID_PRIVATE_KEY belum di-set" };
     const db = await pushDb();
@@ -214,15 +158,16 @@ export async function pushNewVideos(videos: { id: string; title: string; hidden?
       .all()) as { results?: PushSub[] }).results || [];
     if (!subs.length) return { sent: 0, total: 0, removed: 0, skipped: "belum ada pelanggan" };
     // Catat dulu supaya batch paralel tidak lolos batas harian.
-    await db.prepare("insert into push_log (day, sent_at, subs, ok) values (?, ?, ?, 0)").bind(day, Date.now(), subs.length).run();
-    const first = visible[0];
+    const sentAt = Date.now();
+    await db.prepare("insert into push_log (day, sent_at, subs, ok) values (?, ?, ?, 0)").bind(day, sentAt, subs.length).run();
     const msg: PushMessage = {
-      title: visible.length > 1 ? `${visible.length} video baru di Koleksi Dr. Pinguin` : "Video baru di Koleksi Dr. Pinguin",
+      title: count > 1 ? `${count} video baru di Koleksi Dr. Pinguin` : "Video baru di Koleksi Dr. Pinguin",
       body: String(first.title || "Video baru").slice(0, 120),
-      url: visible.length > 1 ? "/" : watchPath(first.id, first.title),
+      url: count > 1 ? "/" : watchPath(first.id, first.title),
       icon: "/logo-penguin.png",
     };
     let sent = 0;
+    const statuses: Record<string, number> = {};
     const dead: string[] = [];
     const CONC = 20;
     for (let i = 0; i < subs.length; i += CONC) {
@@ -230,10 +175,11 @@ export async function pushNewVideos(videos: { id: string; title: string; hidden?
         subs.slice(i, i + CONC).map(async (s) => {
           try {
             const st = await sendOne(s, msg);
+            statuses[String(st)] = (statuses[String(st)] || 0) + 1;
             if (st >= 200 && st < 300) sent++;
             else if (st === 404 || st === 410) dead.push(s.endpoint);
           } catch {
-            /* satu langganan gagal tidak menghentikan batch */
+            statuses.err = (statuses.err || 0) + 1; // satu langganan gagal tidak menghentikan batch
           }
         }),
       );
@@ -241,7 +187,13 @@ export async function pushNewVideos(videos: { id: string; title: string; hidden?
     if (dead.length) {
       await db.batch(dead.map((e) => db.prepare("delete from push_subs where endpoint = ?").bind(e))).catch(() => undefined);
     }
-    return { sent, total: subs.length, removed: dead.length };
+    // push_log.ok was written as 0 and never updated, so it could not tell a working push from a dead one.
+    await db
+      .prepare("update push_log set ok = ? where day = ? and sent_at = ?")
+      .bind(sent, day, sentAt)
+      .run()
+      .catch(() => undefined);
+    return { sent, total: subs.length, removed: dead.length, statuses: summarizeStatuses(statuses) };
   } catch (err) {
     return { sent: 0, total: 0, removed: 0, error: (err instanceof Error ? err.message : String(err)).slice(0, 160) };
   }
@@ -250,5 +202,6 @@ export async function pushNewVideos(videos: { id: string; title: string; hidden?
 export function pushReportLine(r: PushReport): string {
   if (r.error) return `🔔 Push gagal: ${r.error}`;
   if (r.skipped) return `🔔 Push dilewati: ${r.skipped}`;
-  return `🔔 Push: ${r.sent}/${r.total} terkirim${r.removed ? ` · ${r.removed} langganan mati dihapus` : ""}`;
+  const failed = r.sent < r.total && r.statuses ? ` · status ${r.statuses}` : "";
+  return `🔔 Push: ${r.sent}/${r.total} terkirim${r.removed ? ` · ${r.removed} langganan mati dihapus` : ""}${failed}`;
 }
