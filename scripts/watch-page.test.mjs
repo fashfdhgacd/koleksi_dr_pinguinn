@@ -245,6 +245,44 @@ describe("manual description (seo.ts)", () => {
     }
   });
 
+  it("writes Malay and English generated descriptions instead of the Indonesian sentence", async () => {
+    const { publicWatchDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    const facts = { title: "Awek rempit viral", category: "malaysia", duration: 420, creator: "IndoAV" };
+    const seenMs = new Set();
+    const seenEn = new Set();
+    for (let i = 0; i < 24; i++) {
+      const item = { ...facts, id: "my-" + i };
+      const ms = publicWatchDescription(item, 160, "ms");
+      const en = publicWatchDescription(item, 160, "en");
+      assert.ok(ms.length <= 160 && en.length <= 160);
+      assert.equal(ms.toLowerCase().split("awek rempit viral").length - 1, 1);
+      assert.equal(en.toLowerCase().split("awek rempit viral").length - 1, 1);
+      assert.match(ms, /7 minit/);
+      assert.match(en, /7 min\b/);
+      assert.match(ms, /Malaysia/);
+      assert.match(en, /Malaysia/);
+      assert.doesNotMatch(ms, /\b(menit|durasi|Penonton|Khusus|lewat)\b/);
+      assert.doesNotMatch(en, /\b(menit|durasi|kategori|dari|sumber|Khusus|Tonton)\b/);
+      assert.match(en, /18\+/);
+      assert.equal(ms, publicWatchDescription(item, 160, "ms"));
+      seenMs.add(ms);
+      seenEn.add(en);
+    }
+    assert.ok(seenMs.size >= 10 && seenEn.size >= 10);
+    // The default and Indonesian output is unchanged.
+    assert.equal(publicWatchDescription({ ...facts, id: "my-1" }), publicWatchDescription({ ...facts, id: "my-1" }, 0, "id"));
+    assert.match(publicWatchDescription({ ...facts, id: "my-1" }), /menit/);
+  });
+
+  it("keeps owner text on Malay pages but never shows Indonesian owner text on English pages", async () => {
+    const { publicWatchDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    const item = { ...base, description: "Cewek hijab viral, rekaman asli yang lagi rame dibicarakan." };
+    assert.equal(publicWatchDescription(item, 0, "ms"), item.description);
+    const en = publicWatchDescription(item, 160, "en");
+    assert.notEqual(en, item.description);
+    assert.match(en, /Judul Contoh/);
+  });
+
   it("uses a non-empty manual description for the page text and meta", async () => {
     const { publicWatchDescription, resolveVideoSeoDescription } =
       await vite.ssrLoadModule("/src/lib/seo.ts");
