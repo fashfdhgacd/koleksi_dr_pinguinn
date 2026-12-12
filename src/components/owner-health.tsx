@@ -534,9 +534,9 @@ export function StatusCard(props: {
       note: pop
         ? `Hitungan web sendiri (tap pemutar saja, reset 07.00 WIB, ikut TrafficStars): ${
             siteAll > 0
-              ? `${fmt(siteAll)} tab iklan terbuka (ke-1 ${fmt(pop.today.n1 || 0)}, ke-2 ${fmt(pop.today.n2 || 0)}, ke-3 ${fmt(pop.today.n3 || 0)}, ke-4 ${fmt(pop.today.n4 || 0)}, ke-5 ${fmt(pop.today.n5 || 0)}; ke-2 sampai ke-5 cuma dari Videy; ${fmt(Math.max(0, siteAll - (pop.today.exo || 0) - (pop.today.wynq || 0)))} TrafficStars, ${fmt(pop.today.exo || 0)} ExoClick (cadangan), ${fmt(pop.today.wynq || 0)} Wynq (cadangan ke-3))`
+              ? `${fmt(siteAll)} tab iklan terbuka (ke-1 ${fmt(pop.today.n1 || 0)}, ke-2 ${fmt(pop.today.n2 || 0)}, ke-3 ${fmt(pop.today.n3 || 0)}, ke-4 ${fmt(pop.today.n4 || 0)}, ke-5 ${fmt(pop.today.n5 || 0)}; ke-2 sampai ke-5 cuma dari Videy; ${fmt(Math.max(0, siteAll - (pop.today.exo || 0) - (pop.today.wynq || 0)))} TrafficStars, ${fmt(pop.today.exo || 0)} ExoClick, ${fmt(pop.today.wynq || 0)} Wynq (riwayat))`
               : `${fmt(siteOk)} tab iklan terbuka`
-          }, ${fmt(siteBlock)} gagal semua (tidak ada tab yang terbuka). Aturannya: TrafficStars keluar dulu, ExoClick cadangan kalau diblokir, Wynq cadangan ke-3 kalau dua-duanya diblokir (tetap 1 tab per tap);  server biasa 1x per video saat play, Videy maksimal 5x per video (jeda minimal 5 detik). Ini bukan angka bayaran: data TrafficStars baru masuk 2x sehari, dan hitungan web menghitung tab yang window.open-nya mengembalikan jendela yang tidak langsung tertutup. Yang dibayar angka TrafficStars di atas. Data jam 00.00–07.00 dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.`
+          }, ${fmt(siteBlock)} gagal semua (tidak ada tab yang terbuka). Aturannya: video Videy ExoClick dulu lalu TrafficStars, video lainnya TrafficStars dulu lalu ExoClick; Wynq sudah dihapus (tetap 1 tab per tap);  server biasa 1x per video saat play, Videy maksimal 5x per video (jeda minimal 5 detik). Ini bukan angka bayaran: data TrafficStars baru masuk 2x sehari, dan hitungan web menghitung tab yang window.open-nya mengembalikan jendela yang tidak langsung tertutup. Yang dibayar angka TrafficStars di atas. Data jam 00.00–07.00 dari sebelum perubahan ini masih tercatat di hari kalender WIB-nya.`
         : undefined,
     },
     {

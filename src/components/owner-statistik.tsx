@@ -154,12 +154,12 @@ function tsWindow(key: PeriodKey): string {
   return "";
 }
 
-/** TrafficStars / ExoClick (cadangan) / Wynq (cadangan ke-3) / Gagal semua, small text under a popunder number. */
+/** TrafficStars / ExoClick / Wynq (riwayat, dihapus 13 Des 2026) / Gagal semua, small text under a popunder number. */
 function PopBrands(props: { total: number; exo?: number; wynq?: number; fail?: number; className?: string }) {
   const o = popOutcomes(props.total, props.exo || 0, props.fail || 0, props.wynq || 0);
   return (
     <span className={props.className || "block text-[11px] text-zinc-500"}>
-      TrafficStars {fmt(o.ts)} · ExoClick (cadangan) {fmt(o.exo)} · Wynq {fmt(o.wynq)} · Gagal semua {fmt(o.fail)}
+      TrafficStars {fmt(o.ts)} · ExoClick {fmt(o.exo)}{o.wynq > 0 ? ` · Wynq (riwayat) ${fmt(o.wynq)}` : ""} · Gagal semua {fmt(o.fail)}
     </span>
   );
 }
@@ -223,17 +223,19 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
           </span>
         </li>
         <li className="flex justify-between gap-2">
-          <span className="text-zinc-400">ExoClick (cadangan)</span>
+          <span className="text-zinc-400">ExoClick</span>
           <span className="tabular-nums text-zinc-200">
             {fmt(now.exo)} <span className="text-[11px] text-zinc-500">({fmt(before.exo)})</span>
           </span>
         </li>
+        {now.wynq > 0 || before.wynq > 0 ? (
         <li className="flex justify-between gap-2">
-          <span className="text-zinc-400">Cadangan Wynq kebuka</span>
+          <span className="text-zinc-400">Wynq (riwayat)</span>
           <span className="tabular-nums text-zinc-200">
             {fmt(now.wynq)} <span className="text-[11px] text-zinc-500">({fmt(before.wynq)})</span>
           </span>
         </li>
+        ) : null}
         <li className="flex justify-between gap-2">
           <span className="text-zinc-400">Gagal semua</span>
           <span className="tabular-nums text-zinc-200">
@@ -243,10 +245,10 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
       </ul>
       {window ? <p className="mt-2 text-[12px] text-zinc-500">Jendela: {window}</p> : null}
       <p className="mt-3 text-[12px] text-zinc-500">
-        Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. TrafficStars keluar dulu; kalau diblokir
-        browser, ExoClick (cadangan) keluar di tap yang sama; kalau ExoClick juga diblokir, Wynq (cadangan ke-3) yang
-        keluar. Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (ketiganya diblokir,
-        tidak masuk jumlah popunder). Data Wynq mulai 30 Nov 2026. Data sebelum ExoClick cadangan dihitung sebagai
+        Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. Video Videy: ExoClick keluar dulu,
+        kalau diblokir browser TrafficStars keluar di tap yang sama. Video lainnya: TrafficStars keluar dulu, kalau
+        diblokir ExoClick keluar di tap yang sama. Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (keduanya diblokir,
+        tidak masuk jumlah popunder). Data Wynq 30 Nov–13 Des 2026. Data sebelum ExoClick cadangan dihitung sebagai
         TrafficStars. Videy maks {POP_MAX_VIDEY}× per video, dengan jeda minimal {POP_MIN_GAP_MS / 1000} detik
         antar popunder. Lainnya {POP_MAX_OTHER}× per video. Tontonan = halaman video dibuka. Tap play = tap play pertama yang
         boleh dapat popunder. Tap Videy berikutnya bisa membuka popunder dan tercatat di total Popunder.
@@ -421,7 +423,7 @@ function VideoTable(props: {
             Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Ditonton = berapa kali halaman video dibuka (orang yang sama
             buka ulang ikut dihitung); Orang = pengunjung yang berbeda. Popunder cuma sekali per orang per video, Videy bisa beberapa kali (buka ulang tidak pop lagi), jadi bisa di bawah
             Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
-            (cadangan), Wynq (cadangan ke-3), dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
+            dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
             menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>
         </>

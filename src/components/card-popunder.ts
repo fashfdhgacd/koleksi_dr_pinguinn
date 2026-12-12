@@ -17,14 +17,10 @@
 // LIMITATION: if a filter lets the empty tab stay open and then kills the request, or the network serves
 // no ad, that tab still counts: that cannot be detected from this page (cross-origin), and opening a
 // second tab later would be blocked anyway (no gesture left).
-// Third fallback (Nov 30, 2026): if BOTH window.opens came back blocked, the same synchronous handler opens
-// WYNQ_PATH, a tiny first-party page on our own domain (served by scripts/cf-worker-entry.mjs, see
-// src/lib/wynq-pop-page.js) that asks Wynq for its popunder link (placement 0SBV6AS5BEK3V) and moves that
-// tab there. No Wynq script ever runs on our pages (its site tag brought its own full-page click hijack
-// popunder, removed in #277): nothing loads on page load, no listeners, no banners, no push. A first-party
-// URL also gets past blockers that only stop known ad domains. Still ONE tab per entitled tap; a Wynq open
-// uses the same kdp_pop_v2 slot and is logged as pop_w<n>. pop_block / pop_f1 / pop_f2 now mean all three
-// failed.
+// Chain by player (Dec 13, 2026, Doni): the native Videy player tries ExoClick 6055468 first and TrafficStars
+// second; every other player tries TrafficStars first and ExoClick 6055468 second. Wynq was removed completely
+// (its old third-fallback hand-off page is gone). pop_block / pop_f1 / pop_f2
+// mean both brands failed; a failed tap consumes no slot, so the next tap is entitled again.
 // Counters: pop_fire / pop_ok / pop_block in player-log (once per video+event per session).
 // Each open is also logged by its position for that video (pop_n1..pop_n6, one D1
 // upsert per opened tab, same beacon as today), so /pemilik can compare ALL our opens with
@@ -39,8 +35,6 @@ const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39a
 /** ExoClick direct-link popunder (main-site zone 6055468, site 1115596; satellites use their own zones). */
 export const EXO_ZONE = "6055468";
 const EXO_DIRECT_LINK = `https://s.pemsrv.com/v1/link.php?idzone=${EXO_ZONE}&type=8`;
-/** First-party Wynq hand-off page (same path as WYNQ_POP_PATH in src/lib/wynq-pop-page.js). */
-export const WYNQ_PATH = "/static/lk7.html";
 const HOSTS = new Set(["IndoAV", "UserBokep", "Streamtape", "Putarin", "Videy", "Arsip"]);
 
 /** Non-Videy player tap layer: one popunder on the first play tap, then the video loads. */
@@ -124,7 +118,14 @@ export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost):
   return "later";
 }
 
+/** "ok" = TrafficStars opened, "exo" = ExoClick opened. "wynq" is legacy (Wynq removed Dec 13, 2026) and never returned. */
 export type PopResult = "ok" | "exo" | "wynq" | "block" | "skip";
+
+/**
+ * Which brand is tried first. "videy" = the native Videy player (ExoClick 6055468 first, TrafficStars
+ * second); "main" = every other player (TrafficStars first, ExoClick 6055468 second). Dec 13, 2026.
+ */
+export type PopChain = "videy" | "main";
 
 // ---- TrafficStars is ALWAYS tried first (Dec 13, 2026) ----
 // PR #372 (Dec 11) added a background HEAD reach probe and a 1.2 s "late close" check that put a
@@ -151,7 +152,7 @@ export function clearLegacyPopBad(): void {
   }
 }
 
-/** True when a tab opened (TrafficStars "ok", the ExoClick fallback "exo" or the Wynq fallback "wynq"). */
+/** True when a tab opened (TrafficStars "ok" or ExoClick "exo"). */
 export function popOpened(r: PopResult): boolean {
   return r === "ok" || r === "exo" || r === "wynq";
 }
@@ -191,33 +192,35 @@ function openTab(url: string): boolean {
 }
 
 /**
- * Opens the popunder synchronously (call inside the click handler): TrafficStars first, only if that is
- * blocked the ExoClick link, and only if that is blocked too the Wynq hand-off page, all in the same call.
- * Returns "ok" (TrafficStars confirmed open), "exo" (ExoClick fallback confirmed open), "wynq" (Wynq fallback confirmed open);
- * each counts as this tap's one pop. "block" when none confirmed (not counted), "skip" when the cap says no.
+ * Opens the popunder synchronously (call inside the click handler).
+ * chain "videy": ExoClick 6055468 first, TrafficStars only if that window.open failed.
+ * chain "main" (default): TrafficStars first, ExoClick 6055468 only if that window.open failed.
+ * Wynq is gone (Dec 13, 2026): never opened. Both in the same call; ONE tab per entitled tap.
+ * Returns "ok" (TrafficStars confirmed open) or "exo" (ExoClick confirmed open); "block" when neither
+ * confirmed (NOT counted: recordPop is not called, so the next tap is entitled again), "skip" when the cap says no.
  */
-export function firePop(videoId: string, max: number, host?: PlayerLogHost): PopResult {
+export function firePop(videoId: string, max: number, host?: PlayerLogHost, chain: PopChain = "main"): PopResult {
   if (!canPop(videoId, max)) return "skip";
-  // Browsers poisoned by PR #372 (kdp_pop_bad) go back to TrafficStars right away.
+  // Browsers poisoned by PR #372 (kdp_pop_bad): drop the stale key.
   clearLegacyPopBad();
   // First entitled play tap (n == 0) logs tap_e. Videy later entitled taps (n > 0) do not.
   notePlayTap(videoId, max, host);
-  // TrafficStars is always attempted first; the next brand is tried only when the previous window.open failed.
-  let result: PopResult = "ok";
-  if (!openTab(DIRECT_LINK)) {
-    if (openTab(EXO_DIRECT_LINK)) result = "exo";
-    else if (openTab(WYNQ_PATH)) result = "wynq";
-    else return "block";
-  }
+  const first = chain === "videy" ? EXO_DIRECT_LINK : DIRECT_LINK;
+  const second = chain === "videy" ? DIRECT_LINK : EXO_DIRECT_LINK;
+  const firstResult: PopResult = chain === "videy" ? "exo" : "ok";
+  const secondResult: PopResult = chain === "videy" ? "ok" : "exo";
+  let result: PopResult;
+  if (openTab(first)) result = firstResult;
+  else if (openTab(second)) result = secondResult;
+  else return "block";
   const now = Date.now();
   const list = recordPop(readMemory(now), videoId, now);
   writeMemory(list);
   const n = popEntry(list, videoId, now)?.n ?? 1;
   if (host && n >= 1 && n <= 6) {
     sendPlayerLog(videoId, host, `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6");
-    // Which brand opened it (same beacon path, only for the rare fallback): no row = TrafficStars.
+    // Which brand opened it: pop_x whenever ExoClick opened (also as #1 on Videy); no row = TrafficStars.
     if (result === "exo") sendPlayerLog(videoId, host, `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6");
-    if (result === "wynq") sendPlayerLog(videoId, host, `pop_w${n}` as "pop_w1" | "pop_w2" | "pop_w3" | "pop_w4" | "pop_w5" | "pop_w6");
   }
   return result;
 }

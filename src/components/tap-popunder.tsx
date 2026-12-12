@@ -57,7 +57,8 @@ export function PopTapLayer({
   const failsRef = useRef(0);
   const tryPop = () => {
     sendPlayerLog(videoId, lh, "pop_fire");
-    const r = firePop(videoId, max, lh);
+    // Native Videy player: ExoClick first. Every other player: TrafficStars first.
+    const r = firePop(videoId, max, lh, nativeVidey ? "videy" : "main");
     if (popOpened(r)) {
       sendPlayerLog(videoId, lh, "pop_ok");
       setArmed(false);
