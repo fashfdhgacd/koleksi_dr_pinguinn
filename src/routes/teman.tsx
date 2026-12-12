@@ -22,11 +22,6 @@ export const TEMAN_LINKS = [
     note: "Situs saudara: bokep Indo dari IndoAV dan UserBokep terbaru.",
   },
   {
-    name: "Big List of Porn",
-    href: "https://biglistofporn.com/",
-    note: "Daftar besar situs dewasa.",
-  },
-  {
     name: "Five Star Porn Sites",
     href: "https://fivestarpornsites.com/",
     note: "Direktori situs dewasa yang sudah mencantumkan koleksidrpinguin.com.",
