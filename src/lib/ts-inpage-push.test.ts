@@ -276,6 +276,6 @@ test("sources: In-Page Push is mounted in the root, never the Video Slider, and 
 
   assert.match(pop, /TrafficStars first/);
   assert.match(pop, /6055468/);
-  assert.match(pop, /WYNQ_PATH = "\/static\/lk7.html"/);
+  assert.equal(/lk7|WYNQ/.test(pop), false, "Wynq removed");
   assert.equal(/inpage\.push|TsInPagePush/.test(pop), false, "popunder chain stays a direct link");
 });

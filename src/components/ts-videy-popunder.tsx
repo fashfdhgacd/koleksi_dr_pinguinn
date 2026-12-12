@@ -29,7 +29,7 @@ export function popTap(videoId: string): boolean {
     return false;
   }
   sendPlayerLog(videoId, "Videy", "pop_fire");
-  const r = firePop(videoId, POP_MAX_VIDEY, "Videy");
+  const r = firePop(videoId, POP_MAX_VIDEY, "Videy", "videy");
   if (popOpened(r)) {
     sendPlayerLog(videoId, "Videy", "pop_ok");
     return true;

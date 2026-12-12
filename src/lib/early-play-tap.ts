@@ -10,7 +10,7 @@
  * ready, it only REMEMBERS the last click inside the player wrapper ([data-kdp-pop]) with its time and
  * video id (no network, no storage, no window.open). It does not touch the player iframe.
  * When the layer mounts, takeEarlyTap() hands that tap over once; the layer then opens the same
- * popunder chain (TrafficStars -> ExoClick -> Wynq, same per-video cap and revisit rule) only if the
+ * popunder chain (TrafficStars -> ExoClick, same per-video cap and revisit rule) only if the
  * browser still counts that tap as a user gesture (navigator.userActivation.isActive, ~5 s in
  * Chrome). Otherwise nothing opens and the next tap works as before. Still one popunder per tap.
  */
