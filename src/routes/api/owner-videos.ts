@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isOwnerKey, ownerKeyFrom, ownerSecret } from "@/lib/owner-auth";
 import { readyD1, type D1DatabaseLike } from "@/lib/analytics-d1";
-import { POP_ALL_IN, POP_CLAMPED_SUMS, POP_SUMS, readPopDays } from "@/lib/stats14-d1";
+import { POP_CLAMPED_SUMS, POP_PER_VIDEO } from "@/lib/pop-sql";
+import { readPopDays } from "@/lib/stats14-d1";
 import { PERIOD_KEYS, tsPeriodRange, type PeriodKey } from "@/lib/stats14";
 import { mergeWatched, pageWatched, type WatchedList, type WatchedVideo } from "@/lib/owner-videos";
 
@@ -98,10 +99,7 @@ async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()):
       .first<{ n: number }>(),
     all<{ id: string; n: number; exo: number; wynq: number; fail: number }>(
       db,
-      `select id, ${POP_CLAMPED_SUMS} from (
-         select day, host, id, ${POP_SUMS} from player_errors
-          where day >= ?1 and day <= ?2 and event in (${POP_ALL_IN}) group by day, host, id
-       ) group by id`,
+      `select id, ${POP_CLAMPED_SUMS} from (${POP_PER_VIDEO}) group by id`,
       cur[0],
       cur[cur.length - 1],
     ).catch(() => [] as { id: string; n: number; exo: number; wynq: number; fail: number }[]),

@@ -125,12 +125,13 @@ test("mergeWatched clamps per video: a brand count can never exceed what was ope
   assert.deepEqual(popOutcomes(by.fine.pops, by.fine.popsExo, 0, by.fine.popsWynq), { ts: 2, exo: 1, wynq: 2, fail: 0 });
 });
 
-test("popunder SQL clamps per video (day, host, id) before summing", async () => {
+test("popunder SQL clamps per video (day, id) before summing", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
-  const d1 = read("./stats14-d1.ts");
-  assert.ok(d1.includes("sum(min(exo, n)) as exo"));
-  assert.ok(d1.includes("sum(min(wynq, max(0, n - min(exo, n)))) as wynq"));
-  assert.ok(d1.includes("group by day, host, id"), "readPopDays groups per video first");
-  assert.ok(read("../routes/api/owner-videos.ts").includes("group by day, host, id"), "/pemilik per-video list groups per video first");
+  const sql = read("./pop-sql.ts");
+  assert.ok(sql.includes("sum(min(exo, n)) as exo"));
+  assert.ok(sql.includes("sum(min(wynq, max(0, n - min(exo, n)))) as wynq"));
+  assert.ok(sql.includes("group by day, id"), "one row per video and day (host must not split a video)");
+  assert.ok(read("./stats14-d1.ts").includes("(${POP_PER_VIDEO}) group by day, host"), "readPopDays groups per video first");
+  assert.ok(read("../routes/api/owner-videos.ts").includes("(${POP_PER_VIDEO}) group by id"), "/pemilik per-video list groups per video first");
 });
