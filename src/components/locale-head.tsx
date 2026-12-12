@@ -46,7 +46,8 @@ export function LocaleHead() {
     ? (path === "/" ? `/halaman/${pageQuery}` : `${path}/halaman/${pageQuery}`)
     : path;
   const listed = params.get("q") ? null : listingDocument(listedPath, language, total);
-  const copy = listed ?? pageCopy(path, language, String(original ?? ""), params.get("q"));
+  const routeDescription = tags.find(t => t.tag === "meta" && t.attrs?.name === "description")?.attrs?.content;
+  const copy = listed ?? pageCopy(path, language, String(original ?? ""), params.get("q"), typeof routeDescription === "string" ? routeDescription : null);
   const codes = { ms: "ms_MY", id: "id_ID", en: "en_US" };
   const alternates = hreflangAlternates(base.pathname + base.search);
   return <>

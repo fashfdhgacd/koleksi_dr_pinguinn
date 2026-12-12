@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { overviewCopy } from "./overview-copy.ts";
 import { publicHrefFor } from "../public-ui.ts";
+import { pageCopy } from "../page-copy.ts";
 import { canonicalHref, hreflangAlternates, listingDocument, pageSuffix } from "./listing-head.ts";
 
 const ORIGIN = "https://koleksidrpinguin.com";
@@ -183,5 +184,45 @@ describe("English links to /cari", () => {
     assert.equal(publicHrefFor("/cari/bokep-indoav-terbaru", "en"), "/cari/bokep-indoav-terbaru");
     assert.equal(publicHrefFor("/cari/bokep-indoav-terbaru", "ms"), "/ms/cari/bokep-indoav-terbaru");
     assert.equal(publicHrefFor("/kategori/videy", "en"), "/en/kategori/videy");
+  });
+});
+
+describe("watch page copy keeps the per-video description", () => {
+  const route = "“Awek rempit viral”, tempoh 7 minit, kategori Malaysia, daripada IndoAV. Tonton terus di telefon, tanpa akaun. Khas 18+.";
+  it("uses the route description on Malay and English watch pages", () => {
+    for (const language of ["ms", "en"] as const) {
+      const copy = pageCopy("/watch/abc123", language, "Awek rempit viral – Bokep Malaysia | koleksidrpinguin.com", null, route);
+      assert.equal(copy?.description, route);
+      assert.equal(copy?.title, "Awek rempit viral – Bokep Malaysia | koleksidrpinguin.com");
+    }
+  });
+  it("falls back to the generic sentence without a route description or on the not-found text", () => {
+    const generic = pageCopy("/watch/abc123", "ms", "Awek | koleksidrpinguin.com");
+    assert.match(String(generic?.description), /^Tonton “Awek”/);
+    const missing = pageCopy("/watch/abc123", "en", "Awek | koleksidrpinguin.com", null, "Koleksi bokep Indo Dr. Pinguin. Konten 18+.");
+    assert.match(String(missing?.description), /^Watch “Awek”/);
+  });
+  it("leaves non-watch pages alone", () => {
+    const copy = pageCopy("/tentang", "ms", "Tentang | koleksidrpinguin.com", null, "something else");
+    assert.doesNotMatch(String(copy?.description), /something else/);
+  });
+});
+
+describe("hub page copy", () => {
+  it("gives /kategori and /cari keyword titles in Malay and English", () => {
+    for (const [path, ms, en] of [["/kategori", /Melayu.*Videy/, /Malay.*Videy/], ["/cari", /Carian Popular/, /Popular Searches/]] as const) {
+      const brand = "x | koleksidrpinguin.com";
+      const m = pageCopy(path, "ms", brand);
+      const e = pageCopy(path, "en", brand);
+      assert.match(String(m?.title), ms);
+      assert.match(String(e?.title), en);
+      assert.ok(String(m?.title).endsWith(" | koleksidrpinguin.com") && String(e?.title).endsWith(" | koleksidrpinguin.com"));
+      assert.ok(String(m?.description).length > 80 && String(m?.description).length <= 200);
+      assert.ok(String(e?.description).length > 80 && String(e?.description).length <= 200);
+    }
+  });
+  it("keeps other sections and category pages unchanged", () => {
+    assert.match(String(pageCopy("/tentang", "ms", "Tentang | b")?.description), /maklumat dan pautan/);
+    assert.match(String(pageCopy("/kategori/malaysia", "ms", "Malaysia | b")?.description), /^Terokai/);
   });
 });

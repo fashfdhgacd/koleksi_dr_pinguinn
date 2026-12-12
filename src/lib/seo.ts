@@ -187,11 +187,19 @@ export function stripInternalNotes(s?: string | null): string {
   return String(s || "").replace(INTERNAL_NOTE_RE, ". ").replace(/\s*\.\s*(\.\s*)+/g, ". ").replace(/\s+/g, " ").replace(/^\.\s*/, "").trim();
 }
 
-function durationPhrase(sec?: number | null): string {
+function durationPhrase(sec?: number | null, language: PublicLanguage = "id"): string {
   const s = Number(sec || 0);
   if (!s || s < 30) return "";
   const m = Math.round(s / 60);
   if (m < 1) return "";
+  if (language === "en") {
+    if (m < 60) return m + " min";
+    return m % 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 60) + " h";
+  }
+  if (language === "ms") {
+    if (m < 60) return m + " minit";
+    return m % 60 ? Math.floor(m / 60) + " jam " + (m % 60) + " minit" : Math.floor(m / 60) + " jam";
+  }
   if (m < 60) return `${m} menit`;
   const h = Math.floor(m / 60);
   const r = m % 60;
@@ -229,7 +237,10 @@ export function manualDescription(item: Pick<SeoVideoInput, "description">): str
  * beda tiap video (judul sekali, kategori, durasi, sumber). Judul halaman tidak diubah.
  */
 export function publicWatchDescription(item: SeoVideoInput, max = 0, language: PublicLanguage = "id"): string {
-  const text = editorialWatchDescription(item) || numberedVideyDescription(item, language) || generatedWatchDescription(item);
+  // Owner/curated text is Indonesian: Malay pages keep it (near-identical wording), English pages
+  // get a generated English line instead.
+  const editorial = language === "en" ? "" : editorialWatchDescription(item);
+  const text = editorial || numberedVideyDescription(item, language) || generatedWatchDescription(item, language);
   return max > 0 ? clipAtWord(text, max) : text;
 }
 
@@ -306,9 +317,9 @@ function watchSource(item: SeoVideoInput, label: string): string {
   return src0;
 }
 
-function quoteTitle(title: string, budget: number): string {
+function quoteTitle(title: string, budget: number, language: PublicLanguage = "id"): string {
   const bare = title.replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
-  if (!bare) return "Video ini";
+  if (!bare) return language === "en" ? "This video" : "Video ini";
   if (bare.length <= budget) return `“${bare}”`;
   // "Part 2" / "Episode 3" di ujung tetap, biar seri yang judulnya mirip tidak dapat kalimat yang sama.
   const ep = bare.match(/\b(?:part|episode|eps|ep|bagian)\.?\s*#?\s*\d+\s*$/i);
@@ -366,22 +377,124 @@ function tidySentence(s: string): string {
   return s.replace(/\s+/g, " ").replace(/\s+([,.])/g, "$1").replace(/,\s*,/g, ",").trim();
 }
 
+const LOCAL_WATCH_PLAY: Record<"ms" | "en", string[]> = {
+  ms: [
+    "Tonton terus di telefon, tanpa akaun.",
+    "Strim tanpa perlu mendaftar.",
+    "Boleh dibuka di telefon dan desktop.",
+    "Tidak perlu log masuk untuk menonton.",
+    "Terus main dalam pelayar.",
+    "Tonton di koleksidrpinguin.com, tanpa muat turun.",
+    "Sedia dimainkan, tanpa perlu mendaftar.",
+    "Tonton di sini, percuma tanpa akaun.",
+  ],
+  en: [
+    "Play it straight on your phone, no account.",
+    "Streams without signing up.",
+    "Opens on phone and desktop.",
+    "No login needed to play.",
+    "Plays right in the browser.",
+    "Watch on koleksidrpinguin.com, no download.",
+    "Ready to play, no sign-up hassle.",
+    "Free to play here, no account.",
+  ],
+};
+
+const LOCAL_WATCH_CLOSE: Record<"ms" | "en", string[]> = {
+  ms: ["Khas 18+.", "Untuk penonton 18+ sahaja.", "Kandungan dewasa 18+.", "Hanya untuk umur 18+."],
+  en: ["18+ only.", "Adult viewers only (18+).", "Adult content, 18+.", "For ages 18+ only."],
+};
+
+/** Malay and English twins of watchShapes(). Same eight layouts, so facts stay unique per video. */
+function localizedWatchShapes(language: "ms" | "en"): Array<(b: WatchBits) => string> {
+  const tail = (b: WatchBits) => b.play + " " + b.close;
+  if (language === "ms") return [
+    (b) => {
+      const facts = [b.dur && "tempoh " + b.dur, "kategori " + b.label, b.src ? "daripada " + b.src : ""].filter(Boolean).join(", ");
+      return b.q + ", " + facts + ". " + tail(b);
+    },
+    (b) => {
+      const facts = ["Kategori " + b.label, b.dur && "tempoh " + b.dur, b.src ? "sumber " + b.src : ""].filter(Boolean).join(", ");
+      return facts + ": " + b.q + ". " + tail(b);
+    },
+    (b) => {
+      const where = b.src ? "dalam kategori " + b.label + " (" + b.src + ")" : "dalam kategori " + b.label;
+      return (b.dur ? b.q + " berdurasi " + b.dur + " " + where : b.q + " ada " + where) + ". " + tail(b);
+    },
+    (b) => {
+      const head = b.src ? "Daripada " + b.src + ", " + b.q : b.q;
+      const year = b.year ? " tahun " + b.year : "";
+      const dur = b.dur ? ", tempoh " + b.dur : "";
+      return head + " tersenarai dalam kategori " + b.label + year + dur + ". " + tail(b);
+    },
+    (b) => {
+      const meta = [b.dur, b.src ? "daripada " + b.src : ""].filter(Boolean).join(" ");
+      return "Rakaman " + b.label + (meta ? " " + meta : "") + " bertajuk " + b.q + ". " + tail(b);
+    },
+    (b) => {
+      const extra = [b.year ? "tahun " + b.year : "", b.dur ? "sekitar " + b.dur : "", b.src ? "fail " + b.src : ""].filter(Boolean).join(", ");
+      return b.q + " boleh ditonton dalam kategori " + b.label + (extra ? ", " + extra : "") + ". " + tail(b);
+    },
+    (b) => "Halaman tonton " + b.q + ": " + [b.label, b.dur, b.src].filter(Boolean).join(", ") + ". " + tail(b),
+    (b) => "Video " + b.label + " " + b.q + (b.dur ? " (" + b.dur + ")" : "") + (b.src ? " melalui " + b.src : "") + ". " + tail(b),
+  ];
+  return [
+    (b) => {
+      const facts = [b.dur, b.label + " category", b.src ? "from " + b.src : ""].filter(Boolean).join(", ");
+      return b.q + ", " + facts + ". " + tail(b);
+    },
+    (b) => {
+      const facts = [b.label + " category", b.dur, b.src ? "source " + b.src : ""].filter(Boolean).join(", ");
+      return facts + ": " + b.q + ". " + tail(b);
+    },
+    (b) => {
+      const where = b.src ? "in the " + b.label + " category (" + b.src + ")" : "in the " + b.label + " category";
+      return (b.dur ? b.q + " runs " + b.dur + " " + where : b.q + " is listed " + where) + ". " + tail(b);
+    },
+    (b) => {
+      const head = b.src ? "From " + b.src + ", " + b.q : b.q;
+      const year = b.year ? " (" + b.year + ")" : "";
+      const dur = b.dur ? ", " + b.dur + " long" : "";
+      return head + " is filed under " + b.label + year + dur + ". " + tail(b);
+    },
+    (b) => {
+      const meta = [b.dur, b.src ? "from " + b.src : ""].filter(Boolean).join(" ");
+      return b.label + " recording" + (meta ? " " + meta : "") + " titled " + b.q + ". " + tail(b);
+    },
+    (b) => {
+      const extra = [b.year ? "from " + b.year : "", b.dur ? "about " + b.dur : "", b.src ? "file from " + b.src : ""].filter(Boolean).join(", ");
+      return b.q + " is available in the " + b.label + " category" + (extra ? ", " + extra : "") + ". " + tail(b);
+    },
+    (b) => "Watch page for " + b.q + ": " + [b.label, b.dur, b.src].filter(Boolean).join(", ") + ". " + tail(b),
+    (b) => b.label + " video " + b.q + (b.dur ? " (" + b.dur + ")" : "") + (b.src ? " via " + b.src : "") + ". " + tail(b),
+  ];
+}
+
 /** Kalimat unik per video. Stabil dari id, judul muncul sekali, muat di cuplikan meta. */
-function generatedWatchDescription(item: SeoVideoInput): string {
+function generatedWatchDescription(item: SeoVideoInput, language: PublicLanguage = "id"): string {
   const label = displayLabel(videoTextLabel(item.category));
   const rawTitle = seoBaseTitle(item.title);
   const title = rawTitle && rawTitle.toLowerCase() !== "video" ? rawTitle : "";
   const src = watchSource(item, label);
-  const dur = durationPhrase(item.duration);
+  const dur = durationPhrase(item.duration, language);
   const year = /^\d{4}$/.test(String(item.year || "").trim()) ? String(item.year).trim() : "";
   const seed = `${item.id || ""}|${rawTitle}|desc`;
-  const shapes = watchShapes();
+  const shapes = language === "id" ? watchShapes() : localizedWatchShapes(language);
   const shape = shapes[stablePick(`${seed}|s`, shapes.length)]!;
-  const play = WATCH_PLAY[stablePick(`${seed}|p`, WATCH_PLAY.length)]!;
-  const close = WATCH_CLOSE[stablePick(`${seed}|c`, WATCH_CLOSE.length)]!;
-  const build = (budget: number) => tidySentence(shape({ q: quoteTitle(title, budget), label, dur, src, year, play, close }));
+  const plays = language === "id" ? WATCH_PLAY : LOCAL_WATCH_PLAY[language];
+  const closes = language === "id" ? WATCH_CLOSE : LOCAL_WATCH_CLOSE[language];
+  let play = plays[stablePick(`${seed}|p`, plays.length)]!;
+  let close = closes[stablePick(`${seed}|c`, closes.length)]!;
+  const build = (budget: number) => tidySentence(shape({ q: quoteTitle(title, budget, language), label, dur, src, year, play, close }));
   let budget = Math.max(title.length, 8);
   let text = build(budget);
+  if (language !== "id" && text.length > WATCH_DESC_MAX) {
+    // The Malay and English lines are wordier. Shorten the closing sentences before the title is cut.
+    const shortest = (list: string[]) => list.reduce((a, b) => (b.length < a.length ? b : a));
+    play = shortest(plays);
+    close = shortest(closes);
+    text = build(budget);
+  }
   while (text.length > WATCH_DESC_MAX && budget > 8) {
     budget -= Math.max(1, text.length - WATCH_DESC_MAX);
     text = build(budget);
