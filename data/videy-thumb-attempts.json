@@ -1,8 +1,24 @@
 {
+  "0loxgiMr1": {
+    "fails": 1,
+    "updated": 1797204053
+  },
   "36ptjDm91": {
     "fails": 7,
     "gave_up": true,
     "updated": 1797202420
+  },
+  "6lyKIDCY1": {
+    "fails": 1,
+    "updated": 1797204160
+  },
+  "8JGZjaiE1": {
+    "fails": 1,
+    "updated": 1797204039
+  },
+  "JNqa4mqH1": {
+    "fails": 1,
+    "updated": 1797204160
   },
   "LKVRYudG1": {
     "fails": 2,
@@ -16,8 +32,16 @@
     "fails": 2,
     "updated": 1797202392
   },
+  "aAnNFryE1": {
+    "fails": 1,
+    "updated": 1797204039
+  },
   "eYadzPnv1": {
     "fails": 2,
     "updated": 1797202392
+  },
+  "or5HWqG31": {
+    "fails": 1,
+    "updated": 1797204172
   }
 }
