@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+
+type Row = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string };
+
+const STATUS_COLOR: Record<Row["status"], string> = {
+  berhasil: "text-[#2dd4bf]",
+  diproses: "text-sky-300",
+  gagal: "text-amber-300",
+  diblokir: "text-rose-300",
+  dilewati: "text-zinc-400",
+};
+
+/** /pemilik "Clone Link": paste links picked by the owner; the host clones them into his accounts. */
+export function OwnerCloneLink({ secret }: { secret: string }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [rows, setRows] = useState<Row[]>([]);
+  const [detail, setDetail] = useState("");
+  const [luluNote, setLuluNote] = useState("");
+
+  async function call(body: Record<string, unknown>) {
+    const res = await fetch("/api/owner-tools", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-online-key": secret },
+      body: JSON.stringify(body),
+    });
+    return { res, data: (await res.json()) as Record<string, unknown> };
+  }
+
+  async function checkLulu(quiet = false) {
+    try {
+      const { res, data } = await call({ action: "clone-lulu-check" });
+      if (!res.ok || !data.ok) {
+        if (!quiet) setLuluNote(data.error === "forbidden" ? "Kunci salah." : String(data.error || "Gagal cek LuluStream."));
+        return;
+      }
+      const counts = (data.counts || {}) as Record<string, number>;
+      if (quiet && !counts.pending && !counts.published && !counts.failed) return;
+      setLuluNote(String(data.text || ""));
+    } catch {
+      if (!quiet) setLuluNote("Koneksi bermasalah.");
+    }
+  }
+
+  useEffect(() => {
+    void checkLulu(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secret]);
+
+  async function submit() {
+    if (!text.trim()) {
+      setNote("Tempel link dulu.");
+      return;
+    }
+    setBusy(true);
+    setNote("Memproses... (bisa sampai 1-2 menit untuk 50 link)");
+    setRows([]);
+    setDetail("");
+    try {
+      const { res, data } = await call({ action: "clone-links", text });
+      if (!res.ok || !data.ok) {
+        setNote(data.error === "forbidden" ? "Kunci salah." : String(data.error || "Gagal."));
+        return;
+      }
+      setNote(String(data.summary || "Selesai."));
+      setRows(Array.isArray(data.rows) ? (data.rows as Row[]) : []);
+      setDetail(String(data.uploadText || ""));
+      setText("");
+    } catch {
+      setNote("Koneksi bermasalah.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-white/[0.07] border-t-[#2dd4bf]/35 bg-[#121215] p-4 min-w-0">
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2dd4bf]">Clone Link</h2>
+      <p className="mt-2 text-[12px] text-zinc-400">
+        Satu link per baris, maks 50. Vidara, Byse, DoodStream di-clone ke akunmu tanpa upload. Xvideos dan Xhamster dikirim ke LuluStream. Pilih video dari channel/model terverifikasi.
+      </p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={"https://vidara.to/e/...\nhttps://bysejikuar.com/e/...\nhttps://playmogo.com/e/...\nhttps://www.xvideos.com/video..."}
+        className="mt-3 h-36 w-full resize-y rounded-lg border border-white/[0.08] bg-[#0f0f11] p-3 text-xs text-zinc-200"
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
+          {busy ? "Memproses..." : "Clone"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void checkLulu(false)}>
+          Cek LuluStream
+        </Button>
+      </div>
+      {note ? <p className="mt-2 text-xs text-zinc-300">{note}</p> : null}
+      {rows.length ? (
+        <ul className="mt-2 flex flex-col gap-1.5 text-xs">
+          {rows.map((r, i) => (
+            <li key={i} className="min-w-0 rounded-lg border border-white/[0.05] bg-[#0f0f11] px-3 py-2">
+              <span className={"font-medium " + STATUS_COLOR[r.status]}>{r.status}</span>
+              <span className="text-zinc-500"> · {r.host}</span>
+              {r.title ? <span className="text-zinc-300"> · {r.title}</span> : null}
+              <div className="break-all text-zinc-500">{r.link}</div>
+              <div className="text-zinc-400">{r.note}</div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {detail ? <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap text-xs text-zinc-500">{detail}</pre> : null}
+      {luluNote ? <pre className="mt-2 whitespace-pre-wrap text-xs text-zinc-400">{luluNote}</pre> : null}
+    </section>
+  );
+}

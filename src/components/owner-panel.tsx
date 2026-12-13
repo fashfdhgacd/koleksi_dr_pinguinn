@@ -14,6 +14,7 @@ import {
 import { OwnerLoginForm } from "@/components/owner-login-form";
 import { OwnerOverview } from "@/components/owner-overview";
 import { OwnerTools } from "@/components/owner-tools";
+import { OwnerCloneLink } from "@/components/owner-clone-link";
 import { OwnerJustpaste } from "@/components/owner-justpaste";
 import { OwnerVideyUntitled } from "@/components/owner-videy-untitled";
 import { OwnerVideySuggest } from "@/components/owner-videy-suggest";
@@ -563,6 +564,9 @@ export function OwnerDashboard() {
               <Group title="Kelola video">
                 <Collapse id="tools" title="Tambah video dan ambil link">
                   <OwnerTools secret={secret} />
+                </Collapse>
+                <Collapse id="clone-link" title="Clone Link">
+                  <OwnerCloneLink secret={secret} />
                 </Collapse>
                 <Collapse id="player-error" title="Player error (detail + sembunyikan)">
                   <PlayerErrorsSection secret={secret} data={playerLog} busy={playerBusy} reload={() => loadPlayerLog(secret)} />

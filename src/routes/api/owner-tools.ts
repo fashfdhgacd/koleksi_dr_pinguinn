@@ -7,6 +7,8 @@ import { excludedFromOverview } from "@/lib/catalog/overview-exclusions";
 import { POOL_LIMIT } from "@/lib/justpaste-post";
 import { loadShareUsed, saveShareUsed } from "@/lib/bot/share-used";
 import { processUploadBatch } from "@/lib/bot/upload-handler.js";
+import { runCloneLinks, runLuluCheck } from "@/lib/clone-link-run";
+import { MAIN_SITE } from "@/lib/satelit/config";
 import {
   cleanPosterId,
   isHttpPoster,
@@ -1390,6 +1392,20 @@ export const Route = createFileRoute("/api/owner-tools")({
         }
         if (body.action === "justpaste-latest") return handleJustpasteLatest(body);
         if (body.action === "share") return handleShare(body);
+        if (body.action === "clone-links" || body.action === "clone-lulu-check") {
+          // Clone Link: owner-pasted links only; cloned files go through the normal upload flow.
+          const uploadVia = async (text: string) => {
+            const res = await handleUpload({ text, sites: [MAIN_SITE] });
+            const data = (await res.json()) as { text?: string; error?: string };
+            return String(data.text || data.error || "");
+          };
+          try {
+            if (body.action === "clone-lulu-check") return json(await runLuluCheck(uploadVia));
+            return json(await runCloneLinks(String(body.text || ""), uploadVia));
+          } catch (err) {
+            return json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+          }
+        }
         if (body.action === "upload") return handleUpload(body);
         if (body.action === "poster-fill") {
           try {
