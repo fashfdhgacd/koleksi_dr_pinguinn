@@ -76,6 +76,7 @@ export const DOOD_DOMAINS = [
   "myvidplay.com",
   "doply.net",
   "vide0.net",
+  "my3cloud.com",
 ];
 
 /** MXDrop embed/panel domains (mxdrop.sx redirects to mxdrop.click; mirrors on other TLDs match the RE). */
