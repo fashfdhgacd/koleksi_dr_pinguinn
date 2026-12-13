@@ -612,7 +612,7 @@ function withStats(it: RawItem): RawItem {
   if (ov) {
     out = {
       ...out,
-      ...(ov.title ? { title: ov.title } : {}),
+      ...(ov.title ? { title: ov.title, ownerTitle: true } : {}),
       ...(ov.category ? { category: ov.category } : {}),
       ...(ov.poster && !out.poster ? { poster: ov.poster } : {}),
     };
@@ -621,7 +621,7 @@ function withStats(it: RawItem): RawItem {
   if (ed) {
     out = {
       ...out,
-      ...(ed.title ? { title: ed.title } : {}),
+      ...(ed.title ? { title: ed.title, ownerTitle: true } : {}),
       ...(ed.category ? { category: ed.category, ownerCategory: ed.category } : {}),
       ...(ed.extra?.length ? { ownerExtraCategories: ed.extra } : {}),
       ...(ed.description ? { ownerDescription: ed.description } : {}),
