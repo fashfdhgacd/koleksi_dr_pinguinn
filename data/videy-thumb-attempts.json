@@ -4,9 +4,9 @@
     "updated": 1797204053
   },
   "36ptjDm91": {
-    "fails": 7,
+    "fails": 8,
     "gave_up": true,
-    "updated": 1797202420
+    "updated": 1797204743
   },
   "6lyKIDCY1": {
     "fails": 1,
@@ -25,20 +25,23 @@
     "updated": 1797204160
   },
   "LKVRYudG1": {
-    "fails": 2,
-    "updated": 1797202392
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1797204715
   },
   "NUvrOnJP1": {
-    "fails": 2,
-    "updated": 1797202392
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1797204715
   },
   "SECY0Q5p1": {
     "fails": 1,
     "updated": 1797204396
   },
   "WeXG6q9D1": {
-    "fails": 2,
-    "updated": 1797202392
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1797204715
   },
   "aAnNFryE1": {
     "fails": 1,
@@ -49,8 +52,9 @@
     "updated": 1797204396
   },
   "eYadzPnv1": {
-    "fails": 2,
-    "updated": 1797202392
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1797204715
   },
   "nvGC2AsN1": {
     "fails": 1,
