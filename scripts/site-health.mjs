@@ -43,15 +43,27 @@ async function getUa(url, ua, { redirect = "follow", body = false, bytes = false
     } else {
       await res.arrayBuffer();
     }
-    return { status: res.status, ms: Date.now() - t0, type: res.headers.get("content-type") || "", location: res.headers.get("location") || "", text, buf, error: "" };
+    const cfMitigated = res.headers.get("cf-mitigated") || "";
+    return { status: res.status, ms: Date.now() - t0, type: res.headers.get("content-type") || "", location: res.headers.get("location") || "", text, buf, error: "", cfMitigated };
   } catch (e) {
     return { status: 0, ms: Date.now() - t0, type: "", location: "", text: "", buf: new Uint8Array(), error: String(e?.message || e) };
   }
 }
 
+// A crawler UA sent from a GitHub runner IP is a spoofed bot to Cloudflare, which may answer with a
+// managed challenge (403, cf-mitigated: challenge). Real Googlebot/Twitterbot are verified by IP and
+// pass, so that answer is not an outage: log it as SKIP instead of failing the whole job every day.
+function isSpoofChallenge(r) {
+  return r.status === 403 && (r.cfMitigated === "challenge" || /<title>Just a moment\.\.\.<\/title>/i.test(r.text || ""));
+}
+
 async function checkSharePage(pageUrl, origin, uaName) {
   const r = await getUa(pageUrl, BOT_UAS[uaName], { body: true });
   const path = (() => { try { return new URL(pageUrl).pathname; } catch { return pageUrl; } })();
+  if (isSpoofChallenge(r)) {
+    lines.push(`SKIP ${String(r.status).padStart(3)} ${String(r.ms).padStart(5)}ms ${uaName} ${path} — Cloudflare challenge for spoofed crawler UA (runner IP)`);
+    return;
+  }
   if (r.status !== 200 || r.error) {
     record(`${uaName} ${path}`, r, false, r.error || `HTTP ${r.status}`);
     return;
@@ -73,6 +85,10 @@ async function checkSharePage(pageUrl, origin, uaName) {
 async function checkOgJpeg(origin, id, uaName) {
   const url = `${origin}/og/${encodeURIComponent(id)}.jpg`;
   const r = await getUa(url, BOT_UAS[uaName], { bytes: true });
+  if (r.status === 403 && r.cfMitigated === "challenge") {
+    lines.push(`SKIP 403 ${String(r.ms).padStart(5)}ms ${uaName} /og/${id}.jpg — Cloudflare challenge for spoofed crawler UA (runner IP)`);
+    return;
+  }
   const sniff = sniffMagic(r.buf);
   const type = String(r.type || "").split(";")[0].trim().toLowerCase();
   const ok = r.status === 200 && sniff === "jpeg" && (!type || type === "image/jpeg" || type === "image/jpg") && r.buf.byteLength >= 32 && r.buf.byteLength <= 5 * 1024 * 1024;
