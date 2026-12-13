@@ -21,6 +21,12 @@
 // second; every other player tries TrafficStars first and ExoClick 6055468 second. Wynq was removed completely
 // (its old third-fallback hand-off page is gone). pop_block / pop_f1 / pop_f2
 // mean both brands failed; a failed tap consumes no slot, so the next tap is entitled again.
+// ExoClick frequency cap (Dec 13, 2026): zone 6055468 serves at most 3 popunders per 5 minutes per visitor, so a
+// 4th ExoClick open inside that window earns nothing. src/lib/exo-cap.ts keeps a rolling list of this browser's
+// confirmed ExoClick opens (localStorage kdp_exo_v1, in-memory fallback). Every confirmed ExoClick open is
+// recorded, whether it was #1 on Videy or the #2 fallback on a non-Videy video. A Videy tap made while that
+// list already holds 3 opens from the last 5 minutes puts TrafficStars first instead (non-Videy videos already
+// start with TrafficStars). Blocked taps record nothing. No network, no KV, no new env vars.
 // Counters: pop_fire / pop_ok / pop_block in player-log (once per video+event per session).
 // Each open is also logged by its position for that video (pop_n1..pop_n6, one D1
 // upsert per opened tab, same beacon as today), so /pemilik can compare ALL our opens with
@@ -29,6 +35,7 @@
 // calls firePop when the video has not popped yet); tap_r = first play tap on a video
 // already in kdp_pop_v2 at its cap (revisit, no pop). Videy taps #2–#5 are not new taps.
 import { sendPlayerLog, type PlayerLogHost } from "@/lib/player-log-client";
+import { exoCapReachedNow, recordExoOpen } from "@/lib/exo-cap";
 import { parsePopMemory, popEntry, prunePopMemory, recordPop, type PopEntry } from "@/lib/pop-memory";
 
 const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39ab9f02d1285154b";
@@ -193,7 +200,8 @@ function openTab(url: string): boolean {
 
 /**
  * Opens the popunder synchronously (call inside the click handler).
- * chain "videy": ExoClick 6055468 first, TrafficStars only if that window.open failed.
+ * chain "videy": ExoClick 6055468 first, TrafficStars only if that window.open failed, EXCEPT when this browser
+ * already opened ExoClick 3 times in the last 5 minutes (ExoClick's own cap): then TrafficStars goes first.
  * chain "main" (default): TrafficStars first, ExoClick 6055468 only if that window.open failed.
  * Wynq is gone (Dec 13, 2026): never opened. Both in the same call; ONE tab per entitled tap.
  * Returns "ok" (TrafficStars confirmed open) or "exo" (ExoClick confirmed open); "block" when neither
@@ -205,15 +213,17 @@ export function firePop(videoId: string, max: number, host?: PlayerLogHost, chai
   clearLegacyPopBad();
   // First entitled play tap (n == 0) logs tap_e. Videy later entitled taps (n > 0) do not.
   notePlayTap(videoId, max, host);
-  const first = chain === "videy" ? EXO_DIRECT_LINK : DIRECT_LINK;
-  const second = chain === "videy" ? DIRECT_LINK : EXO_DIRECT_LINK;
-  const firstResult: PopResult = chain === "videy" ? "exo" : "ok";
-  const secondResult: PopResult = chain === "videy" ? "ok" : "exo";
+  const exoFirst = chain === "videy" && !exoCapReachedNow(Date.now());
+  const first = exoFirst ? EXO_DIRECT_LINK : DIRECT_LINK;
+  const second = exoFirst ? DIRECT_LINK : EXO_DIRECT_LINK;
+  const firstResult: PopResult = exoFirst ? "exo" : "ok";
+  const secondResult: PopResult = exoFirst ? "ok" : "exo";
   let result: PopResult;
   if (openTab(first)) result = firstResult;
   else if (openTab(second)) result = secondResult;
   else return "block";
   const now = Date.now();
+  if (result === "exo") recordExoOpen(now);
   const list = recordPop(readMemory(now), videoId, now);
   writeMemory(list);
   const n = popEntry(list, videoId, now)?.n ?? 1;

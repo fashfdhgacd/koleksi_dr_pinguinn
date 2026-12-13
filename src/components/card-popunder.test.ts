@@ -31,6 +31,7 @@ const {
   popWaitMs,
   clearLegacyPopBad,
 } = await import("./card-popunder.ts");
+const { resetExoCapMemory } = await import("../lib/exo-cap.ts");
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; clear(): void };
 
 function memoryStore(): Store {
@@ -114,6 +115,7 @@ beforeEach(() => {
   opened = [];
   beacons = [];
   openImpl = () => ({ opener: {} });
+  resetExoCapMemory();
   installBrowser();
 });
 
@@ -686,3 +688,240 @@ test("no network request is made by popunder logic (no probe on mount or on tap)
   firePop("nofetch0001", POP_MAX_OTHER, "IndoAV");
   assert.equal(fetches, 0);
 });
+
+
+// ---- Dec 13, 2026: ExoClick 3-per-5-minutes client cap, overflow goes to TrafficStars ----
+
+const EXO_WINDOW = 5 * 60 * 1000;
+const openedBrand = () => brandsOpened()[brandsOpened().length - 1];
+let vseq = 0;
+/** One Videy tap on a fresh video id (so the per-video 5 s gap never interferes), 1 s after the last one. */
+function videyTap(): { result: string; brand: string | undefined } {
+  now += 1_000;
+  const before = opened.length;
+  const result = firePop("vdcap" + String(++vseq).padStart(5, "0"), POP_MAX_VIDEY, "Videy", "videy");
+  return { result, brand: opened.length > before ? openedBrand() : undefined };
+}
+const exoStored = () => JSON.parse(localStorage.getItem("kdp_exo_v1") || "[]") as number[];
+
+test("Videy taps 1, 2, 3 within 5 minutes all use ExoClick #1", () => {
+  for (let i = 1; i <= 3; i++) {
+    const order: string[] = [];
+    openImpl = (url) => {
+      order.push(url);
+      return { opener: {} };
+    };
+    const r = videyTap();
+    assert.equal(r.result, "exo", "tap " + i);
+    assert.deepEqual(order, [EXO_URL], "tap " + i + ": ExoClick first, TrafficStars untouched");
+  }
+  assert.deepEqual(brandsOpened(), ["exo", "exo", "exo"]);
+  assert.equal(exoStored().length, 3);
+});
+
+test("Videy tap 4 within 5 minutes skips ExoClick #1 and opens TrafficStars #1 (ExoClick untouched)", () => {
+  for (let i = 0; i < 3; i++) assert.equal(videyTap().result, "exo");
+  const order: string[] = [];
+  openImpl = (url) => {
+    order.push(url);
+    return { opener: {} };
+  };
+  const r = videyTap();
+  assert.equal(r.result, "ok", "TrafficStars credited");
+  assert.equal(order.length, 1);
+  assert.ok(order[0].includes(TS_HOST), "TrafficStars is the first and only URL tried");
+  assert.equal(exoStored().length, 3, "a TrafficStars open does not add an ExoClick timestamp");
+  // tap 5 as well
+  assert.equal(videyTap().result, "ok");
+  assert.deepEqual(brandsOpened(), ["exo", "exo", "exo", "ts", "ts"]);
+});
+
+test("tap 4 logs as a normal TrafficStars open (pop_n, no pop_x) so /pemilik credits TrafficStars", () => {
+  for (let i = 0; i < 3; i++) videyTap();
+  beacons = [];
+  assert.equal(videyTap().result, "ok");
+  const ev = events();
+  assert.ok(ev.includes("pop_n1"));
+  assert.equal(ev.some((e) => e.startsWith("pop_x")), false);
+});
+
+test("after 5 minutes the timestamps prune and Videy goes back to ExoClick #1", () => {
+  for (let i = 0; i < 3; i++) videyTap();
+  assert.equal(videyTap().result, "ok", "capped inside the window");
+  now += EXO_WINDOW; // the oldest Exo open (3 s before the 4th tap) is now older than 5 minutes... all three expire
+  const order: string[] = [];
+  openImpl = (url) => {
+    order.push(url);
+    return { opener: {} };
+  };
+  assert.equal(videyTap().result, "exo");
+  assert.deepEqual(order, [EXO_URL]);
+  assert.equal(exoStored().length, 1, "old timestamps pruned from storage on the next write");
+});
+
+test("the window rolls: once only the oldest open expires, Videy returns to ExoClick for exactly one tap", () => {
+  const t0 = now;
+  videyTap(); // t0+1s
+  now = t0 + 100_000;
+  videyTap(); // t0+101s
+  now = t0 + 200_000;
+  videyTap(); // t0+201s
+  assert.equal(videyTap().result, "ok", "3 opens in the window: capped");
+  now = t0 + 1_000 + EXO_WINDOW; // first open is exactly 300000 ms old: expired (age >= window)
+  const r5 = videyTap(); // now = +1s more
+  assert.equal(r5.result, "exo", "only 2 opens left in the window, ExoClick is #1 again");
+  assert.equal(videyTap().result, "ok", "that open made it 3 again");
+});
+
+test("an open exactly 299,999 ms old still counts; exactly 300,000 ms old does not", () => {
+  const t0 = now;
+  for (let i = 0; i < 3; i++) {
+    openImpl = () => ({ opener: {} });
+    firePop("edge" + i + "000000", POP_MAX_VIDEY, "Videy", "videy");
+  }
+  assert.equal(exoStored().length, 3);
+  now = t0 + EXO_WINDOW - 1;
+  assert.equal(firePop("edgeA0000000", POP_MAX_VIDEY, "Videy", "videy"), "ok", "still capped");
+  now = t0 + EXO_WINDOW;
+  assert.equal(firePop("edgeB0000000", POP_MAX_VIDEY, "Videy", "videy"), "exo", "window over");
+});
+
+test("fallback ExoClick opens on non-Videy videos count toward the 3-per-5-minutes cap", () => {
+  openImpl = tsBlocked; // TrafficStars blocked, ExoClick opens as #2
+  for (let i = 1; i <= 3; i++) {
+    now += 1_000;
+    assert.equal(firePop("fb" + i + "0000000", POP_MAX_OTHER, "IndoAV"), "exo");
+  }
+  assert.equal(exoStored().length, 3, "three fallback opens recorded");
+  openImpl = () => ({ opener: {} });
+  assert.equal(videyTap().result, "ok", "Videy now starts with TrafficStars");
+  assert.equal(openedBrand(), "ts");
+});
+
+test("a non-Videy TrafficStars open never counts toward the ExoClick cap", () => {
+  for (let i = 1; i <= 5; i++) {
+    now += 1_000;
+    assert.equal(firePop("tsok" + i + "000000", POP_MAX_OTHER, "IndoAV"), "ok");
+  }
+  assert.equal(exoStored().length, 0);
+  assert.equal(videyTap().result, "exo");
+});
+
+test("blocked/failed opens do not increment the ExoClick counter or burn the slot", () => {
+  openImpl = () => null;
+  for (let i = 0; i < 5; i++) {
+    now += 1_000;
+    assert.equal(firePop("blk" + i + "0000000", POP_MAX_VIDEY, "Videy", "videy"), "block");
+  }
+  assert.equal(exoStored().length, 0);
+  assert.equal(localStorage.getItem("kdp_exo_v1"), null, "nothing written");
+  // Exo blocked, TrafficStars fallback opens: counter still untouched (Exo did not open).
+  openImpl = (url) => (url === EXO_URL ? null : { opener: {} });
+  assert.equal(videyTap().result, "ok");
+  assert.equal(exoStored().length, 0);
+  // Window opens but is closed right away: that is a block too.
+  openImpl = () => ({ opener: {}, closed: true });
+  assert.equal(videyTap().result, "block");
+  assert.equal(exoStored().length, 0);
+  // So the next real Videy taps still use ExoClick for all three slots.
+  openImpl = () => ({ opener: {} });
+  for (let i = 0; i < 3; i++) assert.equal(videyTap().result, "exo");
+  assert.equal(videyTap().result, "ok");
+});
+
+test("a TrafficStars-first Videy tap whose TrafficStars open fails falls back to ExoClick and counts it", () => {
+  for (let i = 0; i < 3; i++) videyTap();
+  openImpl = tsBlocked;
+  const r = videyTap();
+  assert.equal(r.result, "exo", "capped, TrafficStars failed, ExoClick is the last resort");
+  assert.equal(exoStored().length, 4, "the ExoClick open was recorded");
+});
+
+test("storage errors (private browsing) degrade to the in-memory counter and popunders still open", () => {
+  const boom = () => {
+    throw new DOMException("denied", "SecurityError");
+  };
+  const g = globalThis as unknown as { localStorage: Store };
+  g.localStorage = { getItem: boom, setItem: boom, removeItem: boom, clear: boom };
+  for (let i = 0; i < 3; i++) assert.equal(videyTap().result, "exo", "tap " + (i + 1) + " plays with storage broken");
+  assert.equal(videyTap().result, "ok", "the in-memory counter still caps ExoClick at 3");
+  now += EXO_WINDOW;
+  assert.equal(videyTap().result, "exo", "and expires");
+});
+
+test("localStorage that throws on access (property getter) and write-only failures do not break playback", () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  Object.defineProperty(g, "localStorage", {
+    configurable: true,
+    get() {
+      throw new DOMException("blocked", "SecurityError");
+    },
+  });
+  try {
+    assert.equal(videyTap().result, "exo");
+    assert.equal(videyTap().result, "exo");
+  } finally {
+    Object.defineProperty(g, "localStorage", { configurable: true, writable: true, value: memoryStore() });
+  }
+  // Reads work, writes fail (quota exceeded): the memory copy carries the count.
+  resetExoCapMemory();
+  const ok = memoryStore();
+  g.localStorage = { ...ok, setItem: () => { throw new DOMException("full", "QuotaExceededError"); } };
+  for (let i = 0; i < 3; i++) assert.equal(videyTap().result, "exo");
+  assert.equal(videyTap().result, "ok");
+});
+
+test("corrupt or hostile stored values are ignored (no throw, treated as empty)", () => {
+  for (const raw of ["not json", "{}", "null", '["a",1e999,-5,{}]', '"x"']) {
+    resetExoCapMemory();
+    localStorage.setItem("kdp_exo_v1", raw);
+    assert.equal(videyTap().result, "exo", raw);
+  }
+});
+
+test("another tab's ExoClick opens (shared localStorage) count toward this tab's cap", () => {
+  const t = now;
+  localStorage.setItem("kdp_exo_v1", JSON.stringify([t - 10_000, t - 5_000, t - 1_000]));
+  assert.equal(videyTap().result, "ok");
+});
+
+test("a stored timestamp from the future (clock moved back) is ignored", () => {
+  const t = now;
+  localStorage.setItem("kdp_exo_v1", JSON.stringify([t + 60_000, t + 70_000, t + 80_000]));
+  assert.equal(videyTap().result, "exo");
+});
+
+test("exo cap keeps the other rules: non-Videy chain unchanged, revisit does not pop, per-video cap holds", () => {
+  for (let i = 0; i < 3; i++) videyTap();
+  // non-Videy video still TrafficStars #1, then ExoClick #2 only on failure
+  const order: string[] = [];
+  openImpl = (url) => {
+    order.push(url);
+    return { opener: {} };
+  };
+  assert.equal(firePop("keep00000001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(order.length, 1);
+  assert.ok(order[0].includes(TS_HOST));
+  // revisit: no tab, no counter change
+  const before = exoStored().length;
+  now += POP_MIN_GAP_MS + 1;
+  assert.equal(firePop("keep00000001", POP_MAX_OTHER, "IndoAV"), "skip");
+  assert.equal(exoStored().length, before);
+  // the same Videy video keeps its 5-per-video cap
+  const id = "keepvidey001";
+  let n = 0;
+  for (let i = 0; i < 8; i++) {
+    now += POP_MIN_GAP_MS + 1;
+    if (firePop(id, POP_MAX_VIDEY, "Videy", "videy") !== "skip") n++;
+  }
+  assert.equal(n, POP_MAX_VIDEY);
+});
+
+test("source: exo cap wiring has no network, timers, KV or env, and Wynq is still absent", () => {
+  assert.match(code, /exoCapReachedNow\(Date\.now\(\)\)/);
+  assert.match(code, /if \(result === "exo"\) recordExoOpen\(now\)/);
+  assert.equal(/Wynq|wynq\(|lk7/.test(code.replace(/"wynq"/g, "")), false);
+  const cap = readFileSync(fileURLToPath(new URL("../lib/exo-cap.ts", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.equal(/fetch\(|setTimeout|sendBeacon|XMLHttpRequest|process\.env|import\.meta\.env|document\.cookie/.test(cap), false);
+});
+
