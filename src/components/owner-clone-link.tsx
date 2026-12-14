@@ -121,13 +121,12 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
 
   return (
     <section className="rounded-xl border border-white/[0.07] border-t-[#2dd4bf]/35 bg-[#121215] p-4 min-w-0">
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2dd4bf]">Clone Link</h2>
-      <p className="mt-2 text-[12px] text-zinc-400">
+      <p className="text-[12px] text-zinc-400">
         Satu link per baris, maks 50. Vidara, Byse, DoodStream di-clone ke akunmu tanpa upload. Xvideos dan Xhamster dikirim ke LuluStream. Pilih video dari channel/model terverifikasi.
       </p>
       <div className="mt-3 border-t border-white/[0.08] pt-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium text-zinc-200">Temuan bot</h3>
+          <h2 className="font-medium text-zinc-200">Temuan bot</h2>
           <a
             href="https://github.com/fashfdhgacd/koleksi_dr_pinguinn/actions/workflows/clone-link-collector.yml"
             target="_blank"

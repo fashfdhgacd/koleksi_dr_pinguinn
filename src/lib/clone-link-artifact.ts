@@ -66,7 +66,8 @@ export async function readCloneArtifact(artifact: CloneArtifact, token: string, 
     throw new CloneArtifactError("Alamat unduhan hasil GitHub tidak valid.");
   }
   // The signed download URL works without forwarding the repository token.
-  const data = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(8_000) });
+  // Workers support manual redirects here. Treat any further redirect as a failed download.
+  const data = await fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(8_000) });
   if (!data.ok) throw new CloneArtifactError(`Unduhan hasil GitHub gagal (HTTP ${data.status}).`);
   const bytes = await data.arrayBuffer();
   if (bytes.byteLength > MAX_ARCHIVE_BYTES) throw new CloneArtifactError("Ukuran hasil GitHub melebihi batas.");

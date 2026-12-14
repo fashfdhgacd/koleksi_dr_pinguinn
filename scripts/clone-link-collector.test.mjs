@@ -77,6 +77,7 @@ test("imports only Clone Link artifacts from successful main runs and keeps the 
     requested.push(url.pathname);
     if (url.href === signedUrl) {
       assert.equal(options.headers, undefined);
+      assert.equal(options.redirect, "manual");
       return new Response(zip);
     }
     assert.equal(url.hostname, "api.github.com");

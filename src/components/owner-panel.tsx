@@ -276,7 +276,16 @@ export function OwnerDashboard() {
 
   const [site, setSite] = useState<PanelSite>("semua");
   const [tab, setTab] = useState<Tab>("ringkasan");
-  const [seen, setSeen] = useState<Record<Tab, boolean>>({ ringkasan: true, cek: true, video: false, antrean: false, videyy: false, statistik: false, pengaturan: false });
+  const [seen, setSeen] = useState<Record<Tab, boolean>>({
+    ringkasan: true,
+    cek: true,
+    video: false,
+    clone: false,
+    antrean: false,
+    videyy: false,
+    statistik: false,
+    pengaturan: false,
+  });
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [flagCount, setFlagCount] = useState(0);
   const [commentPending, setCommentPending] = useState(0);
@@ -342,6 +351,7 @@ export function OwnerDashboard() {
     { id: "ringkasan", label: "Ringkasan", icon: "◧" },
     { id: "cek", label: "Perlu dicek", icon: "⚑", badge: (reviewCount || 0) + flagCount + commentPending + reportPending + embedPending || null },
     { id: "video", label: "Video", icon: "▶" },
+    { id: "clone", label: "Clone Link", short: "Clone", icon: "⧉" },
     { id: "antrean", label: "Antrean Videy", short: "Antrean", icon: "▣" },
     { id: "videyy", label: "Videyy", icon: "◈" },
     { id: "statistik", label: "Statistik", icon: "▤" },
@@ -565,9 +575,6 @@ export function OwnerDashboard() {
                 <Collapse id="tools" title="Tambah video dan ambil link">
                   <OwnerTools secret={secret} />
                 </Collapse>
-                <Collapse id="clone-link" title="Clone Link">
-                  <OwnerCloneLink secret={secret} />
-                </Collapse>
                 <Collapse id="player-error" title="Player error (detail + sembunyikan)">
                   <PlayerErrorsSection secret={secret} data={playerLog} busy={playerBusy} reload={() => loadPlayerLog(secret)} />
                 </Collapse>
@@ -588,6 +595,12 @@ export function OwnerDashboard() {
                 </Collapse>
               </Group>
               <p className="px-1 text-[12px] text-zinc-500">Cari dan edit video ada di tab Ringkasan, bagian Upload terbaru.</p>
+            </section>
+          ) : null}
+
+          {seen.clone ? (
+            <section className={`${show("clone")} flex-col gap-4`}>
+              <OwnerCloneLink secret={secret} />
             </section>
           ) : null}
 
@@ -645,12 +658,13 @@ export function OwnerDashboard() {
         className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#0b0c0d]/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
         aria-label="Menu pemilik"
       >
-        <div className="mx-auto grid max-w-md grid-cols-7">
+        <div className="mx-auto grid max-w-md grid-cols-8">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => goTab(t.id)}
+              aria-label={t.label}
               aria-current={tab === t.id ? "page" : undefined}
               className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-center text-[10px] leading-tight ${focusRing} ${tab === t.id ? "text-[#5eead4]" : "text-zinc-500"}`}
             >
@@ -672,7 +686,7 @@ export function OwnerDashboard() {
   );
 }
 
-type Tab = "ringkasan" | "cek" | "video" | "antrean" | "videyy" | "statistik" | "pengaturan";
+type Tab = "ringkasan" | "cek" | "video" | "clone" | "antrean" | "videyy" | "statistik" | "pengaturan";
 
 const shellStyle: React.CSSProperties = {
   backgroundColor: "#08090a",
