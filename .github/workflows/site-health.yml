@@ -36,7 +36,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: site-health-${{ github.event_name == 'check_run' && 'deploy' || 'scheduled' }}
+  group: site-health
   cancel-in-progress: false
 
 jobs:
