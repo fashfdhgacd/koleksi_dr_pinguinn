@@ -24,6 +24,10 @@ export function videyWatchUrl(id) {
   return `https://videy.co/v/?id=${id}`;
 }
 
+/** Mirror hosts serving /<id>.mp4 and hosts that wrap a Videy id in ?id= (e.g. a blogspot page). */
+const MIRROR_FILE_HOSTS = new Set(["videil.com", "cdn.videil.com"]);
+const MIRROR_QUERY_HOSTS = new Set(["videycomp.blogspot.com"]);
+
 /**
  * Videy id from one link, or "". Accepts videy.co watch links (?id=), cdn*.videy.co files, and
  * wrapper hosts whose first path segment is the Videy id. Original casing kept (ids are case-sensitive).
@@ -42,6 +46,10 @@ export function videyIdFromUrl(raw, wrapperHosts = []) {
   if (host === "videy.co") id = u.searchParams.get("id") || "";
   else if (/^cdn\d*\.videy\.co$/.test(host)) id = (u.pathname.match(/^\/([A-Za-z0-9]{9})\.(?:mp4|mov)$/i) || [])[1] || "";
   else if (wrapperHosts.map((h) => String(h).toLowerCase()).includes(host)) id = (u.pathname.match(/^\/([A-Za-z0-9]{9})\/?$/) || [])[1] || "";
+  // Public mirrors seen in posts (Dec 2026): same Videy file id, only the host differs. The id is still
+  // verified against cdn.videy.co before anything is queued, so a mirror with other ids just yields nothing.
+  else if (MIRROR_FILE_HOSTS.has(host)) id = (u.pathname.match(/^\/([A-Za-z0-9]{9})\.(?:mp4|mov)$/i) || [])[1] || "";
+  else if (MIRROR_QUERY_HOSTS.has(host)) id = u.searchParams.get("id") || "";
   return isVideyId(id) ? id : "";
 }
 
