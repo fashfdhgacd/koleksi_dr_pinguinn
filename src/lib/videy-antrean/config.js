@@ -4,7 +4,7 @@
  *
  * Sources are public Telegram channel web previews (https://t.me/s/<name>), read without login.
  * A channel is only read for videy.co links; anything else in it is ignored.
- * Checked 6 Dec 2026: onvidey posts ~50 fresh links a day; the others hold a large older backlog
+ * Checked 6 Dec 2026: onvidey posted ~24 fresh links a day (silent since 12 Dec 15:04 UTC, 14 Dec: only Bluesky still brings new links); the others hold a large older backlog
  * (still alive on cdn.videy.co), read backwards a few pages per run.
  * Do NOT add channels whose captions talk about school / SMP / SMA / under-age content.
  */
@@ -20,7 +20,7 @@ export const VIDEY_ANTREAN = {
     { id: "videy_co_video", kind: "telegram", name: "videy_co_video", note: "arsip" },
     { id: "cdn_video", kind: "telegram", name: "cdn_video", note: "arsip" },
     { id: "videy18", kind: "telegram", name: "videy18", note: "aktif 2026, link videy.co di pratinjau publik" },
-    { id: "bsky", kind: "bsky", queries: ["bokep videy indo", "videy tante", "videy hijab", "videy cewek", "bokep indo videy", "videy viral indo", "cdn.videy.co hijab", "cdn.videy.co tante", "videy.co", "bokep videy"], pages: 4, note: "pencarian publik Bluesky, kueri Indo dulu; gay ditandai dan dibatasi kuota, bukan diblokir" },
+    { id: "bsky", kind: "bsky", queries: ["bokep videy indo", "videy tante", "videy hijab", "videy cewek", "bokep indo videy", "videy viral indo", "cdn.videy.co hijab", "cdn.videy.co tante", "videy.co", "bokep videy", "videy indo", "videy jilbab", "videy colmek", "videy ngentot", "videy mesum", "videy asupan", "videy tobrut", "videy ukhti", "videy viral", "link videy", "cdn.videy.co", "videy.co/watch", "bokep indo cdn.videy.co", "video viral videy.co", "asupan videy", "videy malaysia", "videy tudung"], pages: 4, note: "pencarian publik Bluesky, kueri Indo dulu; gay ditandai dan dibatasi kuota, bukan diblokir" },
     { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org"], queries: ["videy.co", "cdn.videy.co"], note: "pencarian publik Lemmy, hanya komunitas/post NSFW dengan tautan videy.co; instance berita dibuang" },
     { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], http: "https://api.nostr.wine/search", queries: ["videy.co", "cdn.videy.co"], note: "HTTP api.nostr.wine + NIP-50; hanya catatan dewasa (videy + kata dewasa/tag NSFW), bukan berita" },
     { id: "masto", kind: "masto", instances: ["mastodon.social", "mastodon.online", "universeodon.com", "mas.to"], tags: ["videy", "videyco", "bokep"], note: "hashtag publik Mastodon/fediverse, gratis, tanpa login" },
