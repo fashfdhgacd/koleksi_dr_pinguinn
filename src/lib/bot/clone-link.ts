@@ -10,12 +10,17 @@
 import { DRP_ID_PREFIX, drpCodeFromUrl, drpKindOfUrl } from "../catalog/drp-hosts.js";
 import { lockedMinorReason, reviewHitReason, schoolReason } from "../catalog/minor-lock.js";
 import { detectMinor, schoolReviewCue } from "../catalog/minor-context.js";
+import { cleanCaption } from "../videy-antrean/core.js";
 import { uploadRejectReason } from "./title-guard.js";
 
 export type CloneKind = "vidara" | "byse" | "dood" | "lulu" | "xvideos" | "xhamster" | "";
 export type CloneKeys = { vidara: string; byse: string; dood: string; lulu: string };
 
 export const CLONE_MAX_LINKS = 50;
+export const CLONE_DISCOVERY_LIMIT = 250;
+export const CLONE_COLLECTOR_AUDIENCE = "urn:koleksidrpinguin:clone-link-collector";
+
+export type CloneCandidate = { key: string; url: string; title: string; sourceUrl: string };
 
 /** Embed domains the catalog already uses for the owner's own accounts. */
 export const CLONE_EMBED_HOST = { vidara: "vidara.to", byse: "bysejikuar.com", dood: "playmogo.com", lulu: "lplaygo.com" };
@@ -132,6 +137,40 @@ export function cloneEmbedUrl(kind: string, code: string): string {
 /** Source-dedupe key (same source link never cloned twice). */
 export function cloneSourceKey(kind: string, code: string): string {
   return kind + ":" + String(code || "").toLowerCase();
+}
+
+function discoveryUrl(value: unknown): URL | null {
+  if (typeof value !== "string" || value.length > 2_048) return null;
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) return null;
+    url.hash = "";
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/** Only hosts with server-side copy support go into the bot's review list. */
+export function normalizeCloneCandidate(value: unknown): (CloneCandidate & { catalogId: string }) | null {
+  if (!value || typeof value !== "object") return null;
+  const input = value as { url?: unknown; title?: unknown; sourceUrl?: unknown };
+  const url = discoveryUrl(input.url);
+  const source = discoveryUrl(input.sourceUrl);
+  if (!url || source?.protocol !== "https:") return null;
+  const { kind, code } = classifyCloneLink(url.href);
+  if (kind !== "vidara" && kind !== "byse" && kind !== "dood") return null;
+  const title = typeof input.title === "string" ? input.title.slice(0, 2_000).normalize("NFKC") : "";
+  if (cloneBlockReason(title)) return null;
+  url.protocol = "https:";
+  url.search = "";
+  return {
+    key: cloneSourceKey(kind, code),
+    url: url.href,
+    title: cleanCaption(title),
+    sourceUrl: source.href,
+    catalogId: cloneCatalogId(kind, code).toLowerCase(),
+  };
 }
 
 /** Host clone error -> short Indonesian reason. */

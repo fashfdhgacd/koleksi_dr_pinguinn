@@ -7,7 +7,9 @@ import { excludedFromOverview } from "@/lib/catalog/overview-exclusions";
 import { POOL_LIMIT } from "@/lib/justpaste-post";
 import { loadShareUsed, saveShareUsed } from "@/lib/bot/share-used";
 import { processUploadBatch } from "@/lib/bot/upload-handler.js";
-import { runCloneLinks, runLuluCheck } from "@/lib/clone-link-run";
+import { isCloneCollectorRequest } from "@/lib/clone-collector-auth";
+import { queueCloneCandidates, runCloneLinks, runLuluCheck } from "@/lib/clone-link-run";
+import { cloneDb, dismissCloneCandidates, listCloneCandidates } from "@/lib/clone-link-store";
 import { MAIN_SITE } from "@/lib/satelit/config";
 import {
   cleanPosterId,
@@ -1157,6 +1159,7 @@ type OwnerBody = {
   limit?: number;
   unhide?: boolean;
   ids?: string[];
+  items?: unknown;
   decision?: string;
   dryRun?: boolean;
   dry?: boolean;
@@ -1262,6 +1265,15 @@ export const Route = createFileRoute("/api/owner-tools")({
           if (!(await isOwnerRequest(request, body.key)) && !(await isRepoActionsRequest(request)))
             return json({ ok: false, error: "forbidden" }, 403);
           return handleShareAlert(body as { lines?: unknown });
+        }
+        if (body.action === "clone-collect") {
+          if (!(await isCloneCollectorRequest(request))) return json({ ok: false, error: "forbidden" }, 403);
+          if (!Array.isArray(body.items)) return json({ ok: false, error: "bad_items" }, 400);
+          try {
+            return json(await queueCloneCandidates(body.items));
+          } catch {
+            return json({ ok: false, error: "clone_queue_unavailable" }, 503);
+          }
         }
         // Owner key: header x-online-key (or body.key). Never the URL query.
         if (!(await isOwnerRequest(request, body.key))) return json({ ok: false, error: "forbidden" }, 403);
@@ -1392,6 +1404,19 @@ export const Route = createFileRoute("/api/owner-tools")({
         }
         if (body.action === "justpaste-latest") return handleJustpasteLatest(body);
         if (body.action === "share") return handleShare(body);
+        if (body.action === "clone-candidates" || body.action === "clone-dismiss") {
+          try {
+            const db = await cloneDb();
+            if (!db) return json({ ok: false, error: "clone_queue_unavailable" }, 503);
+            if (body.action === "clone-dismiss") {
+              if (!Array.isArray(body.ids)) return json({ ok: false, error: "bad_ids" }, 400);
+              await dismissCloneCandidates(db, body.ids);
+            }
+            return json({ ok: true, items: await listCloneCandidates(db) });
+          } catch {
+            return json({ ok: false, error: "clone_queue_unavailable" }, 503);
+          }
+        }
         if (body.action === "clone-links" || body.action === "clone-lulu-check") {
           // Clone Link: owner-pasted links only; cloned files go through the normal upload flow.
           const uploadVia = async (text: string) => {
