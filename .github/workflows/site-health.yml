@@ -1,29 +1,49 @@
-# Cek kesehatan situs + dead-man cron 2x sehari (gratis, GitHub Actions; tanpa cron Cloudflare).
-# scripts/site-health.mjs: beranda, /kategori, sitemap (jumlah watch URL >= batas), 10 /watch acak,
-# beberapa /thumb, domain redirect videqsss.icu & videyy.icu harus 301, dan /api/cron-status harus
-# menunjukkan cron <=3 jam (kalau tidak, pipeline upload/flush kemungkinan mati -> email peringatan).
-# ~21 GET per run. Kalau ada masalah job gagal -> GitHub kirim email ke pemilik.
-# Tanpa secret/env baru, tanpa KV write, tanpa commit.
+# Cek kesehatan situs + penjaga SEO (gratis, GitHub Actions; tanpa cron Cloudflare, tanpa secret baru).
+#
+# Job "health" (2x sehari, seperti dulu): scripts/site-health.mjs — beranda, /kategori, sitemap, /watch acak,
+# /thumb, kartu share/OG, satelit, dan /api/cron-status (dead-man cron <=3 jam).
+#
+# Job "seo-guard" (tiap 6 jam + sesudah tiap deploy Workers Builds di main): scripts/seo-guard.mjs —
+# semua halaman kategori di sitemap + sampel halaman & /watch: status, canonical ke diri sendiri (kategori
+# tidak boleh pindah ke /id), tanpa noindex, <title>, JSON-LD VideoObject, redirect 301 (/ -> /ms,
+# www -> non-www, /id/kategori -> /kategori, /watch/<id> -> slug), /pemilik noindex, robots.txt, sitemap.
+# Auto-repair aman saja: purge cache kalau basi (jika token punya izin), IndexNow untuk URL yang pulih,
+# ulang deploy sekali kalau Workers Builds gagal, rollback HANYA kalau situs benar-benar down.
+# Masalah kode -> satu issue GitHub (label seo-guard, tanpa spam) + satu alert Telegram saat berubah.
+# Cek yang sama jalan di CI (ci.yml) terhadap build PR, jadi PR yang merusak SEO gagal sebelum merge.
 name: Site health
 
 on:
   schedule:
-    - cron: "17 0,12 * * *"
+    - cron: "17 0,12 * * *"   # health + seo-guard
+    - cron: "17 6,18 * * *"   # seo-guard saja
+  # After every Workers Builds deploy of main (Cloudflare's check run on the pushed commit).
+  check_run:
+    types: [completed]
   workflow_dispatch:
     inputs:
       min_watch_urls:
         description: "Batas bawah jumlah /watch di sitemap"
         default: "9000"
+      only:
+        description: "Jalankan job tertentu saja: all | health | seo-guard"
+        default: "all"
 
 permissions:
-  contents: read
+  contents: write   # seo-guard: one empty redeploy commit / emergency revert only
+  issues: write
+  checks: read
+  actions: read
 
 concurrency:
-  group: site-health
-  cancel-in-progress: true
+  group: site-health-${{ github.event_name == 'check_run' && 'deploy' || 'scheduled' }}
+  cancel-in-progress: false
 
 jobs:
   health:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '17 0,12 * * *') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.only != 'seo-guard')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -37,3 +57,34 @@ jobs:
         env:
           MIN_WATCH_URLS: ${{ github.event.inputs.min_watch_urls || '9000' }}
         run: node scripts/site-health.mjs
+
+  seo-guard:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.only != 'health') ||
+      (github.event_name == 'check_run' &&
+        startsWith(github.event.check_run.name, 'Workers Builds') &&
+        github.event.check_run.check_suite.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # A fresh deploy needs a moment to reach every Cloudflare colo.
+      - name: Wait for the deploy to settle
+        if: github.event_name == 'check_run' && github.event.check_run.conclusion == 'success'
+        run: sleep 60
+
+      - name: SEO guard (live, safe auto-repair)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MIN_WATCH_URLS: ${{ github.event.inputs.min_watch_urls || '9000' }}
+        run: node scripts/seo-guard.mjs --repair
