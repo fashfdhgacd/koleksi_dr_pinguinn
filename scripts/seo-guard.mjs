@@ -31,8 +31,13 @@ const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 && argv[i + 1] 
 const CI = flag("--ci");
 const REPAIR = flag("--repair") && !CI;
 const BASE = opt("--base", process.env.SITE_URL || ORIGIN).replace(/\/$/, "");
-const WATCH_SAMPLE = Number(opt("--watch-sample", process.env.SEO_GUARD_WATCH_SAMPLE || 24));
+const WATCH_SAMPLE = Number(opt("--watch-sample", process.env.SEO_GUARD_WATCH_SAMPLE || (CI ? 24 : 16)));
 const PAGE_SAMPLE = Number(opt("--page-sample", 10));
+/** Live: one request at a time with a pause, so Cloudflare's rate limiting never sees a burst. */
+const CONCURRENCY = CI ? 4 : 1;
+const GAP_MS = CI ? 0 : 350;
+/** Live: the full catalog count is site-health's job; the guard samples a few watch sitemaps. */
+const WATCH_CHUNKS = CI ? Infinity : 2;
 const MIN_WATCH = Number(opt("--min-watch", process.env.MIN_WATCH_URLS || (CI ? 1000 : 9000)));
 const SEED = CI ? 7 : Math.floor(Date.now() / 3600_000);
 const UA = "koleksi-seo-guard/1.0 (+github-actions)";
@@ -67,12 +72,26 @@ function request(url, { host, method = "GET", headers = {} } = {}) {
   });
 }
 
+/** Cloudflare challenge / WAF answer to the runner itself, not a site problem. */
+let blockedCount = 0;
+function isEdgeBlock(res) {
+  if (res.status !== 403) return false;
+  return Boolean(res.headers["cf-mitigated"]) || /Just a moment|Attention Required|cf-error|cf_chl|error code: 10\d\d/i.test(res.body.slice(0, 3000));
+}
+
 /** GET a site path (or absolute ORIGIN URL) through BASE; live runs retry transient failures. */
 async function get(pathOrUrl, { host } = {}) {
   const path = pathOrUrl.startsWith("http") ? pathOf(pathOrUrl) : pathOrUrl;
   const target = BASE + path;
   const h = host || (CI ? "koleksidrpinguin.com" : undefined);
+  if (GAP_MS) await sleep(GAP_MS);
   let res = await request(target, { host: h });
+  if (isEdgeBlock(res)) { blockedCount++; res.blocked = true; }
+  if (res.status === 403 && !get.logged403) {
+    get.logged403 = true;
+    const t = /<title>([^<]{0,80})/i.exec(res.body)?.[1] || res.body.slice(0, 80).replace(/\s+/g, " ");
+    say("403 pertama: " + path + " server=" + (res.headers.server || "-") + " cf-mitigated=" + (res.headers["cf-mitigated"] || "-") + " body=" + t);
+  }
   for (let i = 0; !CI && i < 2 && (res.status === 0 || res.status >= 500 || res.status === 429); i++) {
     await sleep(15_000);
     res = await request(target, { host: h });
@@ -99,7 +118,7 @@ async function checkPage(path, kind = "page") {
   const res = await get(path);
   checked++;
   pageCache.set(path, res);
-  const p = pageProblems(path, res, { kind });
+  const p = res.blocked ? [] : pageProblems(path, res, { kind });
   problems.push(...p);
   return { path, res, p };
 }
@@ -131,8 +150,11 @@ async function runChecks() {
   if (!children.length) { problems.push({ code: "sitemap", path: "/sitemap.xml", detail: "no <loc>" }); return; }
   const pageLocs = [];
   const watchLocs = [];
-  await pool(children, 3, async (child) => {
+  const watchChildren = children.filter((c) => /sitemap-watch/.test(c));
+  const fetchChildren = [...children.filter((c) => !/sitemap-watch/.test(c)), ...(Number.isFinite(WATCH_CHUNKS) ? sample(watchChildren, WATCH_CHUNKS, SEED) : watchChildren)];
+  await pool(fetchChildren, Math.min(3, CONCURRENCY), async (child) => {
     const r = await get(child);
+    if (r.blocked) return;
     const locs = r.status === 200 ? sitemapLocs(r.body) : [];
     if (r.status !== 200 || !locs.length || /<error|sitemap error/i.test(r.body.slice(0, 500))) {
       problems.push({ code: "sitemap", path: pathOf(child), detail: "HTTP " + r.status + ", " + locs.length + " URLs" });
@@ -141,15 +163,16 @@ async function runChecks() {
     if (/sitemap-watch/.test(child)) watchLocs.push(...locs); else pageLocs.push(...locs);
   });
   say("sitemap: " + children.length + " child sitemaps, " + pageLocs.length + " page URLs, " + watchLocs.length + " watch URLs");
-  if (watchLocs.length < MIN_WATCH) problems.push({ code: "sitemap", path: "/sitemap.xml", detail: "only " + watchLocs.length + " watch URLs (min " + MIN_WATCH + ")" });
+  if (!Number.isFinite(WATCH_CHUNKS) && watchLocs.length < MIN_WATCH) problems.push({ code: "sitemap", path: "/sitemap.xml", detail: "only " + watchLocs.length + " watch URLs (min " + MIN_WATCH + ")" });
   problems.push(...sitemapForbidden(pageLocs));
 
   // Every category in the sitemap: the bare /kategori/<slug> (Indonesian canonical) plus the /ms and
   // /en copies must be 200, self-canonical and indexable, whatever URL the sitemap happens to list.
   const listed = [...new Set(pageLocs.map(pathOf).filter((p) => { const c = categoryOf(p); return c && !p.includes("/halaman/") && !p.includes("?"); }))];
   const slugs = [...new Set(listed.map((p) => categoryOf(p).slug))];
-  const catPaths = [...new Set([...slugs.map((s) => "/kategori/" + s), ...listed.filter((p) => categoryOf(p).prefix !== "id")])];
-  await pool(catPaths, 4, (p) => checkPage(p));
+  const copies = listed.filter((p) => categoryOf(p).prefix && categoryOf(p).prefix !== "id");
+  const catPaths = [...new Set([...slugs.map((s) => "/kategori/" + s), ...(CI ? copies : sample(copies, 10, SEED))])];
+  await pool(catPaths, CONCURRENCY, (p) => checkPage(p));
   say("category pages checked: " + catPaths.length + " (" + slugs.length + " slugs)");
 
   // /id/kategori/<slug> copies must 301 to the bare URL (always the ones #261 moved, plus a sample).
@@ -158,13 +181,13 @@ async function runChecks() {
 
   // Other sitemap pages (sample).
   const otherPages = pageLocs.map(pathOf).filter((p) => !categoryOf(p) && !p.includes("?"));
-  await pool(sample(otherPages, PAGE_SAMPLE, SEED), 4, (p) => checkPage(p));
+  await pool(sample(otherPages, PAGE_SAMPLE, SEED), CONCURRENCY, (p) => checkPage(p));
 
   // Watch pages (sample, at least a few /ms/watch).
   const watchPaths = watchLocs.map(pathOf);
   const ms = watchPaths.filter((p) => p.startsWith("/ms/watch/"));
   const picked = [...new Set([...sample(ms, 4, SEED), ...sample(watchPaths, WATCH_SAMPLE, SEED + 1)])];
-  await pool(picked, 4, (p) => checkPage(p, "watch"));
+  await pool(picked, CONCURRENCY, (p) => checkPage(p, "watch"));
   say("watch pages checked: " + picked.length);
 
   // Slugless watch URLs must 301 to the keyword-slug URL.
@@ -326,6 +349,13 @@ async function rollback() {
 await runChecks();
 let v = verdict(problems, checked, keyResults);
 const repairs = [];
+// Cloudflare challenged the runner: results are not about the site. Report and stop, no issue/repair.
+if (!CI && blockedCount && (blockedCount >= 5 || keyResults.some((r) => r.blocked))) {
+  say("SKIP: Cloudflare memblok/menantang runner GitHub (" + blockedCount + " jawaban 403 challenge). Hasil tidak dipakai; tidak ada issue/repair.");
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## SEO guard\n\n\u0060\u0060\u0060\n" + log.join("\n") + "\n\u0060\u0060\u0060\n");
+  console.log("::warning::SEO guard dilewati: runner kena challenge Cloudflare (" + blockedCount + "x 403)");
+  process.exit(0);
+}
 
 if (REPAIR && v === "down") {
   // Confirm: 2 more checks ~60 s apart before touching anything.
