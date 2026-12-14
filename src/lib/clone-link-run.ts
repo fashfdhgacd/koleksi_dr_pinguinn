@@ -21,7 +21,9 @@ import {
   type CloneCandidate,
 } from "@/lib/bot/clone-link";
 import { cleanTitle } from "@/lib/bot/parse.js";
-import { addCloneCandidates, addLuluPending, cloneDb, listLuluPending, luluCounts, markSeen, seenSources, setLuluStatus } from "@/lib/clone-link-store";
+import type { D1DatabaseLike } from "@/lib/analytics-d1";
+import { CloneArtifactError, readCloneArtifact, recentCloneArtifacts } from "@/lib/clone-link-artifact";
+import { addCloneCandidates, addLuluPending, cloneDb, importedCloneArtifacts, listLuluPending, luluCounts, markSeen, seenSources, setLuluStatus } from "@/lib/clone-link-store";
 
 export type CloneRow = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string; id?: string };
 type Upload = (text: string) => Promise<string>;
@@ -52,7 +54,7 @@ async function catalogIdSet(): Promise<Set<string>> {
   }
 }
 
-export async function queueCloneCandidates(input: unknown[]) {
+async function queueCloneCandidates(db: D1DatabaseLike, input: unknown[], artifactId: number) {
   const items = new Map<string, CloneCandidate>();
   const known = await catalogIdSet();
   for (const value of input.slice(0, CLONE_DISCOVERY_LIMIT)) {
@@ -61,9 +63,21 @@ export async function queueCloneCandidates(input: unknown[]) {
       items.set(candidate.key, candidate);
     }
   }
-  const db = await cloneDb();
-  if (!db) throw new Error("Database belum siap.");
-  return { ok: true, added: await addCloneCandidates(db, [...items.values()]) };
+  return addCloneCandidates(db, [...items.values()], artifactId);
+}
+
+export async function syncCloneFindings(db: D1DatabaseLike) {
+  const token = String(process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim().replace(/^GH_TOKEN\s*=\s*/i, "");
+  if (!token) throw new CloneArtifactError("Token GitHub untuk mengambil temuan belum tersedia.");
+  const artifacts = await recentCloneArtifacts(token);
+  const imported = await importedCloneArtifacts(db, artifacts.map((artifact) => artifact.id));
+  let added = 0;
+  for (const artifact of artifacts) {
+    if (imported.has(artifact.id)) continue;
+    const items = await readCloneArtifact(artifact, token);
+    if (items) added += await queueCloneCandidates(db, items, artifact.id);
+  }
+  return { added, available: artifacts.length > 0 };
 }
 
 function lineFor(embed: string, title: string): string {

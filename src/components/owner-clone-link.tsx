@@ -62,6 +62,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
       }
       setCandidates(Array.isArray(data.items) ? data.items as CloneCandidate[] : []);
       setSelected(new Set());
+      setQueueNote(typeof data.syncNote === "string" ? data.syncNote : "");
     } catch {
       setQueueNote("Koneksi bermasalah.");
     } finally {
@@ -127,6 +128,14 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
       <div className="mt-3 border-t border-white/[0.08] pt-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium text-zinc-200">Temuan bot</h3>
+          <a
+            href="https://github.com/fashfdhgacd/koleksi_dr_pinguinn/actions/workflows/clone-link-collector.yml"
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto text-[#2dd4bf] underline"
+          >
+            Riwayat Clone Link
+          </a>
           <Button type="button" variant="outline" size="sm" disabled={busy || queueBusy} onClick={() => void loadCandidates()}>
             Muat ulang
           </Button>

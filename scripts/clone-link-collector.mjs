@@ -1,13 +1,11 @@
+import { writeFile } from "node:fs/promises";
 import {
-  CLONE_COLLECTOR_AUDIENCE,
   CLONE_DISCOVERY_LIMIT,
+  CLONE_FINDINGS_NAME,
   normalizeCloneCandidate,
   parseCloneInput,
 } from "../src/lib/bot/clone-link.ts";
-import { VIDEY_ANTREAN } from "../src/lib/videy-antrean/config.js";
-import { parseTelegramPage } from "../src/lib/videy-antrean/core.js";
 
-const OWNER_TOOLS = "https://koleksidrpinguin.com/api/owner-tools";
 const BLUESKY_DOMAINS = [
   "vidara.to",
   "vidara.sx",
@@ -20,26 +18,11 @@ const BLUESKY_DOMAINS = [
   "my3cloud.com",
 ];
 
-const SOURCES = [
-  ...VIDEY_ANTREAN.channels.map(({ name }) => ({
-    id: `telegram/${name}`,
-    url: `https://t.me/s/${name}`,
-    parse: async (response) => parseTelegramPage(await response.text()).map(({ channel, post, at, text }) => ({
-      sourceUrl: `https://t.me/${channel}/${post}`,
-      at,
-      text,
-    })),
-  })),
-  ...BLUESKY_DOMAINS.map((domain) => {
-    const url = new URL("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts");
-    url.search = new URLSearchParams({ q: domain, sort: "latest", limit: "50" }).toString();
-    return {
-      id: `bluesky/${domain}`,
-      url: url.href,
-      parse: async (response) => parseBluesky(await response.json()),
-    };
-  }),
-];
+const SOURCES = BLUESKY_DOMAINS.map((domain) => {
+  const url = new URL("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts");
+  url.search = new URLSearchParams({ q: domain, sort: "latest", limit: "50" }).toString();
+  return { id: `bluesky/${domain}`, url: url.href };
+});
 
 function parseBluesky(data) {
   if (!Array.isArray(data?.posts)) throw new Error("Invalid Bluesky response");
@@ -70,7 +53,7 @@ async function scan(source, fetchImpl) {
     });
     if (!response.ok) return { id: source.id, error: `HTTP ${response.status}`, hits: [] };
     const hits = [];
-    for (const post of await source.parse(response)) {
+    for (const post of parseBluesky(await response.json())) {
       const { links } = parseCloneInput([post.text, ...(post.links || [])].join("\n"));
       const title = post.text.replace(/https?:\/\/[^\s<>"']+/gi, " ");
       for (const url of links) {
@@ -98,33 +81,6 @@ export async function collectCloneLinks(fetchImpl = fetch) {
   };
 }
 
-async function queue(items) {
-  const { ACTIONS_ID_TOKEN_REQUEST_URL: requestUrl, ACTIONS_ID_TOKEN_REQUEST_TOKEN: requestToken } = process.env;
-  if (!requestUrl || !requestToken) throw new Error("Identitas GitHub Actions tidak tersedia.");
-  const tokenUrl = new URL(requestUrl);
-  tokenUrl.searchParams.set("audience", CLONE_COLLECTOR_AUDIENCE);
-  const tokenResponse = await fetch(tokenUrl, {
-    headers: { authorization: `Bearer ${requestToken}` },
-    redirect: "error",
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!tokenResponse.ok) throw new Error(`Permintaan identitas gagal (HTTP ${tokenResponse.status}).`);
-  const { value } = await tokenResponse.json();
-  if (typeof value !== "string" || !value) throw new Error("Identitas GitHub Actions kosong.");
-
-  const response = await fetch(OWNER_TOOLS, {
-    method: "POST",
-    headers: { authorization: `Bearer ${value}`, "content-type": "application/json" },
-    body: JSON.stringify({ action: "clone-collect", items }),
-    redirect: "error",
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) throw new Error(`Gagal mengirim temuan (HTTP ${response.status}).`);
-  const result = await response.json();
-  if (!result.ok || !Number.isInteger(result.added)) throw new Error("Respons antrean tidak valid.");
-  console.log(`${result.added} link baru masuk ke Temuan bot.`);
-}
-
 async function main() {
   const { items, sources } = await collectCloneLinks();
   for (const { id, count, error } of sources) {
@@ -132,7 +88,9 @@ async function main() {
   }
   if (sources.every((source) => source.error)) throw new Error("Semua sumber gagal dibaca.");
   console.log(`${items.length} temuan unik dari semua sumber.`);
-  if (process.env.CLONE_DRY_RUN === "false" && items.length) await queue(items);
+  if (process.env.CLONE_DRY_RUN === "false") {
+    await writeFile(`${CLONE_FINDINGS_NAME}.json`, JSON.stringify(items));
+  }
 }
 
 if (import.meta.main) {

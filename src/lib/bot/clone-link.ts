@@ -10,7 +10,7 @@
 import { DRP_ID_PREFIX, drpCodeFromUrl, drpKindOfUrl } from "../catalog/drp-hosts.js";
 import { lockedMinorReason, reviewHitReason, schoolReason } from "../catalog/minor-lock.js";
 import { detectMinor, schoolReviewCue } from "../catalog/minor-context.js";
-import { cleanCaption } from "../videy-antrean/core.js";
+import { cleanUploadTitle } from "./title-brand.js";
 import { uploadRejectReason } from "./title-guard.js";
 
 export type CloneKind = "vidara" | "byse" | "dood" | "lulu" | "xvideos" | "xhamster" | "";
@@ -18,7 +18,7 @@ export type CloneKeys = { vidara: string; byse: string; dood: string; lulu: stri
 
 export const CLONE_MAX_LINKS = 50;
 export const CLONE_DISCOVERY_LIMIT = 250;
-export const CLONE_COLLECTOR_AUDIENCE = "urn:koleksidrpinguin:clone-link-collector";
+export const CLONE_FINDINGS_NAME = "clone-link-findings";
 
 export type CloneCandidate = { key: string; url: string; title: string; sourceUrl: string };
 
@@ -167,7 +167,7 @@ export function normalizeCloneCandidate(value: unknown): (CloneCandidate & { cat
   return {
     key: cloneSourceKey(kind, code),
     url: url.href,
-    title: cleanCaption(title),
+    title: cleanUploadTitle(title.replace(/https?:\/\/[^\s<>"']+/gi, " ")).slice(0, 100).trim(),
     sourceUrl: source.href,
     catalogId: cloneCatalogId(kind, code).toLowerCase(),
   };
