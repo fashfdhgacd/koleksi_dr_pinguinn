@@ -64,6 +64,16 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Deploy version id (CF_VERSION_METADATA) or null outside Workers. Used to key edge caches per deploy. */
+export async function deployVersionId(): Promise<string | null> {
+  try {
+    const version = (await workersModule())?.env?.CF_VERSION_METADATA?.id;
+    return typeof version === "string" && /^[A-Za-z0-9-]{8,64}$/.test(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Cache key for a build made under the given owner list key (unhideKey), or null when there is no
  * deploy version or no Cache API (then: no snapshot, normal build).
