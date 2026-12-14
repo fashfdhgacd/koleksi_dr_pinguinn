@@ -32,3 +32,12 @@ jobs:
         run: npm test
       - name: Build Cloudflare Worker
         run: npm run build
+      - name: SEO guard on the built site (canonical, noindex, redirects, sitemap)
+        env:
+          NITRO_PRESET: node-server
+        run: |
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          node scripts/with-app-env.mjs vite build > /tmp/node-build.log 2>&1 || { tail -40 /tmp/node-build.log; exit 1; }
+          PORT=8799 HOST=127.0.0.1 node .output/server/index.mjs > /tmp/seo-server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf -o /dev/null -H 'Host: koleksidrpinguin.com' http://127.0.0.1:8799/ms && break; sleep 1; done
+          node scripts/seo-guard.mjs --ci --base http://127.0.0.1:8799

@@ -1,6 +1,7 @@
 import { decodePublicPath } from "../../src/lib/public-locale";
 import { watchPath } from "../../src/lib/watch-slug.ts";
 import { languageFamily } from "../../src/lib/language-family";
+import { deployVersionId } from "../../src/lib/catalog/build-snapshot-store";
 /**
  * Dynamic sitemap for Google Search Console.
  * Nitro middleware (Cloudflare) — do not keep static public/sitemap*.xml or they shadow this.
@@ -324,7 +325,10 @@ export default async function sitemapMiddleware(
   const edge = edgeCache();
   // ?f= names the URL format (keyword-slug watch URLs since Dec 2026) so a format change never
   // serves the previous hour's cached copy.
-  const key = new Request(`${SITE_ORIGIN}${path}?f=slug1`);
+  // The deploy version is part of the key, so a deploy (canonical/URL change, new uploads) never serves
+  // the previous build's sitemap for up to an hour (seen after #390: stale /id URLs).
+  const version = edge ? await deployVersionId() : null;
+  const key = new Request(`${SITE_ORIGIN}${path}?f=slug1${version ? `&v=${version}` : ""}`);
   if (edge) {
     const hit = await edge.match(key).catch(() => undefined);
     if (hit) {
