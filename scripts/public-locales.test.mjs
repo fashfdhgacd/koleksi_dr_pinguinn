@@ -15,15 +15,15 @@ test("each public locale preserves watch IDs, queries and pagination", () => {
   }
 });
 
-test("localized Indonesian categories keep /id on later pages", () => {
+test("Indonesian categories stay on the bare /kategori URL (no /id duplicate)", () => {
   for (const path of ["/kategori/malaysia", "/kategori/malaysia/halaman/5", "/kategori/jav", "/kategori/hentai/halaman/3"]) {
-    assert.equal(localizedPath(path, "id"), "/id" + path);
-    assert.deepEqual(decodePublicPath("/id" + path), { language: "id", path });
+    assert.equal(localizedPath(path, "id"), path);
+    assert.deepEqual(decodePublicPath(path), { language: "id", path });
     assert.equal(localizedPath(path, "ms"), "/ms" + path);
     assert.deepEqual(decodePublicPath("/ms" + path), { language: "ms", path });
   }
   assert.equal(localizedPath("/kategori/jilbab/halaman/2", "id"), "/kategori/jilbab/halaman/2");
-  // Videy: Google kept the bare URL as canonical, so Indonesian Videy stays there.
+  // Google ranks the bare URL; /id/kategori/* 301s back to it (legacyPageRedirect).
   assert.equal(localizedPath("/kategori/videy/halaman/2", "id"), "/kategori/videy/halaman/2");
   assert.deepEqual(decodePublicPath("/kategori/videy"), { language: "id", path: "/kategori/videy" });
   assert.equal(localizedPath("/kategori/videy", "ms"), "/ms/kategori/videy");

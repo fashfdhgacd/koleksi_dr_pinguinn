@@ -107,10 +107,9 @@ describe("paginated listing head", () => {
   });
 
   it("canonicalizes each page to itself on the same locale as page 1", () => {
-    assert.equal(canonicalHref("/kategori/malaysia"), `${ORIGIN}/id/kategori/malaysia`);
-    assert.equal(canonicalHref("/kategori/malaysia/halaman/5"), `${ORIGIN}/id/kategori/malaysia/halaman/5`);
+    assert.equal(canonicalHref("/kategori/malaysia"), `${ORIGIN}/kategori/malaysia`);
+    assert.equal(canonicalHref("/kategori/malaysia/halaman/5"), `${ORIGIN}/kategori/malaysia/halaman/5`);
     assert.equal(canonicalHref("/ms/kategori/malaysia/halaman/2"), `${ORIGIN}/ms/kategori/malaysia/halaman/2`);
-    assert.equal(canonicalHref("/id/kategori/malaysia/halaman/5"), `${ORIGIN}/id/kategori/malaysia/halaman/5`);
     assert.equal(canonicalHref("/kategori/jilbab/halaman/2"), `${ORIGIN}/kategori/jilbab/halaman/2`);
     assert.equal(canonicalHref("/en/malay-indo/halaman/3"), `${ORIGIN}/en/malay-indo/halaman/3`);
     assert.equal(canonicalHref("/ms"), `${ORIGIN}/ms`);
@@ -125,7 +124,7 @@ describe("paginated listing head", () => {
       assert.deepEqual(codes(path), ["en", "id", "ms-MY", "x-default"]);
     }
     const malaysia = hrefs("/kategori/malaysia/halaman/5");
-    assert.equal(malaysia.id, `${ORIGIN}/id/kategori/malaysia/halaman/5`);
+    assert.equal(malaysia.id, `${ORIGIN}/kategori/malaysia/halaman/5`);
     assert.equal(malaysia["ms-MY"], `${ORIGIN}/ms/kategori/malaysia/halaman/5`);
     assert.equal(malaysia.en, `${ORIGIN}/en/kategori/malaysia/halaman/5`);
     assert.equal(malaysia["x-default"], malaysia["ms-MY"]);
