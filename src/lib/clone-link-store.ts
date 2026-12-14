@@ -2,13 +2,17 @@
  * Clone Link storage in D1 (ANALYTICS_DB, existing binding; no new bindings).
  *  clone_seen          every source link the owner cloned (kind:code), so a resend never makes a 2nd copy.
  *  clone_lulu_pending  Xvideos/Xhamster pages sent to LuluStream remote upload, waiting to finish.
+ *  clone_candidates   links found by the collector, waiting for the owner's review.
  */
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
+import { CLONE_MAX_LINKS, type CloneCandidate } from "@/lib/bot/clone-link";
 
 const SCHEMA = [
   "create table if not exists clone_seen (src text primary key, new_id text, status text not null, at integer not null)",
   "create table if not exists clone_lulu_pending (code text primary key, src text not null, url text not null, title text not null, warn text, added_at integer not null, checked_at integer, status text not null default 'pending', note text)",
   "create index if not exists clone_lulu_pending_status on clone_lulu_pending (status, added_at)",
+  "create table if not exists clone_candidates (src text primary key, url text not null, title text not null, source_url text not null, added_at integer not null, dismissed integer not null default 0)",
+  "create index if not exists clone_candidates_waiting on clone_candidates (added_at, src) where dismissed = 0",
 ];
 
 let ready: Promise<void> | null = null;
@@ -47,6 +51,45 @@ export async function markSeen(db: D1DatabaseLike, src: string, newId: string, s
   await db
     .prepare("insert into clone_seen (src, new_id, status, at) values (?, ?, ?, ?) on conflict(src) do update set new_id = excluded.new_id, status = excluded.status, at = excluded.at")
     .bind(src, newId, status, Date.now())
+    .run();
+}
+
+export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandidate[]): Promise<number> {
+  if (!items.length) return 0;
+  // Apply the batch limit after excluding known links, so repeat scans can advance the queue.
+  const result = await db
+    .prepare(`with incoming as (
+        select cast(key as integer) as position,
+               json_extract(value, '$.key') as src,
+               json_extract(value, '$.url') as url,
+               json_extract(value, '$.title') as title,
+               json_extract(value, '$.sourceUrl') as source_url
+        from json_each(?)
+      )
+      insert or ignore into clone_candidates (src, url, title, source_url, added_at)
+      select src, url, title, source_url, ? from incoming
+      where not exists (select 1 from clone_seen where src = incoming.src)
+        and not exists (select 1 from clone_candidates where src = incoming.src)
+      order by position limit ?`)
+    .bind(JSON.stringify(items), Date.now(), CLONE_MAX_LINKS)
+    .run() as { meta?: { changes?: number } };
+  return result.meta?.changes ?? 0;
+}
+
+export async function listCloneCandidates(db: D1DatabaseLike): Promise<CloneCandidate[]> {
+  const rows = await db
+    .prepare(`select src as key, url, title, source_url as sourceUrl from clone_candidates c
+      where dismissed = 0 and not exists (select 1 from clone_seen where src = c.src)
+      order by added_at, src limit ?`)
+    .bind(CLONE_MAX_LINKS)
+    .all<CloneCandidate>();
+  return rows.results || [];
+}
+
+export async function dismissCloneCandidates(db: D1DatabaseLike, keys: string[]): Promise<void> {
+  await db
+    .prepare("update clone_candidates set dismissed = 1 where src in (select value from json_each(?))")
+    .bind(JSON.stringify(keys.slice(0, CLONE_MAX_LINKS)))
     .run();
 }
 

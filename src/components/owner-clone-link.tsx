@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CLONE_MAX_LINKS, classifyCloneLink, cloneSourceKey, parseCloneInput, type CloneCandidate } from "@/lib/bot/clone-link";
 
 type Row = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string };
 
@@ -19,6 +20,10 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [detail, setDetail] = useState("");
   const [luluNote, setLuluNote] = useState("");
+  const [candidates, setCandidates] = useState<CloneCandidate[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [queueNote, setQueueNote] = useState("");
 
   async function call(body: Record<string, unknown>) {
     const res = await fetch("/api/owner-tools", {
@@ -44,8 +49,45 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
     }
   }
 
+  async function loadCandidates(dismiss = false) {
+    setQueueBusy(true);
+    setQueueNote("");
+    try {
+      const { res, data } = await call(dismiss
+        ? { action: "clone-dismiss", ids: [...selected] }
+        : { action: "clone-candidates" });
+      if (!res.ok || !data.ok) {
+        setQueueNote(data.error === "forbidden" ? "Kunci salah." : "Temuan bot belum bisa dimuat.");
+        return;
+      }
+      setCandidates(Array.isArray(data.items) ? data.items as CloneCandidate[] : []);
+      setSelected(new Set());
+    } catch {
+      setQueueNote("Koneksi bermasalah.");
+    } finally {
+      setQueueBusy(false);
+    }
+  }
+
+  function addSelected() {
+    const input = parseCloneInput(text);
+    const pastedKeys = new Set(input.links.map((url) => {
+      const { kind, code } = classifyCloneLink(url);
+      return cloneSourceKey(kind, code);
+    }));
+    const extra = candidates.filter((item) => selected.has(item.key) && !pastedKeys.has(item.key));
+    if (extra.length + input.links.length + input.dropped > CLONE_MAX_LINKS) {
+      setQueueNote("Kurangi pilihan agar totalnya maksimal 50 link.");
+      return;
+    }
+    setText([text.trim(), ...extra.map((item) => item.url)].filter(Boolean).join("\n"));
+    setSelected(new Set());
+    setQueueNote(extra.length ? `${extra.length} link masuk ke kotak Clone.` : "Link terpilih sudah ada di kotak Clone.");
+  }
+
   useEffect(() => {
     void checkLulu(true);
+    void loadCandidates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secret]);
 
@@ -68,6 +110,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
       setRows(Array.isArray(data.rows) ? (data.rows as Row[]) : []);
       setDetail(String(data.uploadText || ""));
       setText("");
+      await loadCandidates();
     } catch {
       setNote("Koneksi bermasalah.");
     } finally {
@@ -81,6 +124,53 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
       <p className="mt-2 text-[12px] text-zinc-400">
         Satu link per baris, maks 50. Vidara, Byse, DoodStream di-clone ke akunmu tanpa upload. Xvideos dan Xhamster dikirim ke LuluStream. Pilih video dari channel/model terverifikasi.
       </p>
+      <div className="mt-3 border-t border-white/[0.08] pt-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-medium text-zinc-200">Temuan bot</h3>
+          <Button type="button" variant="outline" size="sm" disabled={busy || queueBusy} onClick={() => void loadCandidates()}>
+            Muat ulang
+          </Button>
+        </div>
+        {candidates.length ? (
+          <>
+            <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+              {candidates.map((item) => (
+                <li key={item.key} className="flex min-w-0 items-start gap-2">
+                  <label className="flex min-w-0 flex-1 items-start gap-2 break-all text-zinc-300">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={selected.has(item.key)}
+                      disabled={busy || queueBusy}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setSelected((previous) => {
+                          const next = new Set(previous);
+                          if (checked) next.add(item.key);
+                          else next.delete(item.key);
+                          return next;
+                        });
+                      }}
+                    />
+                    <span>{item.title || item.url}{item.title ? <span className="block text-zinc-500">{item.url}</span> : null}</span>
+                  </label>
+                  <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="shrink-0 text-[#2dd4bf] underline">Sumber</a>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-zinc-400">{selected.size} dipilih</span>
+              <Button type="button" variant="outline" size="sm" disabled={busy || queueBusy || !selected.size} onClick={addSelected}>
+                Masukkan terpilih
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={busy || queueBusy || !selected.size} onClick={() => void loadCandidates(true)}>
+                Abaikan terpilih
+              </Button>
+            </div>
+          </>
+        ) : <p className="mt-2 text-zinc-400">{queueBusy ? "Memuat…" : "Belum ada temuan."}</p>}
+        {queueNote ? <p role="status" className="mt-2 text-zinc-400">{queueNote}</p> : null}
+      </div>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}

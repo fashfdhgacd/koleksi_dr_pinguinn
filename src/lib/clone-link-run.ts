@@ -3,6 +3,7 @@
  * Owner-pasted links only. Results are one line per link: berhasil / gagal / diblokir / dilewati.
  */
 import {
+  CLONE_DISCOVERY_LIMIT,
   classifyCloneLink,
   cloneBlockReason,
   cloneCatalogId,
@@ -15,10 +16,12 @@ import {
   hostFileTitle,
   luluUrlQueue,
   luluUrlUpload,
+  normalizeCloneCandidate,
   parseCloneInput,
+  type CloneCandidate,
 } from "@/lib/bot/clone-link";
 import { cleanTitle } from "@/lib/bot/parse.js";
-import { addLuluPending, cloneDb, listLuluPending, luluCounts, markSeen, seenSources, setLuluStatus } from "@/lib/clone-link-store";
+import { addCloneCandidates, addLuluPending, cloneDb, listLuluPending, luluCounts, markSeen, seenSources, setLuluStatus } from "@/lib/clone-link-store";
 
 export type CloneRow = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string; id?: string };
 type Upload = (text: string) => Promise<string>;
@@ -47,6 +50,20 @@ async function catalogIdSet(): Promise<Set<string>> {
   } catch {
     return new Set();
   }
+}
+
+export async function queueCloneCandidates(input: unknown[]) {
+  const items = new Map<string, CloneCandidate>();
+  const known = await catalogIdSet();
+  for (const value of input.slice(0, CLONE_DISCOVERY_LIMIT)) {
+    const candidate = normalizeCloneCandidate(value);
+    if (candidate && !known.has(candidate.catalogId) && !items.has(candidate.key)) {
+      items.set(candidate.key, candidate);
+    }
+  }
+  const db = await cloneDb();
+  if (!db) throw new Error("Database belum siap.");
+  return { ok: true, added: await addCloneCandidates(db, [...items.values()]) };
 }
 
 function lineFor(embed: string, title: string): string {
