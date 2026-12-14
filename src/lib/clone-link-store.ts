@@ -13,6 +13,7 @@ const SCHEMA = [
   "create index if not exists clone_lulu_pending_status on clone_lulu_pending (status, added_at)",
   "create table if not exists clone_candidates (src text primary key, url text not null, title text not null, source_url text not null, added_at integer not null, dismissed integer not null default 0)",
   "create index if not exists clone_candidates_waiting on clone_candidates (added_at, src) where dismissed = 0",
+  "create table if not exists clone_findings_imports (artifact_id integer primary key, imported_at integer not null)",
 ];
 
 let ready: Promise<void> | null = null;
@@ -54,10 +55,19 @@ export async function markSeen(db: D1DatabaseLike, src: string, newId: string, s
     .run();
 }
 
-export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandidate[]): Promise<number> {
-  if (!items.length) return 0;
-  // Apply the batch limit after excluding known links, so repeat scans can advance the queue.
-  const result = await db
+export async function importedCloneArtifacts(db: D1DatabaseLike, ids: number[]): Promise<Set<number>> {
+  if (!ids.length) return new Set();
+  const rows = await db
+    .prepare("select artifact_id from clone_findings_imports where artifact_id in (select value from json_each(?))")
+    .bind(JSON.stringify(ids))
+    .all<{ artifact_id: number }>();
+  return new Set(rows.results?.map((row) => row.artifact_id));
+}
+
+export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandidate[], artifactId: number): Promise<number> {
+  const now = Date.now();
+  // D1 batches are transactional. Concurrent refreshes consume the same artifact only once.
+  const insert = db
     .prepare(`with incoming as (
         select cast(key as integer) as position,
                json_extract(value, '$.key') as src,
@@ -70,9 +80,12 @@ export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandida
       select src, url, title, source_url, ? from incoming
       where not exists (select 1 from clone_seen where src = incoming.src)
         and not exists (select 1 from clone_candidates where src = incoming.src)
+        and not exists (select 1 from clone_findings_imports where artifact_id = ?)
       order by position limit ?`)
-    .bind(JSON.stringify(items), Date.now(), CLONE_MAX_LINKS)
-    .run() as { meta?: { changes?: number } };
+    .bind(JSON.stringify(items), now, artifactId, CLONE_MAX_LINKS);
+  const record = db.prepare("insert or ignore into clone_findings_imports (artifact_id, imported_at) values (?, ?)")
+    .bind(artifactId, now);
+  const [result] = await db.batch([insert, record]) as { meta?: { changes?: number } }[];
   return result.meta?.changes ?? 0;
 }
 

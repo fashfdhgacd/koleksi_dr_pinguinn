@@ -8,11 +8,10 @@ on:
       dry_run:
         description: "Cek sumber saja"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: clone-link-collector
@@ -34,3 +33,12 @@ jobs:
         env:
           CLONE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: node --experimental-strip-types scripts/clone-link-collector.mjs
+      - name: Save Clone Link findings
+        if: github.event_name == 'schedule' || !inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: clone-link-findings
+          path: clone-link-findings.json
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
