@@ -546,3 +546,12 @@ test("gay-tagged items take at most 10% of a run and are picked last", () => {
   assert.equal(over.filter((i) => i.gay).length, 0);
   assert.equal(over.length, 125);
 });
+
+test("public Videy mirrors yield the same file id", async () => {
+  const { videyIdFromUrl } = await import("./core.js");
+  assert.equal(videyIdFromUrl("https://videil.com/K9Gn9ZP01.mp4"), "K9Gn9ZP01");
+  assert.equal(videyIdFromUrl("https://videycomp.blogspot.com/?id=ZAQ5wre01"), "ZAQ5wre01");
+  assert.equal(videyIdFromUrl("https://cdn2.videy.co/hOnhD6EU1.mp4?fbclid=x"), "hOnhD6EU1");
+  assert.equal(videyIdFromUrl("https://videil.com/short.mp4"), "");
+  assert.equal(videyIdFromUrl("https://example.com/K9Gn9ZP01.mp4"), "");
+});

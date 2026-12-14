@@ -228,6 +228,21 @@ async function readChannel(cfg, cursor) {
 async function readBsky(cfg) {
   const res = { name: cfg.id, items: [], error: "", newest: 0 };
   try {
+    // Active accounts that keep posting Videy links (public author feed, no login). Only videy
+    // links are extracted; every later filter (minor words, content, live check) is unchanged.
+    for (const actor of cfg.authors || []) {
+      const url = new URL("https://api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed");
+      url.searchParams.set("actor", actor);
+      url.searchParams.set("limit", "100");
+      url.searchParams.set("filter", "posts_no_replies");
+      await sleep(1200);
+      const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+      if (!resp || !resp.ok) continue;
+      const feed = await resp.json().catch(() => ({}));
+      const parsed = parseBskySearch({ posts: (feed.feed || []).map((f) => f.post).filter(Boolean) }, VIDEY_ANTREAN.idWrapperHosts);
+      res.items.push(...parsed.items);
+      if (parsed.newest > res.newest) res.newest = parsed.newest;
+    }
     for (const q of cfg.queries || ["videy.co"]) {
       let cursor = "";
       for (let p = 0; p < (cfg.pages || 4); p++) {
