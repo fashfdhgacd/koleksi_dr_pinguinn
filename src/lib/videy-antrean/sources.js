@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- file is plain JS shared with the Node collector, not type-checked */
 // @ts-nocheck
 /**
  * Parsers for the configured sources that return JSON.
