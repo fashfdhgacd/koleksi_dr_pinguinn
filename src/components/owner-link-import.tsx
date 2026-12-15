@@ -123,6 +123,7 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
           <label className="min-w-28 flex-1 space-y-1 text-xs text-zinc-300">
             <span>Tujuan URL</span>
             <select
+              aria-label="Tujuan URL"
               value={uploadTarget}
               onChange={(event) => {
                 const value = event.currentTarget.value;
@@ -142,6 +143,7 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
             <label className="min-w-28 flex-1 space-y-1 text-xs text-zinc-300">
               <span>Situs sumber</span>
               <select
+                aria-label="Situs sumber"
                 value={autoSource}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
@@ -183,6 +185,7 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
           <label className="mt-2 block space-y-1 text-xs text-zinc-300">
             <span>Salinan daftar video, URL, atau HTML dari situs sumber</span>
             <textarea
+              aria-label="Salinan daftar video, URL, atau HTML dari situs sumber"
               value={pasted}
               onChange={(event) => setPasted(event.currentTarget.value)}
               onPaste={(event) => {
