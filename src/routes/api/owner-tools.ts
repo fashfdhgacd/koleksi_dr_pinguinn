@@ -10,6 +10,8 @@ import { processUploadBatch } from "@/lib/bot/upload-handler.js";
 import { CloneArtifactError } from "@/lib/clone-link-artifact";
 import { runCloneLinks, runLuluCheck, syncCloneFindings } from "@/lib/clone-link-run";
 import { cloneDb, dismissCloneCandidates, listCloneCandidates } from "@/lib/clone-link-store";
+import { isLinkImportSource } from "@/lib/owner-link-import";
+import { ImportLinkError, importLinkPage } from "@/lib/owner-link-import.server";
 import { MAIN_SITE } from "@/lib/satelit/config";
 import {
   cleanPosterId,
@@ -1151,6 +1153,7 @@ async function handleCatalogRemoved(body: { limit?: unknown; offset?: unknown })
 type OwnerBody = {
   action?: string;
   count?: number;
+  page?: number;
   category?: string;
   source?: string;
   text?: string;
@@ -1268,6 +1271,16 @@ export const Route = createFileRoute("/api/owner-tools")({
         // Owner key: header x-online-key (or body.key). Never the URL query.
         if (!(await isOwnerRequest(request, body.key))) return json({ ok: false, error: "forbidden" }, 403);
         if (typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "bad_json" }, 400);
+        if (body.action === "import-link-page") {
+          if (!isLinkImportSource(body.source) || typeof body.page !== "number" || !Number.isSafeInteger(body.page) || body.page < 1) {
+            return json({ ok: false, error: "Situs sumber atau halaman tidak valid." }, 400);
+          }
+          try {
+            return json({ ok: true, ...await importLinkPage(body.source, body.page) });
+          } catch (err) {
+            return json({ ok: false, error: err instanceof ImportLinkError ? err.message : "Gagal mengambil daftar link." }, 502);
+          }
+        }
         if (body.action === "telegram-webhook-info") return handleTelegramWebhook(false);
         if (body.action === "telegram-webhook-setup") return handleTelegramWebhook(true);
         if (body.action === "hidden-review") {
