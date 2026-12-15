@@ -7,6 +7,7 @@ import { excludedFromOverview } from "@/lib/catalog/overview-exclusions";
 import { POOL_LIMIT } from "@/lib/justpaste-post";
 import { loadShareUsed, saveShareUsed } from "@/lib/bot/share-used";
 import { processUploadBatch } from "@/lib/bot/upload-handler.js";
+import { listCloneHistory } from "@/lib/clone-link-store";
 import { CloneArtifactError } from "@/lib/clone-link-artifact";
 import { runCloneLinks, runLuluCheck, syncCloneFindings } from "@/lib/clone-link-run";
 import { cloneDb, dismissCloneCandidates, listCloneCandidates } from "@/lib/clone-link-store";
@@ -1424,7 +1425,8 @@ export const Route = createFileRoute("/api/owner-tools")({
                 syncNote = err instanceof CloneArtifactError ? err.message : "Sinkronisasi temuan GitHub gagal.";
               }
             }
-            return json({ ok: true, syncNote, items: await listCloneCandidates(db) });
+            const [items, history] = await Promise.all([listCloneCandidates(db), listCloneHistory(db)]);
+            return json({ ok: true, syncNote, items, history });
           } catch {
             return json({ ok: false, error: "clone_queue_unavailable" }, 503);
           }

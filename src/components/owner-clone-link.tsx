@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CLONE_MAX_LINKS, classifyCloneLink, cloneSourceKey, parseCloneInput, type CloneCandidate } from "@/lib/bot/clone-link";
+import type { CloneHistory } from "@/lib/clone-link-store";
 
 type Row = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string };
 
@@ -12,6 +13,19 @@ const STATUS_COLOR: Record<Row["status"], string> = {
   dilewati: "text-zinc-400",
 };
 
+const HISTORY_LABEL: Record<string, string> = {
+  cloned: "File ter-clone",
+  catalog: "Sudah ada di katalog",
+  blocked: "Diblokir",
+  "lulu-pending": "Dikirim ke LuluStream",
+  processing: "Belum terkonfirmasi",
+};
+
+const historyTime = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric", month: "short", year: "numeric",
+  hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta",
+});
+
 /** /pemilik "Clone Link": paste links picked by the owner; the host clones them into his accounts. */
 export function OwnerCloneLink({ secret }: { secret: string }) {
   const [text, setText] = useState("");
@@ -21,6 +35,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
   const [detail, setDetail] = useState("");
   const [luluNote, setLuluNote] = useState("");
   const [candidates, setCandidates] = useState<CloneCandidate[]>([]);
+  const [history, setHistory] = useState<CloneHistory[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueNote, setQueueNote] = useState("");
@@ -62,6 +77,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
         return;
       }
       setCandidates(Array.isArray(data.items) ? data.items as CloneCandidate[] : []);
+      setHistory(Array.isArray(data.history) ? data.history as CloneHistory[] : []);
       setSelected(new Set());
       setQueueNote(typeof data.syncNote === "string" ? data.syncNote : "");
     } catch {
@@ -98,6 +114,10 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
       setNote("Tempel link dulu.");
       return;
     }
+    if (parseCloneInput(text).dropped) {
+      setNote("Maksimal 50 link per clone.");
+      return;
+    }
     setBusy(true);
     setNote("Memproses... (bisa sampai 1-2 menit untuk 50 link)");
     setRows([]);
@@ -109,9 +129,16 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
         return;
       }
       setNote(String(data.summary || "Selesai."));
-      setRows(Array.isArray(data.rows) ? (data.rows as Row[]) : []);
+      const result = Array.isArray(data.rows) ? data.rows as Row[] : [];
+      setRows(result);
       setDetail(String(data.uploadText || ""));
-      setText("");
+      const finished = new Set(result.filter((row) => row.status !== "gagal").map((row) => {
+        const { kind, code } = classifyCloneLink(row.link);
+        return cloneSourceKey(kind, code);
+      }));
+      setCandidates((previous) => previous.filter((item) => !finished.has(item.key)));
+      setSelected(new Set());
+      setText(result.filter((row) => row.status === "gagal").map((row) => row.link).join("\n"));
       await loadCandidates();
     } catch {
       setNote("Koneksi bermasalah.");
@@ -134,7 +161,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
             rel="noreferrer"
             className="ml-auto text-[#2dd4bf] underline"
           >
-            Riwayat Clone Link
+            Riwayat bot
           </a>
           <Button type="button" variant="outline" size="sm" disabled={busy || queueBusy} onClick={() => void loadCandidates()}>
             Muat ulang
@@ -190,15 +217,34 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
           </>
         ) : <p className="mt-2 text-zinc-400">{queueBusy ? "Memuat…" : "Belum ada temuan."}</p>}
         {queueNote ? <p role="status" className="mt-2 text-zinc-400">{queueNote}</p> : null}
+        <details className="mt-3 border-t border-white/[0.08] pt-3">
+          <summary className="cursor-pointer font-medium text-zinc-200">Riwayat clone</summary>
+          {history.length ? (
+            <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+              {history.map((item) => (
+                <li key={item.key} className="min-w-0 break-all rounded-lg border border-white/[0.05] bg-[#0f0f11] px-3 py-2">
+                  <div className="text-zinc-300">{item.title || item.url || item.key}</div>
+                  {item.title && item.url ? <div className="text-zinc-500">{item.url}</div> : null}
+                  <div className="text-zinc-400">
+                    {HISTORY_LABEL[item.status] || item.status}
+                    {item.id ? " · " + item.id : ""}
+                    {" · " + historyTime.format(item.at) + " WIB"}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-zinc-400">{queueBusy ? "Memuat…" : "Belum ada riwayat clone."}</p>}
+        </details>
       </div>
       <textarea
         value={text}
+        disabled={busy}
         onChange={(e) => setText(e.target.value)}
         placeholder={"https://vidara.to/e/...\nhttps://bysejikuar.com/e/...\nhttps://playmogo.com/e/...\nhttps://www.xvideos.com/video..."}
         className="mt-3 h-36 w-full resize-y rounded-lg border border-white/[0.08] bg-[#0f0f11] p-3 text-xs text-zinc-200"
       />
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
+        <Button type="button" size="sm" disabled={busy || queueBusy} onClick={() => void submit()}>
           {busy ? "Memproses..." : "Clone"}
         </Button>
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void checkLulu(false)}>

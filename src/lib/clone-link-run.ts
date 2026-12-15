@@ -23,7 +23,10 @@ import {
 import { cleanTitle } from "@/lib/bot/parse.js";
 import type { D1DatabaseLike } from "@/lib/analytics-d1";
 import { CloneArtifactError, readCloneArtifact, recentCloneArtifacts } from "@/lib/clone-link-artifact";
-import { addCloneCandidates, addLuluPending, cloneDb, importedCloneArtifacts, listLuluPending, luluCounts, markSeen, seenSources, setLuluStatus } from "@/lib/clone-link-store";
+import {
+  addCloneCandidates, addLuluPending, claimCloneSource, cloneDb, importedCloneArtifacts,
+  listLuluPending, luluCounts, markSeen, releaseCloneSource, seenSources, setLuluStatus,
+} from "@/lib/clone-link-store";
 
 export type CloneRow = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string; id?: string };
 type Upload = (text: string) => Promise<string>;
@@ -90,9 +93,10 @@ export async function runCloneLinks(text: string, upload: Upload) {
   if (!links.length) return { ok: false, error: "Tidak ada link." };
   const keys = cloneKeys(process.env as Record<string, string | undefined>);
   const db = await cloneDb().catch(() => null);
+  if (!db) return { ok: false, error: "Riwayat clone belum bisa dibuka. Coba lagi nanti." };
   const classified = links.map((l) => classifyCloneLink(l));
   const srcKeys = classified.filter((c) => c.kind).map((c) => cloneSourceKey(c.kind, c.code));
-  const seen = db ? await seenSources(db, srcKeys).catch(() => new Map<string, string>()) : new Map<string, string>();
+  const seen = await seenSources(db, srcKeys);
   const known = await catalogIdSet();
   const toPublish: { row: CloneRow; line: string }[] = [];
   let luluSent = 0;
@@ -103,49 +107,65 @@ export async function runCloneLinks(text: string, upload: Upload) {
     if (!c.kind) return { ...base, status: "gagal", note: "link tidak dikenal (pakai link Vidara, Byse, DoodStream, Xvideos, atau Xhamster)" };
     if (c.kind === "lulu") return { ...base, status: "gagal", note: "LuluStream harus clone manual di dashboard Lulu" };
     const src = cloneSourceKey(c.kind, c.code);
-    if (seen.has(src)) return { ...base, status: "dilewati", note: "sudah pernah di-clone" + (seen.get(src) ? " (" + seen.get(src) + ")" : "") };
+    const skip = (): CloneRow => {
+      const id = seen.get(src);
+      return { ...base, status: "dilewati", note: id ? "sudah tercatat di riwayat (" + id + ")" : "sudah tercatat di riwayat atau sedang diproses" };
+    };
+    if (seen.has(src)) return skip();
+
+    const failedTransfer = async (result: { error: string; unconfirmed?: boolean }, title?: string): Promise<CloneRow> => {
+      if (result.unconfirmed) {
+        return { ...base, status: "diproses", note: result.error + " Cek akun " + host + ".", title };
+      }
+      await releaseCloneSource(db, src);
+      return { ...base, status: "gagal", note: result.error, title };
+    };
 
     if (c.kind === "xvideos" || c.kind === "xhamster") {
       const title = await fetchPageTitle(c.url);
       if (!title) return { ...base, status: "gagal", note: "judul halaman tidak terbaca, jadi tidak dikirim (cek link)" };
       const block = cloneBlockReason(title);
       if (block) {
-        if (db) await markSeen(db, src, "", "blocked").catch(() => undefined);
+        await claimCloneSource(db, src, "blocked");
         return { ...base, status: "diblokir", note: block, title };
       }
       const warn = cloneWarnReason(title);
+      if (!(await claimCloneSource(db, src))) return skip();
       const up = await luluUrlUpload(c.url, keys);
-      if (!up.ok) return { ...base, status: "gagal", note: up.error, title };
-      if (db) {
-        await addLuluPending(db, { code: up.code, src, url: c.url, title, warn }).catch(() => undefined);
-        await markSeen(db, src, "lu-" + up.code, "lulu-pending").catch(() => undefined);
-      }
+      if (!up.ok) return failedTransfer(up, title);
+      const recorded = await addLuluPending(db, { code: up.code, src, url: c.url, title, warn }).then(() => true, () => false);
       luluSent += 1;
-      return { ...base, status: "diproses", note: "dikirim ke LuluStream (lu-" + up.code + "), masuk katalog otomatis setelah upload selesai" + (warn ? " · ⚠️ " + warn : ""), title };
+      const note = recorded ? "masuk katalog otomatis setelah upload selesai" : "status gagal disimpan, cek akun LuluStream";
+      return { ...base, status: "diproses", note: "dikirim ke LuluStream (lu-" + up.code + "), " + note + (warn ? " · ⚠️ " + warn : ""), title };
     }
 
     // Vidara / Byse / DoodStream: the owner's own copy is already on the site?
-    const srcId = cloneCatalogId(c.kind, c.code).toLowerCase();
-    if (known.has(srcId)) return { ...base, status: "dilewati", note: "video ini sudah ada di web (" + srcId + ")" };
+    const srcId = cloneCatalogId(c.kind, c.code);
+    if (known.has(srcId.toLowerCase())) {
+      await claimCloneSource(db, src, "catalog", srcId);
+      return { ...base, status: "dilewati", note: "video ini sudah ada di web (" + srcId + ")" };
+    }
     const pre = await hostFileTitle(c.kind, c.code, keys).catch(() => ({ title: "" }));
     const preBlock = cloneBlockReason(pre.title);
     if (preBlock) {
-      if (db) await markSeen(db, src, "", "blocked").catch(() => undefined);
+      await claimCloneSource(db, src, "blocked");
       return { ...base, status: "diblokir", note: preBlock, title: pre.title };
     }
+    if (!(await claimCloneSource(db, src))) return skip();
     const cl = await cloneOnHost(c.kind as "vidara" | "byse" | "dood", c.code, keys);
-    if (!cl.ok) return { ...base, status: "gagal", note: cl.error };
+    if (!cl.ok) return failedTransfer(cl);
     const newId = cloneCatalogId(c.kind, cl.code);
-    if (db) await markSeen(db, src, newId, "cloned").catch(() => undefined);
+    const recorded = await markSeen(db, src, newId, "cloned").then(() => true, () => false);
     const post = await hostFileTitle(c.kind, cl.code, keys).catch(() => ({ title: "" }));
     const title = post.title || pre.title || "";
     const block = cloneBlockReason(title);
     if (block) {
-      if (db) await markSeen(db, src, newId, "blocked").catch(() => undefined);
+      await markSeen(db, src, newId, "blocked").catch(() => undefined);
       return { ...base, status: "diblokir", note: block + " (file sudah ter-clone di akun, tapi tidak ditayangkan)", title, id: newId };
     }
     const warn = cloneWarnReason(title);
-    const row: CloneRow = { ...base, status: "berhasil", note: "ter-clone jadi " + newId + (warn ? " · ⚠️ " + warn : ""), title, id: newId };
+    const historyNote = recorded ? "" : " · status riwayat gagal diperbarui";
+    const row: CloneRow = { ...base, status: "berhasil", note: "ter-clone jadi " + newId + (warn ? " · ⚠️ " + warn : "") + historyNote, title, id: newId };
     toPublish.push({ row, line: lineFor(cloneEmbedUrl(c.kind, cl.code), title) });
     return row;
   });
