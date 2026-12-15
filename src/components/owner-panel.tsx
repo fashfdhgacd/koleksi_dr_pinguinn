@@ -15,6 +15,7 @@ import { OwnerLoginForm } from "@/components/owner-login-form";
 import { OwnerOverview } from "@/components/owner-overview";
 import { OwnerTools } from "@/components/owner-tools";
 import { OwnerCloneLink } from "@/components/owner-clone-link";
+import { OwnerLinkImport } from "@/components/owner-link-import";
 import { OwnerJustpaste } from "@/components/owner-justpaste";
 import { OwnerVideyUntitled } from "@/components/owner-videy-untitled";
 import { OwnerVideySuggest } from "@/components/owner-videy-suggest";
@@ -281,6 +282,7 @@ export function OwnerDashboard() {
     cek: true,
     video: false,
     clone: false,
+    import: false,
     antrean: false,
     videyy: false,
     statistik: false,
@@ -352,6 +354,7 @@ export function OwnerDashboard() {
     { id: "cek", label: "Perlu dicek", icon: "⚑", badge: (reviewCount || 0) + flagCount + commentPending + reportPending + embedPending || null },
     { id: "video", label: "Video", icon: "▶" },
     { id: "clone", label: "Clone Link", short: "Clone", icon: "⧉" },
+    { id: "import", label: "Import Link", short: "Import", icon: "↓" },
     { id: "antrean", label: "Antrean Videy", short: "Antrean", icon: "▣" },
     { id: "videyy", label: "Videyy", icon: "◈" },
     { id: "statistik", label: "Statistik", icon: "▤" },
@@ -604,6 +607,12 @@ export function OwnerDashboard() {
             </section>
           ) : null}
 
+          {seen.import ? (
+            <section className={`${show("import")} flex-col gap-4`}>
+              <OwnerLinkImport secret={secret} />
+            </section>
+          ) : null}
+
           {/* ANTREAN VIDEY: link dari bot, terpisah dari upload & kiriman penonton */}
           {seen.antrean ? (
             <section className={`${show("antrean")} flex-col gap-4`}>
@@ -658,7 +667,7 @@ export function OwnerDashboard() {
         className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#0b0c0d]/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
         aria-label="Menu pemilik"
       >
-        <div className="mx-auto grid max-w-md grid-cols-8">
+        <div className="mx-auto flex max-w-md overflow-x-auto">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -666,7 +675,7 @@ export function OwnerDashboard() {
               onClick={() => goTab(t.id)}
               aria-label={t.label}
               aria-current={tab === t.id ? "page" : undefined}
-              className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-center text-[10px] leading-tight ${focusRing} ${tab === t.id ? "text-[#5eead4]" : "text-zinc-500"}`}
+              className={`relative flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-center text-[10px] leading-tight ${focusRing} ${tab === t.id ? "text-[#5eead4]" : "text-zinc-500"}`}
             >
               <span className="text-lg leading-none" aria-hidden="true">{t.icon}</span>
               {t.short || t.label}
@@ -686,7 +695,7 @@ export function OwnerDashboard() {
   );
 }
 
-type Tab = "ringkasan" | "cek" | "video" | "clone" | "antrean" | "videyy" | "statistik" | "pengaturan";
+type Tab = "ringkasan" | "cek" | "video" | "clone" | "import" | "antrean" | "videyy" | "statistik" | "pengaturan";
 
 const shellStyle: React.CSSProperties = {
   backgroundColor: "#08090a",
