@@ -1,0 +1,516 @@
+{
+ "note": "Manual harvest 15 Dec 2026 from X search (x connector) plus one Tumblr tagged/videy link. Read by the collector as source 'seed'; same bot-filter, content filter, live check, dedupe and quota as every other source. Already-seen ids are skipped, so the file can stay.",
+ "items": [
+  {
+   "id": "1oWwtqpJ1",
+   "caption": "",
+   "channel": "x/mugustho",
+   "at": "2026-12-15T03:06:16.000Z",
+   "post": "https://x.com/mugustho/status/2132673569830408415"
+  },
+  {
+   "id": "lKLtztZ22",
+   "caption": "",
+   "channel": "x/Cristianle504",
+   "at": "2026-12-14T20:16:26.000Z",
+   "post": "https://x.com/Cristianle504/status/2132570428807750029"
+  },
+  {
+   "id": "FuIukKZj1",
+   "caption": "",
+   "channel": "x/Massugiko",
+   "at": "2026-12-14T16:51:59.000Z",
+   "post": "https://x.com/Massugiko/status/2132518978870472781"
+  },
+  {
+   "id": "GpprMWl91",
+   "caption": "",
+   "channel": "x/lembayungy",
+   "at": "2026-12-14T04:42:07.000Z",
+   "post": "https://x.com/lembayungy/status/2132335301699973533"
+  },
+  {
+   "id": "ttw7Nwrc1",
+   "caption": "",
+   "channel": "x/lembayungy",
+   "at": "2026-12-14T04:41:43.000Z",
+   "post": "https://x.com/lembayungy/status/2132335202374742325"
+  },
+  {
+   "id": "x8oa8MoC1",
+   "caption": "",
+   "channel": "x/Sima297309278",
+   "at": "2026-12-14T03:11:06.000Z",
+   "post": "https://x.com/Sima297309278/status/2132312395922174213"
+  },
+  {
+   "id": "dNs7nMz51",
+   "caption": "",
+   "channel": "x/qelfield",
+   "at": "2026-12-13T17:40:58.000Z",
+   "post": "https://x.com/qelfield/status/2132168919494627706"
+  },
+  {
+   "id": "uuPXtRRX1",
+   "caption": "hhttps://cdn.videy.co/uuPXtRRX1.mp4",
+   "channel": "x/Entinhartanto",
+   "at": "2026-11-20T12:07:03.000Z",
+   "post": "https://x.com/Entinhartanto/status/2123749965562622236"
+  },
+  {
+   "id": "UR5UJXt21",
+   "caption": "",
+   "channel": "x/Massugiko",
+   "at": "2026-12-12T15:05:28.000Z",
+   "post": "https://x.com/Massugiko/status/2131767399368237319"
+  },
+  {
+   "id": "do30PSOQ1",
+   "caption": "",
+   "channel": "x/Massugiko",
+   "at": "2026-12-12T14:44:02.000Z",
+   "post": "https://x.com/Massugiko/status/2131762003484234040"
+  },
+  {
+   "id": "30VJqCgP1",
+   "caption": "",
+   "channel": "x/Massugiko",
+   "at": "2026-12-12T14:32:46.000Z",
+   "post": "https://x.com/Massugiko/status/2131759169632121275"
+  },
+  {
+   "id": "O8ANkqoK1",
+   "caption": "",
+   "channel": "x/Massugiko",
+   "at": "2026-12-12T14:27:44.000Z",
+   "post": "https://x.com/Massugiko/status/2131757902461624437"
+  },
+  {
+   "id": "OR8U5x121",
+   "caption": "",
+   "channel": "x/glowsmn",
+   "at": "2026-12-12T06:57:31.000Z",
+   "post": "https://x.com/glowsmn/status/2131644600565850302"
+  },
+  {
+   "id": "OTxIM6M21",
+   "caption": "",
+   "channel": "x/glowsmn",
+   "at": "2026-12-12T06:56:40.000Z",
+   "post": "https://x.com/glowsmn/status/2131644384710164541"
+  },
+  {
+   "id": "mPqEgHeH1",
+   "caption": "Disini",
+   "channel": "x/illiyalafobla",
+   "at": "2026-12-12T06:35:22.000Z",
+   "post": "https://x.com/illiyalafobla/status/2131639027497320604"
+  },
+  {
+   "id": "2dsHR9Ee1",
+   "caption": "",
+   "channel": "x/Sima297309278",
+   "at": "2026-12-11T16:40:48.000Z",
+   "post": "https://x.com/Sima297309278/status/2131429000530829407"
+  },
+  {
+   "id": "2ZLyLTn41",
+   "caption": "",
+   "channel": "x/Sima297309278",
+   "at": "2026-12-11T16:40:21.000Z",
+   "post": "https://x.com/Sima297309278/status/2131428887443988804"
+  },
+  {
+   "id": "SgotLhHk1",
+   "caption": "",
+   "channel": "x/hwirara",
+   "at": "2026-12-11T05:13:06.000Z",
+   "post": "https://x.com/hwirara/status/2131255935419203705"
+  },
+  {
+   "id": "f6ZV1EHo1",
+   "caption": "",
+   "channel": "x/aliceassismidia",
+   "at": "2026-12-10T17:56:34.000Z",
+   "post": "https://x.com/aliceassismidia/status/2131085679962513493"
+  },
+  {
+   "id": "AWBIxH4f1",
+   "caption": "",
+   "channel": "x/Massugiko",
+   "at": "2026-12-09T15:59:23.000Z",
+   "post": "https://x.com/Massugiko/status/2130693800939098500"
+  },
+  {
+   "id": "ZSzx75Ym1",
+   "caption": "",
+   "channel": "x/Tam131071",
+   "at": "2026-12-09T07:02:18.000Z",
+   "post": "https://x.com/Tam131071/status/2130558640532971875"
+  },
+  {
+   "id": "HYxN6ECx2",
+   "caption": "More videos here 👉🏽",
+   "channel": "x/sexynudyy",
+   "at": "2026-12-08T19:58:52.000Z",
+   "post": "https://x.com/sexynudyy/status/2130391681887322498"
+  },
+  {
+   "id": "N96B1JD41",
+   "caption": "",
+   "channel": "x/SonboyAlly",
+   "at": "2026-12-08T09:23:50.000Z",
+   "post": "https://x.com/SonboyAlly/status/2130231869585154536"
+  },
+  {
+   "id": "2Ho53n2k1",
+   "caption": "",
+   "channel": "x/jonswitwezj",
+   "at": "2026-12-08T00:58:50.000Z",
+   "post": "https://x.com/jonswitwezj/status/2130104783621288413"
+  },
+  {
+   "id": "utL37dRa2",
+   "caption": "Hijab viral live",
+   "channel": "x/RahulBoyeewk",
+   "at": "2026-12-07T18:02:33.000Z",
+   "post": "https://x.com/RahulBoyeewk/status/2130000023706648874"
+  },
+  {
+   "id": "XJbKqJUf1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:49:49.000Z",
+   "post": "https://x.com/yuli88121s/status/2129709929548374207"
+  },
+  {
+   "id": "J0zT75TU1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:39:37.000Z",
+   "post": "https://x.com/yuli88121s/status/2129707360784728264"
+  },
+  {
+   "id": "TpOnxRaV1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:32:00.000Z",
+   "post": "https://x.com/yuli88121s/status/2129705441978638566"
+  },
+  {
+   "id": "1yQyOXZ41",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:26:10.000Z",
+   "post": "https://x.com/yuli88121s/status/2129703977495527845"
+  },
+  {
+   "id": "bzBS9mK91",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:19:57.000Z",
+   "post": "https://x.com/yuli88121s/status/2129702410159632499"
+  },
+  {
+   "id": "ZtRl1WUh1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:11:57.000Z",
+   "post": "https://x.com/yuli88121s/status/2129700396742394070"
+  },
+  {
+   "id": "S8yhJrPp1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T22:08:25.000Z",
+   "post": "https://x.com/yuli88121s/status/2129699508225462513"
+  },
+  {
+   "id": "XmU3yqVN1",
+   "caption": "The link",
+   "channel": "x/SbudaWangampela",
+   "at": "2026-12-06T06:13:00.000Z",
+   "post": "https://x.com/SbudaWangampela/status/2129459071342219426"
+  },
+  {
+   "id": "3APpn1ml1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T02:01:42.000Z",
+   "post": "https://x.com/yuli88121s/status/2129395828460544425"
+  },
+  {
+   "id": "j9P95rv31",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-06T00:10:57.000Z",
+   "post": "https://x.com/yuli88121s/status/2129367956136087878"
+  },
+  {
+   "id": "V6h480Nh1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-05T22:17:05.000Z",
+   "post": "https://x.com/yuli88121s/status/2129339303511679426"
+  },
+  {
+   "id": "i2JyCqmM1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-05T02:38:30.000Z",
+   "post": "https://x.com/yuli88121s/status/2129042703677796460"
+  },
+  {
+   "id": "6xKWxwCk1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-05T02:28:12.000Z",
+   "post": "https://x.com/yuli88121s/status/2129040108326207850"
+  },
+  {
+   "id": "mzXLu4121",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:52:31.000Z",
+   "post": "https://x.com/yuli88121s/status/2128895236420346308"
+  },
+  {
+   "id": "yZbiwNci1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:48:24.000Z",
+   "post": "https://x.com/yuli88121s/status/2128894199449686156"
+  },
+  {
+   "id": "pFB7iW7Z1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:44:28.000Z",
+   "post": "https://x.com/yuli88121s/status/2128893207719076125"
+  },
+  {
+   "id": "V8dX8dkE1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:37:54.000Z",
+   "post": "https://x.com/yuli88121s/status/2128891557314998330"
+  },
+  {
+   "id": "iKufSXzl1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:32:37.000Z",
+   "post": "https://x.com/yuli88121s/status/2128890225652855189"
+  },
+  {
+   "id": "9F4AX9n41",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:28:31.000Z",
+   "post": "https://x.com/yuli88121s/status/2128889193955000512"
+  },
+  {
+   "id": "PAr83y5D1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:06:42.000Z",
+   "post": "https://x.com/yuli88121s/status/2128883706232557703"
+  },
+  {
+   "id": "wubTrOyE1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T16:02:55.000Z",
+   "post": "https://x.com/yuli88121s/status/2128882753483481452"
+  },
+  {
+   "id": "iWSBUSaU1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:57:29.000Z",
+   "post": "https://x.com/yuli88121s/status/2128881385314095521"
+  },
+  {
+   "id": "m7TOxBUS1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:50:32.000Z",
+   "post": "https://x.com/yuli88121s/status/2128879634733240394"
+  },
+  {
+   "id": "UPNKS9NX1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:48:59.000Z",
+   "post": "https://x.com/yuli88121s/status/2128879245594144785"
+  },
+  {
+   "id": "X2c5GZAd1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:47:07.000Z",
+   "post": "https://x.com/yuli88121s/status/2128878774003393007"
+  },
+  {
+   "id": "XyO1leuT1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:44:47.000Z",
+   "post": "https://x.com/yuli88121s/status/2128878187417686036"
+  },
+  {
+   "id": "diH89Lnl1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:43:23.000Z",
+   "post": "https://x.com/yuli88121s/status/2128877836203442650"
+  },
+  {
+   "id": "9d3GjAo01",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:41:02.000Z",
+   "post": "https://x.com/yuli88121s/status/2128877246077403550"
+  },
+  {
+   "id": "YYs1H4b11",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T15:38:44.000Z",
+   "post": "https://x.com/yuli88121s/status/2128876667775201456"
+  },
+  {
+   "id": "hn8fwBwU1",
+   "caption": "",
+   "channel": "x/trafisjonson",
+   "at": "2026-12-04T14:23:00.000Z",
+   "post": "https://x.com/trafisjonson/status/2128857605414203737"
+  },
+  {
+   "id": "mWYufk4g1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T06:10:02.000Z",
+   "post": "https://x.com/yuli88121s/status/2128733547183951912"
+  },
+  {
+   "id": "SILIoxp61",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T04:47:39.000Z",
+   "post": "https://x.com/yuli88121s/status/2128712816232468765"
+  },
+  {
+   "id": "T1kuF2MN1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T04:43:59.000Z",
+   "post": "https://x.com/yuli88121s/status/2128711892822831527"
+  },
+  {
+   "id": "BhNt5f0m1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T04:38:26.000Z",
+   "post": "https://x.com/yuli88121s/status/2128710497444757676"
+  },
+  {
+   "id": "XyksfZSp1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T04:30:17.000Z",
+   "post": "https://x.com/yuli88121s/status/2128708445755056217"
+  },
+  {
+   "id": "KMSxA9Jp1",
+   "caption": "",
+   "channel": "x/yuli88121s",
+   "at": "2026-12-04T01:38:28.000Z",
+   "post": "https://x.com/yuli88121s/status/2128665205299450325"
+  },
+  {
+   "id": "SYYi0vIu1",
+   "caption": "",
+   "channel": "x/sayangmanusi",
+   "at": "2026-09-30T20:49:49.000Z",
+   "post": "https://x.com/sayangmanusi/status/2105399743333744762"
+  },
+  {
+   "id": "bikBuTrv1",
+   "caption": "",
+   "channel": "x/sayangmanusi",
+   "at": "2026-09-30T20:40:02.000Z",
+   "post": "https://x.com/sayangmanusi/status/2105397281231143170"
+  },
+  {
+   "id": "Cs60Bc3U1",
+   "caption": "",
+   "channel": "x/sayangmanusi",
+   "at": "2026-09-30T19:32:09.000Z",
+   "post": "https://x.com/sayangmanusi/status/2105380195410813336"
+  },
+  {
+   "id": "5F9NIsmM1",
+   "caption": "",
+   "channel": "x/sayangmanusi",
+   "at": "2026-09-30T19:24:21.000Z",
+   "post": "https://x.com/sayangmanusi/status/2105378233973911872"
+  },
+  {
+   "id": "3u93VpW11",
+   "caption": "",
+   "channel": "x/opisialmn",
+   "at": "2026-09-30T17:01:59.000Z",
+   "post": "https://x.com/opisialmn/status/2105342405264441645"
+  },
+  {
+   "id": "3OE4tE6P1",
+   "caption": "",
+   "channel": "x/opisialmn",
+   "at": "2026-09-30T15:16:08.000Z",
+   "post": "https://x.com/opisialmn/status/2105315766618955922"
+  },
+  {
+   "id": "M2ejbkYb1",
+   "caption": "",
+   "channel": "x/sayangmanusi",
+   "at": "2026-09-30T14:51:57.000Z",
+   "post": "https://x.com/sayangmanusi/status/2105309683024294160"
+  },
+  {
+   "id": "VMvYMR5F1",
+   "caption": "",
+   "channel": "x/sayangmanusi",
+   "at": "2026-09-30T14:42:53.000Z",
+   "post": "https://x.com/sayangmanusi/status/2105307398550569464"
+  },
+  {
+   "id": "n1udePTd1",
+   "caption": "¹Vid📲🎥 🔗 hhttps://videy.co/v/?id=n1udePTd1",
+   "channel": "x/MikunSf60997",
+   "at": "2026-10-29T01:38:49.000Z",
+   "post": "https://x.com/MikunSf60997/status/2115619330985713737"
+  },
+  {
+   "id": "isAMeLl41",
+   "caption": "qhttps://videy.co/v?id=isAMeLl41",
+   "channel": "x/AfandiRafa45730",
+   "at": "2026-09-08T10:41:03.000Z",
+   "post": "https://x.com/AfandiRafa45730/status/2097274007980781886"
+  },
+  {
+   "id": "WSKsXKRR1",
+   "caption": "Zulu dancehttps://videy.co/v/?id=WSKsXKRR1&amp;fbclid=IwY2xjawSLQZ5leHRuA2FlbQIxMQBzcnRjBmFwcF9pZAwzNTA2ODU1MzE3MjgAAR6w",
+   "channel": "x/QumbisaZef41051",
+   "at": "2026-06-02T04:58:12.000Z",
+   "post": "https://x.com/QumbisaZef41051/status/2061673716740760055"
+  },
+  {
+   "id": "V3PhkdP01",
+   "caption": "viral video",
+   "channel": "tumblr/videy",
+   "at": "",
+   "post": "https://www.tumblr.com/tagged/videy"
+  }
+ ]
+}
