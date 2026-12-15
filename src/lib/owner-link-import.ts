@@ -1,5 +1,4 @@
-import { cloneBlockReason } from "./bot/clone-link.ts";
-import { LULU_DOMAINS } from "./catalog/drp-hosts.js";
+import { classifyCloneLink, cloneBlockReason, cloneSourceKey } from "./bot/clone-link.ts";
 
 export const LINK_IMPORT_SOURCES = {
   eporner: { label: "Eporner", origin: "https://www.eporner.com" },
@@ -11,37 +10,86 @@ export const LINK_IMPORT_SOURCES = {
 export type LinkImportSource = keyof typeof LINK_IMPORT_SOURCES;
 export type ImportedLink = { key: string; url: string };
 
-const streamtapeHosts = ["streamtape.com", "streamta.pe", "strcloud.in", "streamtape.to"];
-const streamwishHosts = ["streamwish.to", "streamwish.com", "embedwish.com", "playerwish.com", "uqloads.xyz", "hlswish.com"];
+export type LinkUploadTarget = "byse" | "vidara" | "lulu";
+export const PUBLIC_UPLOAD_SOURCE_LABELS = {
+  bluesky: "Post publik Bluesky",
+  lemmy: "Post publik Lemmy",
+} as const;
+export type PublicUploadSource = keyof typeof PUBLIC_UPLOAD_SOURCE_LABELS;
+export type UploadDiscoverySource = PublicUploadSource | "xvideos";
+type ListedUploadHost = {
+  label: string;
+  domains: readonly string[];
+  status?: "Berfungsi" | "Tidak diketahui" | "Mati";
+};
+type UploadTarget = {
+  label: string;
+  autoSources: readonly UploadDiscoverySource[];
+  directExtensions?: readonly string[];
+  hosts: readonly ListedUploadHost[];
+};
 
-export const LINK_UPLOAD_TARGETS = {
+export const LINK_UPLOAD_TARGETS: Record<LinkUploadTarget, UploadTarget> = {
   byse: {
     label: "Byse",
-    autoSource: null,
+    autoSources: ["bluesky", "lemmy"],
     hosts: [
-      "dood.la", "dood.li", "dood.to", "ds2play.com", "d000d.com", "vide0.net", "do7go.com",
-      "mixdrop.co", "mixdrop.ag", "mixdrop.to", "mxdrop.to", "mixdrop.club",
-      "pixeldrain.com", "pixeldrain.net", ...streamtapeHosts, ...streamwishHosts,
-      "veev.to", "kinoger.pw", "poophq.com", "doods.to", "vidara.to", "vidara.so",
-      "vidmoly.me", "vidmoly.net", "vidmoly.to", "vidmoly.biz", "vidsonic.net", "voe.sx",
+      { label: "DoodStream", domains: ["dood.la", "dood.li", "dood.to", "ds2play.com", "d000d.com", "vide0.net", "do7go.com"], status: "Berfungsi" },
+      { label: "MixDrop", domains: ["mixdrop.co", "mixdrop.ag", "mixdrop.to", "mxdrop.to", "mixdrop.club"], status: "Berfungsi" },
+      { label: "PixelDrain", domains: ["pixeldrain.com", "pixeldrain.net"], status: "Berfungsi" },
+      { label: "Streamtape", domains: ["streamtape.com", "streamta.pe", "strcloud.in", "streamtape.to"], status: "Berfungsi" },
+      { label: "StreamWish", domains: ["streamwish.to", "streamwish.com", "embedwish.com", "playerwish.com", "uqloads.xyz", "hlswish.com"], status: "Berfungsi" },
+      { label: "Veev", domains: ["veev.to", "kinoger.pw", "poophq.com", "doods.to"], status: "Berfungsi" },
+      { label: "Vidara", domains: ["vidara.to", "vidara.so"], status: "Berfungsi" },
+      { label: "VidMoly", domains: ["vidmoly.me", "vidmoly.net", "vidmoly.to", "vidmoly.biz"], status: "Berfungsi" },
+      { label: "Vidsonic", domains: ["vidsonic.net"], status: "Berfungsi" },
+      { label: "VOE", domains: ["voe.sx"], status: "Berfungsi" },
+      { label: "Gupload", domains: ["gupload.xyz"], status: "Tidak diketahui" },
+      { label: "LuluVdo", domains: ["luluvdo.com", "luluvdoo.com", "luluvid.com"], status: "Mati" },
+      { label: "VidHide", domains: ["filelions.to", "vidhideplus.com", "dhtpre.com", "moflix-stream.click"], status: "Mati" },
     ],
-    summary: "DoodStream, MixDrop, PixelDrain, Streamtape, StreamWish, Veev, Vidara, VidMoly, Vidsonic, dan VOE.",
   },
   vidara: {
     label: "Vidara",
-    autoSource: null,
-    hosts: ["drive.google.com", ...streamtapeHosts, ...LULU_DOMAINS],
-    summary: "File video langsung, Google Drive publik, Streamtape, dan LuluStream.",
+    autoSources: ["bluesky", "lemmy"],
+    directExtensions: ["mp4", "mkv", "webm", "mov", "avi"],
+    hosts: [
+      { label: "Google Drive publik", domains: ["drive.google.com"] },
+      { label: "Streamtape", domains: ["streamtape.com"] },
+      { label: "LuluStream", domains: ["lulustream.com"] },
+    ],
   },
   lulu: {
     label: "LuluStream",
-    autoSource: "xvideos",
-    hosts: ["youtube.com", "youtu.be", "xvideos.com", "xhamster.com", ...streamwishHosts, ...streamtapeHosts, "vidhidepro.com"],
-    summary: "YouTube, Xvideos, Xhamster, StreamWish, Streamtape, dan VidHidePro.",
+    autoSources: ["xvideos", "bluesky", "lemmy"],
+    hosts: [
+      { label: "YouTube", domains: ["youtube.com"] },
+      { label: "Xvideos", domains: ["xvideos.com"] },
+      { label: "Xhamster", domains: ["xhamster.com"] },
+      { label: "StreamWish", domains: ["streamwish.com"] },
+      { label: "Streamtape", domains: ["streamtape.com"] },
+      { label: "VidHidePro", domains: ["vidhidepro.com"] },
+    ],
   },
-} as const;
+};
 
-export type LinkUploadTarget = keyof typeof LINK_UPLOAD_TARGETS;
+export function isLinkUploadTarget(value: unknown): value is LinkUploadTarget {
+  return typeof value === "string" && Object.hasOwn(LINK_UPLOAD_TARGETS, value);
+}
+
+export function isPublicUploadSource(value: unknown): value is PublicUploadSource {
+  return typeof value === "string" && Object.hasOwn(PUBLIC_UPLOAD_SOURCE_LABELS, value);
+}
+
+function isActiveUploadHost(host: ListedUploadHost): boolean {
+  return !host.status || host.status === "Berfungsi";
+}
+
+export function uploadSearchDomains(target: LinkUploadTarget): string[] {
+  const hosts = LINK_UPLOAD_TARGETS[target].hosts.filter(isActiveUploadHost);
+  return hosts.flatMap((host) => host.domains.slice(0, 1))
+    .concat(hosts.flatMap((host) => host.domains.slice(1)));
+}
 
 export function isLinkImportSource(value: unknown): value is LinkImportSource {
   return typeof value === "string" && Object.hasOwn(LINK_IMPORT_SOURCES, value);
@@ -112,18 +160,21 @@ export function normalizeImportedLink(source: LinkImportSource, raw: unknown, ti
 }
 
 function linksFromPaste(input: string, normalize: (raw: unknown, caption: string) => ImportedLink | null, limit: number): ImportedLink[] {
+  if (limit <= 0) return [];
   const items = new Map<string, ImportedLink>();
-  const pattern = /<a\s([^>]+)>([^]*?)<\/a\s*>|https?:\/\/[^\s<>"']+/gi;
+  const pattern = /<a\s([^>]+)>([^]*?)<\/a\s*>|<(?:iframe|video|source)\s([^>]+)>|https?:\/\/[^\s<>"']+/gi;
   const markup = input.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
   for (const match of markup.matchAll(pattern)) {
-    const attributes = match[1] || "";
-    const href = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s<>"']+))/i.exec(attributes);
+    const attributes = match[1] || match[3] || "";
+    const hrefs = attributes.matchAll(/(?:^|\s)(?:href|src|data-src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s<>"']+))/gi);
     const title = /(?:^|\s)(?:title|aria-label)\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes);
-    const raw = match[1] ? href?.[1] ?? href?.[2] ?? href?.[3] : match[0].replace(/[),.;]+$/, "");
+    const urls = attributes ? Array.from(hrefs, (href) => href[1] ?? href[2] ?? href[3]) : [match[0].replace(/[),.;]+$/, "")];
     const caption = [title?.[1] ?? title?.[2], match[2]?.replace(/<[^>]+>/g, " ")].filter(Boolean).join(" ");
-    const item = normalize(raw, caption);
-    if (item && !items.has(item.key)) items.set(item.key, item);
-    if (items.size >= limit) break;
+    for (const raw of urls) {
+      const item = normalize(raw, caption);
+      if (item && !items.has(item.key)) items.set(item.key, item);
+      if (items.size >= limit) return [...items.values()];
+    }
   }
   return [...items.values()];
 }
@@ -133,33 +184,45 @@ export function extractImportedLinks(source: LinkImportSource, input: string, li
   return linksFromPaste(input, (raw, caption) => normalizeImportedLink(source, raw, caption), limit);
 }
 
-function normalizeUploadLink(target: LinkUploadTarget, raw: unknown, caption: string): ImportedLink | null {
+export function normalizeUploadLink(target: LinkUploadTarget, raw: unknown, caption = ""): ImportedLink | null {
   if (typeof raw !== "string" || raw.length > 4096) return null;
   let url: URL;
   let path: string;
   try {
-    const base = target === "lulu" ? LINK_IMPORT_SOURCES.xvideos.origin : undefined;
-    if (base && !/^(?:https?:\/\/|\/)/i.test(raw.trim())) return null;
-    url = new URL(decodeLinkText(raw).trim(), base);
+    const input = decodeLinkText(raw).trim();
+    const base = target === "lulu" && /^\/video(?:\.|\d)/i.test(input) ? LINK_IMPORT_SOURCES.xvideos.origin : undefined;
+    url = new URL(input.startsWith("//") ? "https:" + input : input, base);
     path = decodeURIComponent(url.pathname);
   } catch {
     return null;
   }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port || path === "/") return null;
 
-  const host = url.hostname;
-  if (target === "lulu" && (host === "xvideos.com" || host === "www.xvideos.com")) {
-    return normalizeImportedLink("xvideos", url.href, caption);
-  }
-  const direct = target === "vidara" && /\.(?:mp4|mkv|webm|mov|avi)$/i.test(path);
-  const supportedHost = LINK_UPLOAD_TARGETS[target].hosts.some((domain) => host === domain || host.endsWith("." + domain));
-  if (!direct && !supportedHost) return null;
-  if (host === "drive.google.com" && !/^\/file\/d\/[a-z0-9_-]+(?:\/|$)/i.test(path) &&
-      !(["/open", "/uc"].includes(path) && url.searchParams.has("id"))) return null;
+  const host = url.hostname.replace(/^www\./, "");
+  const settings = LINK_UPLOAD_TARGETS[target];
+  const matchedHost = host === "youtu.be" ? "youtube.com" : host;
+  const supportedHost = settings.hosts.find((entry) => entry.domains.includes(matchedHost));
+  const direct = settings.directExtensions?.some((extension) => path.toLowerCase().endsWith("." + extension));
+  if (!direct && (!supportedHost || !isActiveUploadHost(supportedHost))) return null;
   if (cloneBlockReason((decodeLinkText(caption) + " " + path).normalize("NFKC").replace(/[-_]+/g, " "))) return null;
 
+  if (matchedHost === "youtube.com" && target === "lulu") {
+    const id = path === "/watch" && host === "youtube.com"
+      ? url.searchParams.get("v")
+      : (host === "youtu.be" ? /^\/([\w-]+)\/?$/ : /^\/(?:shorts|live|embed)\/([\w-]+)\/?$/).exec(path)?.[1];
+    if (!id || !/^[a-z0-9_-]{11}$/i.test(id)) return null;
+    return { key: "youtube:" + id, url: "https://www.youtube.com/watch?v=" + id };
+  }
+  if (target === "lulu" && host === "xvideos.com") {
+    return normalizeImportedLink("xvideos", url.href, caption);
+  }
+  if (host === "drive.google.com" && !/^\/file\/d\/[a-z0-9_-]+(?:\/|$)/i.test(path) &&
+      !(["/open", "/uc"].includes(path) && url.searchParams.has("id"))) return null;
+  const clone = classifyCloneLink(url.href);
+  if (host === "xhamster.com" && clone.kind !== "xhamster") return null;
+
   url.hash = "";
-  return { key: url.href, url: url.href };
+  return { key: clone.kind && clone.code ? cloneSourceKey(clone.kind, clone.code) : url.href, url: url.href };
 }
 
 export function extractUploadLinks(target: LinkUploadTarget, input: string, limit = Infinity): ImportedLink[] {

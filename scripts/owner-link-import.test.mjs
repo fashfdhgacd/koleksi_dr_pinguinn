@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractImportedLinks, extractUploadLinks, isLinkImportSource, LINK_UPLOAD_TARGETS, normalizeImportedLink } from "../src/lib/owner-link-import.ts";
-import { importLinkPage } from "../src/lib/owner-link-import.server.ts";
+import {
+  extractImportedLinks, extractUploadLinks, isLinkImportSource, isLinkUploadTarget,
+  LINK_UPLOAD_TARGETS, normalizeImportedLink, uploadSearchDomains,
+} from "../src/lib/owner-link-import.ts";
+import { importLinkPage, importPublicUploadPage } from "../src/lib/owner-link-import.server.ts";
 
 const fixture = {
   eporner: "https://www.eporner.com/video-Fixture0001/sample-title/",
@@ -132,22 +135,111 @@ test("prepares separate URL upload batches using the three destination host list
   const vidara = "https://vidara.so/v/Fixture02";
   const lulu = "https://lulustream.com/e/Fixture03";
   const tape = "https://streamtape.com/v/Fixture04";
+  const tapeAlias = "https://streamta.pe/v/Fixture04";
+  const wishAlias = "https://embedwish.com/e/Fixture09";
   const direct = "https://media.example.test/Fixture05.mp4?download=1";
   const drive = "https://drive.google.com/file/d/Fixture06/view";
   const input = [
     fixture.pornhub, fixture.avtub, fixture.eporner, fixture.xvideos,
-    dood, vidara, lulu, tape, direct, drive, tape + "#player",
+    dood, vidara, lulu, tape, tapeAlias, wishAlias, direct, drive, tape + "#player",
+    "https://gupload.xyz/v/Fixture10",
+    "https://luluvdo.com/e/Fixture11",
+    "https://filelions.to/f/Fixture12",
+    "https://lplaygo.com/e/Fixture13",
     "https://drive.google.com/drive/folders/Fixture07",
     "https://www.xvideos.com/",
     "https://streamtape.com.example.test/v/Fixture08",
     "https://example.test/file.html?target=video.mp4",
   ].join("\n");
-  assert.deepEqual(extractUploadLinks("byse", input).map((item) => item.url), [dood, vidara, tape]);
+  assert.deepEqual(extractUploadLinks("byse", input).map((item) => item.url), [dood, vidara, tape, tapeAlias, wishAlias]);
   assert.deepEqual(extractUploadLinks("vidara", input).map((item) => item.url), [lulu, tape, direct, drive]);
   assert.deepEqual(extractUploadLinks("lulu", input).map((item) => item.url), [fixture.xvideos, tape]);
-  assert.equal(LINK_UPLOAD_TARGETS.lulu.autoSource, "xvideos");
-  assert.equal(LINK_UPLOAD_TARGETS.byse.autoSource, null);
-  assert.equal(LINK_UPLOAD_TARGETS.vidara.autoSource, null);
+  assert.deepEqual(LINK_UPLOAD_TARGETS.lulu.autoSources, ["xvideos", "bluesky", "lemmy"]);
+  assert.deepEqual(LINK_UPLOAD_TARGETS.byse.autoSources, ["bluesky", "lemmy"]);
+  assert.deepEqual(LINK_UPLOAD_TARGETS.vidara.autoSources, ["bluesky", "lemmy"]);
+  assert.equal(isLinkUploadTarget("__proto__"), false);
+  assert.deepEqual(
+    LINK_UPLOAD_TARGETS.byse.hosts.filter((host) => host.status !== "Berfungsi").map(({ label, status }) => [label, status]),
+    [["Gupload", "Tidak diketahui"], ["LuluVdo", "Mati"], ["VidHide", "Mati"]],
+  );
+  assert.deepEqual(uploadSearchDomains("lulu"), [
+    "youtube.com", "xvideos.com", "xhamster.com", "streamwish.com", "streamtape.com", "vidhidepro.com",
+  ]);
+});
+
+test("reads compatible URLs embedded in another website's copied markup", () => {
+  const markup = [
+    '<a href="https://example.test/post">Source page</a>',
+    '<iframe src="about:blank" data-src="//streamtape.com/e/FixtureClip"></iframe>',
+    '<iframe src="//mixdrop.co/e/FixtureOther" title="Hidden cam"></iframe>',
+    '<video controls><source src=//media.example.test/Fixture.mp4></video>',
+    '<a href="https://youtu.be/FixtureYt01">Watch</a>',
+    '<a href="https://www.youtube.com/watch?v=FixtureYt01">Duplicate</a>',
+    '<a href="https://www.youtube.com/@fixture">Channel</a>',
+    '<a href="https://xhamster.com/categories">Categories</a>',
+  ].join("\n");
+  const tape = "https://streamtape.com/e/FixtureClip";
+  assert.deepEqual(extractUploadLinks("byse", markup).map((item) => item.url), [tape]);
+  assert.deepEqual(extractUploadLinks("vidara", markup).map((item) => item.url), [tape, "https://media.example.test/Fixture.mp4"]);
+  assert.deepEqual(extractUploadLinks("lulu", markup).map((item) => item.url), [tape, "https://www.youtube.com/watch?v=FixtureYt01"]);
+});
+
+test("searches public posts in batches for each destination and keeps only its allowed URLs", async () => {
+  const calls = [];
+  const mockFetch = async (input, init) => {
+    const url = new URL(input);
+    assert.equal(url.hostname, "public.api.bsky.app");
+    assert.equal(url.pathname, "/xrpc/app.bsky.feed.searchPosts");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers.authorization, undefined);
+    calls.push(url.searchParams.get("q"));
+    return Response.json({ posts: [
+      { record: { text: "Contoh https://dood.to/d/Fixture01", facets: [
+        { features: [{ uri: "https://dood.la/e/Fixture01" }, { uri: "https://vidara.so/v/Fixture02" }] },
+      ] } },
+      { record: { text: "Contoh", embed: { external: { uri: "https://streamtape.com/v/Fixture03" } } } },
+      { record: { text: "Contoh", embed: { external: { uri: "https://gupload.xyz/v/Fixture04" } } } },
+      { record: { text: "Hidden cam https://mixdrop.co/e/Fixture05" } },
+      { record: { text: fixture.pornhub } },
+    ] });
+  };
+  const byse = await importPublicUploadPage("bluesky", "byse", 1, mockFetch);
+  assert.deepEqual(calls, ["dood.la", "mixdrop.co", "pixeldrain.com"]);
+  assert.deepEqual(byse.items.map((item) => item.url), [
+    "https://dood.to/d/Fixture01", "https://vidara.so/v/Fixture02", "https://streamtape.com/v/Fixture03",
+  ]);
+  assert.equal(byse.hasMore, true);
+
+  calls.length = 0;
+  const vidara = await importPublicUploadPage("bluesky", "vidara", 1, mockFetch);
+  assert.deepEqual(calls, ["drive.google.com", "streamtape.com", "lulustream.com"]);
+  assert.deepEqual(vidara.items.map((item) => item.url), ["https://streamtape.com/v/Fixture03"]);
+  assert.equal(vidara.hasMore, false);
+  await assert.rejects(importPublicUploadPage("bluesky", "vidara", 1, async () => new Response(null, { status: 429 })), /HTTP 429/);
+  const outOfRange = await importPublicUploadPage("bluesky", "vidara", 2, async () => assert.fail("No fetch beyond host list"));
+  assert.deepEqual(outOfRange, { items: [], hasMore: false });
+});
+
+test("reads compatible URLs from the text and link fields of public Lemmy posts", async () => {
+  const archive = "https://vidhidepro.com/f/FixturePublic";
+  const tape = "https://streamtape.com/e/FixturePublic";
+  const result = await importPublicUploadPage("lemmy", "lulu", 2, async (input, init) => {
+    const url = new URL(input);
+    assert.equal(url.origin, "https://lemmy.world");
+    assert.equal(url.pathname, "/api/v3/search");
+    assert.equal(url.searchParams.get("type_"), "Posts");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers.authorization, undefined);
+    return Response.json({ posts: [
+      { post: { name: "Contoh", body: "Link " + tape, url: archive } },
+      { post: { name: "Contoh", url: "https://streamta.pe/e/FixtureAlias" } },
+      { post: { name: "Hidden cam", url: "https://streamwish.com/e/FixtureHidden" } },
+      { post: { deleted: true, url: "https://vidhidepro.com/f/FixtureRemoved" } },
+      null,
+    ] });
+  });
+  assert.deepEqual(result.items.map((item) => item.url), [tape, archive]);
+  assert.equal(result.hasMore, false);
 });
 
 test("stops at access or rate limits and redirects outside the selected site", async () => {

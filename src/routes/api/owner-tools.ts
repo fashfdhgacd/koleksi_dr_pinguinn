@@ -11,8 +11,8 @@ import { listCloneHistory } from "@/lib/clone-link-store";
 import { CloneArtifactError } from "@/lib/clone-link-artifact";
 import { runCloneLinks, runLuluCheck, syncCloneFindings } from "@/lib/clone-link-run";
 import { cloneDb, dismissCloneCandidates, listCloneCandidates } from "@/lib/clone-link-store";
-import { isLinkImportSource } from "@/lib/owner-link-import";
-import { ImportLinkError, importLinkPage } from "@/lib/owner-link-import.server";
+import { isLinkImportSource, isLinkUploadTarget, isPublicUploadSource } from "@/lib/owner-link-import";
+import { ImportLinkError, importLinkPage, importPublicUploadPage } from "@/lib/owner-link-import.server";
 import { MAIN_SITE } from "@/lib/satelit/config";
 import {
   cleanPosterId,
@@ -1157,6 +1157,7 @@ type OwnerBody = {
   page?: number;
   category?: string;
   source?: string;
+  uploadTarget?: string;
   text?: string;
   id?: string;
   url?: string;
@@ -1273,11 +1274,16 @@ export const Route = createFileRoute("/api/owner-tools")({
         if (!(await isOwnerRequest(request, body.key))) return json({ ok: false, error: "forbidden" }, 403);
         if (typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "bad_json" }, 400);
         if (body.action === "import-link-page") {
-          if (!isLinkImportSource(body.source) || typeof body.page !== "number" || !Number.isSafeInteger(body.page) || body.page < 1) {
-            return json({ ok: false, error: "Situs sumber atau halaman tidak valid." }, 400);
+          const { source, page, uploadTarget } = body;
+          if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1) {
+            return json({ ok: false, error: "Halaman sumber tidak valid." }, 400);
           }
           try {
-            return json({ ok: true, ...await importLinkPage(body.source, body.page) });
+            if (isPublicUploadSource(source) && isLinkUploadTarget(uploadTarget)) {
+              return json({ ok: true, ...await importPublicUploadPage(source, uploadTarget, page) });
+            }
+            if (isLinkImportSource(source)) return json({ ok: true, ...await importLinkPage(source, page) });
+            return json({ ok: false, error: "Situs sumber atau tujuan tidak valid." }, 400);
           } catch (err) {
             return json({ ok: false, error: err instanceof ImportLinkError ? err.message : "Gagal mengambil daftar link." }, 502);
           }
