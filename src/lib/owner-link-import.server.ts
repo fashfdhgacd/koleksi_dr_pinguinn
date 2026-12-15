@@ -41,6 +41,10 @@ async function fetchPage(source: LinkImportSource, url: URL, fetchImpl: FetchPag
     await response.body?.cancel();
     response = await fetchImpl(target, init);
   }
+  if (response.headers.get("cf-mitigated") === "challenge") {
+    await response.body?.cancel();
+    throw new ImportLinkError(LINK_IMPORT_SOURCES[source].label + " meminta verifikasi browser.");
+  }
   return response;
 }
 
@@ -77,44 +81,68 @@ function itemsFromRecords(source: LinkImportSource, rows: unknown[]): ImportedLi
   const items = new Map<string, ImportedLink>();
   for (const value of rows) {
     if (!value || typeof value !== "object") continue;
-    const row = value as { url?: unknown; link?: unknown; title?: string | { rendered?: string } };
-    const title = typeof row.title === "string" ? row.title : row.title?.rendered ?? "";
-    const item = normalizeImportedLink(source, row.url ?? row.link, title);
+    const row = value as { url?: unknown; link?: unknown; id?: unknown; video_id?: unknown; title?: string | { rendered?: unknown } };
+    const title = typeof row.title === "string" ? row.title : typeof row.title?.rendered === "string" ? row.title.rendered : "";
+    let url = row.url ?? row.link;
+    if (!url && source === "eporner" && typeof row.id === "string" && /^[a-z0-9]{6,64}$/i.test(row.id)) {
+      url = "/video-" + row.id + "/";
+    }
+    if (!url && source === "pornhub" && typeof row.video_id === "string" && /^[a-z0-9]{6,64}$/i.test(row.video_id)) {
+      url = "/view_video.php?viewkey=" + row.video_id;
+    }
+    const item = normalizeImportedLink(source, url, title);
     if (item && !items.has(item.key)) items.set(item.key, item);
   }
   return [...items.values()];
 }
 
+async function readListing(source: LinkImportSource, page: number, response: Response) {
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404 && page > 1) return { items: [], hasMore: false };
+    throw new ImportLinkError(LINK_IMPORT_SOURCES[source].label + " mengembalikan HTTP " + response.status + ".");
+  }
+  const body = await readPage(response);
+  // WordPress themes may use post-title headings instead of article elements.
+  const listing = source === "avtub"
+    ? (body.match(/<article\b[^>]*>[\s\S]*?<\/article>|<h[23]\b[^>]*class=["'][^"']*\b(?:entry-title|post-title|video-title)\b[^"']*["'][^>]*>[\s\S]*?<\/h[23]>/gi) ?? []).join("\n")
+    : body;
+  const items = extractImportedLinks(source, listing);
+  const hasNext = /<(?:a|link)\s[^>]*\brel\s*=\s*(?:"next"|'next'|next(?=\s|>))/i.test(body);
+  return { items, hasMore: items.length > 0 || hasNext };
+}
+
 export async function importLinkPage(source: LinkImportSource, page: number, fetchImpl: FetchPage = (url, init) => fetch(url, init)) {
   const label = LINK_IMPORT_SOURCES[source].label;
   const signal = AbortSignal.timeout(12_000);
+  async function readHome() {
+    const home = new URL(LINK_IMPORT_SOURCES[source].origin);
+    const result = await readListing(source, 1, await fetchPage(source, home, fetchImpl, signal));
+    return { items: result.items, hasMore: false };
+  }
   try {
-    let response = await fetchPage(source, pageUrl(source, page), fetchImpl, signal);
-    let html = source === "xvideos";
+    const response = await fetchPage(source, pageUrl(source, page), fetchImpl, signal);
     if (source === "avtub" && response.status === 404) {
       await response.body?.cancel();
       const listing = new URL(page === 1 ? "/" : "/page/" + page + "/", LINK_IMPORT_SOURCES.avtub.origin);
-      response = await fetchPage(source, listing, fetchImpl, signal);
-      html = true;
+      return await readListing(source, page, await fetchPage(source, listing, fetchImpl, signal));
     }
+    if (response.status === 404 && page === 1) {
+      await response.body?.cancel();
+      return await readHome();
+    }
+    if (source === "xvideos") return await readListing(source, page, response);
     if (!response.ok) {
+      await response.body?.cancel();
       if (response.status === 404 && page > 1) return { items: [], hasMore: false };
       throw new ImportLinkError(label + " mengembalikan HTTP " + response.status + ".");
     }
 
     const body = await readPage(response);
-    if (html) {
-      // AVTUB listing links live inside post cards. Ignore site navigation.
-      const listing = source === "avtub"
-        ? Array.from(body.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/gi), (match) => match[0]).join("\n")
-        : body;
-      const items = extractImportedLinks(source, listing);
-      return { items, hasMore: items.length > 0 };
-    }
-
     const { rows, totalPages } = recordsFromJson(source, body);
     const pages = totalPages || Number(response.headers.get("x-wp-totalpages")) || 0;
-    return { items: itemsFromRecords(source, rows), hasMore: rows.length > 0 && (!pages || page < pages) };
+    if (page === 1 && !rows.length && !pages) return await readHome();
+    return { items: itemsFromRecords(source, rows), hasMore: pages > 0 ? page < pages : rows.length > 0 };
   } catch (err) {
     if (err instanceof ImportLinkError) throw err;
     if (err instanceof SyntaxError) throw new ImportLinkError("Format daftar video dari " + label + " tidak terbaca.");
