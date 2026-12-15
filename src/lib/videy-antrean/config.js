@@ -23,6 +23,8 @@ export const VIDEY_ANTREAN = {
     { id: "bsky", kind: "bsky", queries: ["bokep videy indo", "videy tante", "videy hijab", "videy cewek", "bokep indo videy", "videy viral indo", "cdn.videy.co hijab", "cdn.videy.co tante", "videy.co", "bokep videy", "videy indo", "videy jilbab", "videy colmek", "videy ngentot", "videy mesum", "videy asupan", "videy tobrut", "videy ukhti", "videy viral", "link videy", "cdn.videy.co", "videy.co/watch", "bokep indo cdn.videy.co", "video viral videy.co", "asupan videy", "videy malaysia", "videy tudung"], pages: 4, authors: ["videyleana.bsky.social", "videyviralnews.bsky.social", "megavideylink.bsky.social", "fak-69.bsky.social", "andini92.bsky.social", "vid-18.bsky.social", "nosheen1617.bsky.social", "mrincognito85.bsky.social"], note: "pencarian publik Bluesky, kueri Indo dulu; gay ditandai dan dibatasi kuota, bukan diblokir" },
     { id: "lemmy", kind: "lemmy", instances: ["lemmy.world", "lemmy.ml", "sh.itjust.works", "feddit.org", "lemmy.dbzer0.com", "beehaw.org"], queries: ["videy.co", "cdn.videy.co", "videy"], note: "pencarian publik Lemmy, hanya komunitas/post NSFW dengan tautan videy.co; instance berita dibuang" },
     { id: "nostr", kind: "nostr", relays: ["wss://search.nos.today", "wss://nostr.wine"], http: "https://api.nostr.wine/search", queries: ["videy.co", "cdn.videy.co", "videy", "providey.pages.dev"], note: "HTTP api.nostr.wine + NIP-50; hanya catatan dewasa (videy + kata dewasa/tag NSFW), bukan berita" },
+    { id: "videyterbaru", kind: "telegram", name: "videyterbaru", note: "arsip April 2025, tanpa caption; 15 Des 2026: 8 link hidup yang belum pernah dilihat" },
+    { id: "seed", kind: "seed", file: "src/lib/videy-antrean/seed.json", note: "hasil panen manual dari X (dan 1 Tumblr), 15 Des 2026; X tidak bisa dibaca otomatis dari GitHub Actions tanpa API berbayar" },
     { id: "masto", kind: "masto", instances: ["mastodon.social", "mastodon.online", "universeodon.com", "mas.to"], tags: ["videy", "videyco", "bokep"], note: "hashtag publik Mastodon/fediverse, gratis, tanpa login" },
   ],
   /** No single source may take more than this fraction of the daily cap (even leftover). */
@@ -83,6 +85,7 @@ export function sourceGroup(channel) {
   if (s === "lemmy" || s.startsWith("lemmy/")) return "lemmy";
   if (s === "nostr" || s.startsWith("nostr/")) return "nostr";
   if (s === "masto" || s.startsWith("masto/")) return "masto";
+  if (s === "x" || s.startsWith("x/") || s === "tumblr" || s.startsWith("tumblr/") || s === "seed") return "seed";
   return s;
 }
 

@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, runAllowance, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
-import { linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
+import { cleanCaption, linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
 import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost, telegramCursors } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch } from "../src/lib/videy-antrean/sources.js";
 
@@ -224,6 +224,29 @@ async function readChannel(cfg, cursor) {
   return res;
 }
 
+
+/** Manual harvest file (seed.json): [{id, caption, channel, at, post}]. Same filters as other sources. */
+function readSeed(cfg) {
+  const res = { items: [], error: "" };
+  try {
+    const raw = JSON.parse(fs.readFileSync(new URL("../" + cfg.file, import.meta.url), "utf8"));
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+    const seen = new Set();
+    for (const it of list) {
+      const id = String(it?.id || "");
+      if (!/^[A-Za-z0-9]{8}[12]$/.test(id) || seen.has(id.toLowerCase())) continue;
+      const channel = String(it.channel || "seed");
+      if (/koleksidrpinguin|videyy\.icu|videqsss\.icu/i.test(channel + " " + String(it.post || ""))) continue;
+      seen.add(id.toLowerCase());
+      const caption = cleanCaption(it.caption || "");
+      res.items.push({ id, caption, channel, at: Date.parse(String(it.at || "")) || 0, source: "seed", handle: channel.split("/")[1] || "", text: String(it.caption || "") });
+    }
+  } catch (err) {
+    res.error = String(err?.message || err);
+    warn("Seed: " + res.error);
+  }
+  return res;
+}
 
 async function readBsky(cfg) {
   const res = { name: cfg.id, items: [], error: "", newest: 0 };
@@ -517,6 +540,11 @@ async function main() {
       otherItems.push(...r.items);
       stats.posts += r.items.length;
       channelOut.nostr = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
+    } else if (cfg.kind === "seed") {
+      const r = readSeed(cfg);
+      otherItems.push(...r.items);
+      stats.posts += r.items.length;
+      channelOut.seed = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
     } else if (cfg.kind === "masto") {
       const r = await readMasto(cfg);
       otherItems.push(...r.items);
