@@ -1,14 +1,32 @@
+import { parseCloneInput } from "./bot/clone-link.ts";
 import {
   extractImportedLinks,
   isLinkImportOrigin,
   LINK_IMPORT_SOURCES,
   normalizeImportedLink,
+  normalizeUploadLink,
+  uploadSearchDomains,
   type ImportedLink,
   type LinkImportSource,
+  type LinkUploadTarget,
+  type PublicUploadSource,
 } from "./owner-link-import.ts";
 
 const PAGE_BYTES = 4 * 1024 * 1024;
 const USER_AGENT = "KDP-LinkImporter/1.0";
+const DOMAINS_PER_PAGE = 3;
+const publicSearch: Record<PublicUploadSource, { name: string; endpoint: string; params: Record<string, string> }> = {
+  bluesky: {
+    name: "Bluesky",
+    endpoint: "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts",
+    params: { sort: "latest", limit: "100" },
+  },
+  lemmy: {
+    name: "Lemmy",
+    endpoint: "https://lemmy.world/api/v3/search",
+    params: { type_: "Posts", sort: "New", limit: "50" },
+  },
+};
 type FetchPage = typeof fetch;
 
 export class ImportLinkError extends Error {}
@@ -147,5 +165,73 @@ export async function importLinkPage(source: LinkImportSource, page: number, fet
     if (err instanceof ImportLinkError) throw err;
     if (err instanceof SyntaxError) throw new ImportLinkError("Format daftar video dari " + label + " tidak terbaca.");
     throw new ImportLinkError("Gagal mengambil daftar link dari " + label + ".");
+  }
+}
+
+type ExternalCard = { external?: { uri?: unknown; title?: unknown } };
+type BlueskyPost = {
+  record?: { text?: unknown; facets?: Array<{ features?: Array<{ uri?: unknown }> }>; embed?: ExternalCard };
+  embed?: ExternalCard;
+};
+
+type LemmyPost = { post?: { name?: unknown; body?: unknown; url?: unknown; deleted?: boolean; removed?: boolean } };
+
+function compatiblePostLinks(target: LinkUploadTarget, body: unknown, titles: unknown[], references: unknown[]) {
+  const text = typeof body === "string" ? body : "";
+  const { links } = parseCloneInput([text, ...references.filter((uri) => typeof uri === "string")].join("\n"));
+  const caption = [text.replace(/https?:\/\/[^\s<>"']+/gi, " "), ...titles]
+    .filter((value) => typeof value === "string").join(" ");
+  return links.map((link) => normalizeUploadLink(target, link, caption)).filter((item) => item !== null);
+}
+
+function blueskyLinks(target: LinkUploadTarget, posts: BlueskyPost[]): ImportedLink[] {
+  return posts.flatMap((post) => {
+    const record = post?.record;
+    const cards = [post?.embed?.external, record?.embed?.external];
+    const facets = Array.isArray(record?.facets) ? record.facets : [];
+    const references = facets.flatMap((facet) => Array.isArray(facet?.features) ? facet.features.map((feature) => feature?.uri) : []);
+    references.push(...cards.map((card) => card?.uri));
+    return compatiblePostLinks(target, record?.text, cards.map((card) => card?.title), references);
+  });
+}
+
+function lemmyLinks(target: LinkUploadTarget, posts: LemmyPost[]): ImportedLink[] {
+  return posts.flatMap((entry) => {
+    const post = entry?.post;
+    if (!post || post.deleted || post.removed) return [];
+    return compatiblePostLinks(target, post.body, [post.name], [post.url]);
+  });
+}
+
+async function findPublicLinks(source: PublicUploadSource, target: LinkUploadTarget, domain: string, fetchImpl: FetchPage, signal: AbortSignal) {
+  const search = publicSearch[source];
+  const url = new URL(search.endpoint);
+  url.search = new URLSearchParams({ q: domain, ...search.params }).toString();
+  const response = await fetchImpl(url, { redirect: "error", signal, headers: { "user-agent": USER_AGENT } });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ImportLinkError(search.name + " mengembalikan HTTP " + response.status + ".");
+  }
+  const data = JSON.parse(await readPage(response)) as { posts?: unknown[] } | null;
+  if (!Array.isArray(data?.posts)) throw new ImportLinkError("Format hasil dari " + search.name + " tidak terbaca.");
+  return source === "bluesky" ? blueskyLinks(target, data.posts as BlueskyPost[]) : lemmyLinks(target, data.posts as LemmyPost[]);
+}
+
+/** One bounded set of public searches, based only on the selected server's supported domains. */
+export async function importPublicUploadPage(source: PublicUploadSource, target: LinkUploadTarget, page: number, fetchImpl: FetchPage = (url, init) => fetch(url, init)) {
+  const domains = uploadSearchDomains(target);
+  const start = (page - 1) * DOMAINS_PER_PAGE;
+  const selected = domains.slice(start, start + DOMAINS_PER_PAGE);
+  const signal = AbortSignal.timeout(12_000);
+  try {
+    const results = await Promise.all(selected.map((domain) => findPublicLinks(source, target, domain, fetchImpl, signal)));
+    const items = new Map<string, ImportedLink>();
+    for (const item of results.flat()) {
+      if (!items.has(item.key)) items.set(item.key, item);
+    }
+    return { items: [...items.values()], hasMore: start + selected.length < domains.length };
+  } catch (err) {
+    if (err instanceof ImportLinkError) throw err;
+    throw new ImportLinkError("Gagal membaca tautan publik dari " + publicSearch[source].name + ".");
   }
 }

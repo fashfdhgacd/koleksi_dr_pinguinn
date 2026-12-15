@@ -5,11 +5,16 @@ import {
   extractImportedLinks,
   extractUploadLinks,
   isLinkImportSource,
+  isLinkUploadTarget,
+  isPublicUploadSource,
   LINK_IMPORT_SOURCES,
   LINK_UPLOAD_TARGETS,
+  normalizeUploadLink,
+  PUBLIC_UPLOAD_SOURCE_LABELS,
   type ImportedLink,
   type LinkImportSource,
   type LinkUploadTarget,
+  type UploadDiscoverySource,
 } from "@/lib/owner-link-import";
 
 type PageResult = { ok?: boolean; items?: ImportedLink[]; hasMore?: boolean; error?: string };
@@ -17,9 +22,14 @@ type PageResult = { ok?: boolean; items?: ImportedLink[]; hasMore?: boolean; err
 const fieldClass = "w-full rounded-lg border border-white/[0.08] bg-[#0f0f11] px-3 py-2 text-sm text-zinc-200";
 const MAX_PAGES_WITHOUT_NEW_LINKS = 3;
 
+function sourceLabel(source: LinkImportSource | UploadDiscoverySource): string {
+  return isPublicUploadSource(source) ? PUBLIC_UPLOAD_SOURCE_LABELS[source] : LINK_IMPORT_SOURCES[source].label;
+}
+
 export function OwnerLinkImport({ secret }: { secret: string }) {
   const [source, setSource] = useState<LinkImportSource>("eporner");
   const [uploadTarget, setUploadTarget] = useState<LinkUploadTarget | "">("");
+  const [uploadSource, setUploadSource] = useState<UploadDiscoverySource>("xvideos");
   const [amount, setAmount] = useState("100");
   const [pasted, setPasted] = useState("");
   const [links, setLinks] = useState<string[]>([]);
@@ -30,7 +40,8 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
   const target = Number(amount);
   const validAmount = Number.isSafeInteger(target) && target > 0;
   const upload = uploadTarget ? LINK_UPLOAD_TARGETS[uploadTarget] : null;
-  const autoSource = upload ? upload.autoSource : source;
+  const choices = upload?.autoSources ?? (Object.keys(LINK_IMPORT_SOURCES) as LinkImportSource[]);
+  const autoSource = upload ? (upload.autoSources.includes(uploadSource) ? uploadSource : upload.autoSources[0]) : source;
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -40,7 +51,7 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
     request.current = abort;
     const collected = new Map<string, string>();
     let pagesWithoutNewLinks = 0;
-    const label = LINK_IMPORT_SOURCES[autoSource].label;
+    const label = sourceLabel(autoSource);
     setBusy(true);
     setNote("");
     setLinks([]);
@@ -50,7 +61,7 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
         const response = await fetch("/api/owner-tools", {
           method: "POST",
           headers: { "content-type": "application/json", "x-online-key": secret },
-          body: JSON.stringify({ action: "import-link-page", source: autoSource, page }),
+          body: JSON.stringify({ action: "import-link-page", source: autoSource, uploadTarget, page }),
           signal: abort.signal,
         });
         const data = (await response.json().catch(() => null)) as PageResult | null;
@@ -61,12 +72,14 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
 
         const before = collected.size;
         for (const item of data.items) {
-          if (!collected.has(item.key)) collected.set(item.key, item.url);
+          const candidate = uploadTarget ? normalizeUploadLink(uploadTarget, item.url) : item;
+          if (candidate && !collected.has(candidate.key)) collected.set(candidate.key, candidate.url);
           if (collected.size === target) break;
         }
         setLinks([...collected.values()]);
         setPagesRead(page);
         if (!data.hasMore) break;
+        if (isPublicUploadSource(autoSource)) continue; // Each page searches a different part of the finite host list.
         pagesWithoutNewLinks = collected.size === before ? pagesWithoutNewLinks + 1 : 0;
         if (pagesWithoutNewLinks >= MAX_PAGES_WITHOUT_NEW_LINKS) {
           throw new Error(label + " mengirim " + pagesWithoutNewLinks + " halaman berturut-turut tanpa link baru.");
@@ -123,11 +136,12 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
           <label className="min-w-28 flex-1 space-y-1 text-xs text-zinc-300">
             <span>Tujuan URL</span>
             <select
+              aria-label="Tujuan URL"
               value={uploadTarget}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                if (value && !Object.hasOwn(LINK_UPLOAD_TARGETS, value)) return;
-                setUploadTarget(value as LinkUploadTarget | "");
+                if (value !== "" && !isLinkUploadTarget(value)) return;
+                setUploadTarget(value);
                 setLinks([]);
                 setNote("");
               }}
@@ -138,27 +152,31 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
               {Object.entries(LINK_UPLOAD_TARGETS).map(([id, site]) => <option key={id} value={id}>{site.label}</option>)}
             </select>
           </label>
-          {autoSource ? (
-            <label className="min-w-28 flex-1 space-y-1 text-xs text-zinc-300">
-              <span>Situs sumber</span>
-              <select
-                value={autoSource}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (!isLinkImportSource(value)) return;
+          <label className="min-w-28 flex-1 space-y-1 text-xs text-zinc-300">
+            <span>Situs sumber</span>
+            <select
+              aria-label="Situs sumber"
+              value={autoSource}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (upload) {
+                  const selected = upload.autoSources.find((source) => source === value);
+                  if (!selected) return;
+                  setUploadSource(selected);
+                } else if (!upload && isLinkImportSource(value)) {
                   setSource(value);
-                  setLinks([]);
-                  setNote("");
-                }}
-                className={fieldClass + " block h-11"}
-                disabled={busy}
-              >
-                {Object.entries(LINK_IMPORT_SOURCES)
-                  .filter(([id]) => !upload || id === autoSource)
-                  .map(([id, site]) => <option key={id} value={id}>{site.label}</option>)}
-              </select>
-            </label>
-          ) : null}
+                } else {
+                  return;
+                }
+                setLinks([]);
+                setNote("");
+              }}
+              className={fieldClass + " block h-11"}
+              disabled={busy}
+            >
+              {choices.map((id) => <option key={id} value={id}>{sourceLabel(id)}</option>)}
+            </select>
+          </label>
           <label className="w-28 space-y-1 text-xs text-zinc-300">
             <span>Jumlah link</span>
             <Input
@@ -175,14 +193,34 @@ export function OwnerLinkImport({ secret }: { secret: string }) {
           </label>
           {busy
             ? <Button type="button" variant="outline" onClick={() => request.current?.abort()}>Berhenti</Button>
-            : autoSource ? <Button type="submit" disabled={!validAmount}>Ambil link</Button> : null}
+            : <Button type="submit" disabled={!validAmount}>Ambil link</Button>}
         </form>
-        {upload ? <p className="mt-3 text-xs text-zinc-400">{upload.summary}</p> : null}
-        <details key={uploadTarget} open={autoSource === null || undefined} className="mt-4 border-t border-white/[0.08] pt-3">
+        {upload ? (
+          <details className="mt-4 border-t border-white/[0.08] pt-3">
+            <summary className="cursor-pointer text-xs text-zinc-300">Dukungan {upload.label}</summary>
+            <ul className="mt-2 space-y-2 break-words text-xs text-zinc-400">
+              {upload.directExtensions ? (
+                <li>
+                  <span className="font-medium text-zinc-200">File video langsung</span>
+                  <div>{upload.directExtensions.map((extension) => "." + extension).join(", ")}</div>
+                </li>
+              ) : null}
+              {upload.hosts.map((host) => (
+                <li key={host.label}>
+                  <span className="font-medium text-zinc-200">{host.label}</span>
+                  {host.status ? <span className="ml-2">{host.status}</span> : null}
+                  <div>{host.domains.join(", ")}</div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+        <details key={uploadTarget} open={uploadTarget === "byse" || uploadTarget === "vidara" || undefined} className="mt-4 border-t border-white/[0.08] pt-3">
           <summary className="cursor-pointer text-xs text-zinc-300">Ambil dari teks</summary>
           <label className="mt-2 block space-y-1 text-xs text-zinc-300">
-            <span>Salinan daftar video, URL, atau HTML dari situs sumber</span>
+            <span>Daftar URL atau salinan halaman situs</span>
             <textarea
+              aria-label="Daftar URL atau salinan halaman situs"
               value={pasted}
               onChange={(event) => setPasted(event.currentTarget.value)}
               onPaste={(event) => {
