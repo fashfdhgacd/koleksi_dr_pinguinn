@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractImportedLinks, isLinkImportSource, normalizeImportedLink } from "../src/lib/owner-link-import.ts";
+import { extractImportedLinks, extractUploadLinks, isLinkImportSource, LINK_UPLOAD_TARGETS, normalizeImportedLink } from "../src/lib/owner-link-import.ts";
 import { importLinkPage } from "../src/lib/owner-link-import.server.ts";
 
 const fixture = {
@@ -64,13 +64,22 @@ test("Eporner uses the documented page count and accepts pages shorter than requ
   const result = await importLinkPage("eporner", 2, fetchPage);
   assert.deepEqual(result.items.map((item) => item.url), [fixture.eporner]);
   assert.equal(result.hasMore, true);
+
+  const emptyPage = await importLinkPage("eporner", 1, request(() =>
+    Response.json({ total_pages: 3, videos: [] })));
+  assert.deepEqual(emptyPage, { items: [], hasMore: true });
+
+  const byId = await importLinkPage("eporner", 3, request(() =>
+    Response.json({ total_pages: 3, videos: [{ id: "FixtureId03", title: "Contoh" }] })));
+  assert.deepEqual(byId.items.map((item) => item.url), ["https://www.eporner.com/video-FixtureId03/"]);
+  assert.equal(byId.hasMore, false);
 });
 
 test("collects only links from the public site listing or feed", async () => {
   const ph = await importLinkPage("pornhub", 3, request((url) => {
     assert.equal(url.pathname, "/webmasters/search");
     assert.equal(url.searchParams.get("page"), "3");
-    return Response.json({ videos: [{ url: fixture.pornhub }] });
+    return Response.json({ videos: [{ video_id: "phSample123" }] });
   }));
   assert.deepEqual(ph.items.map((item) => item.url), [fixture.pornhub]);
 
@@ -84,14 +93,65 @@ test("collects only links from the public site listing or feed", async () => {
   const avtub = await importLinkPage("avtub", 2, request((url) => {
     calls.push(url.pathname);
     if (url.pathname.startsWith("/wp-json/")) return new Response(null, { status: 404 });
-    return new Response('<nav><a href="/category/other/">Navigation</a></nav><article><a href="/test-post-123/">Post</a></article>');
+    return new Response('<nav><a href="/faq/">Navigation</a></nav><h2 class="entry-title"><a href=/test-post-123/>Post</a></h2>');
   }));
   assert.deepEqual(calls, ["/wp-json/wp/v2/posts", "/page/2/"]);
   assert.deepEqual(avtub.items.map((item) => item.url), [fixture.avtub]);
 });
 
+test("reads a public first listing when the feed is empty, while honoring next-page links", async () => {
+  const calls = [];
+  const result = await importLinkPage("pornhub", 1, request((url) => {
+    calls.push(url.pathname);
+    if (url.pathname === "/webmasters/search") return Response.json({ videos: [] });
+    assert.equal(url.pathname, "/");
+    return new Response('<a href="/view_video.php?viewkey=phSample123">Video</a>');
+  }));
+  assert.deepEqual(calls, ["/webmasters/search", "/"]);
+  assert.deepEqual(result.items.map((item) => item.url), [fixture.pornhub]);
+  assert.equal(result.hasMore, false);
+
+  const next = await importLinkPage("xvideos", 1, request(() =>
+    new Response('<link rel="next" href="/new/1"><a href="/video.sample123/sample-title">Hidden cam</a>')));
+  assert.deepEqual(next, { items: [], hasMore: true });
+});
+
+test("pasted page links use anchor labels and skip non-list scripts", () => {
+  const html = [
+    '<script>let fakeUrl = "' + fixture.eporner + '";</script>',
+    '<a title="&#72;idden cam" href="https://www.eporner.com/video-Fixture0002/">Video</a>',
+    '<a href="https://www.eporner.com/video-Fixture0003/">Contoh</a>',
+  ].join("\n");
+  assert.deepEqual(extractImportedLinks("eporner", html).map((item) => item.url), [
+    "https://www.eporner.com/video-Fixture0003/",
+  ]);
+});
+
+test("prepares separate URL upload batches using the three destination host lists", () => {
+  const dood = "https://dood.to/d/Fixture01";
+  const vidara = "https://vidara.so/v/Fixture02";
+  const lulu = "https://lulustream.com/e/Fixture03";
+  const tape = "https://streamtape.com/v/Fixture04";
+  const direct = "https://media.example.test/Fixture05.mp4?download=1";
+  const drive = "https://drive.google.com/file/d/Fixture06/view";
+  const input = [
+    fixture.pornhub, fixture.avtub, fixture.eporner, fixture.xvideos,
+    dood, vidara, lulu, tape, direct, drive, tape + "#player",
+    "https://drive.google.com/drive/folders/Fixture07",
+    "https://www.xvideos.com/",
+    "https://streamtape.com.example.test/v/Fixture08",
+    "https://example.test/file.html?target=video.mp4",
+  ].join("\n");
+  assert.deepEqual(extractUploadLinks("byse", input).map((item) => item.url), [dood, vidara, tape]);
+  assert.deepEqual(extractUploadLinks("vidara", input).map((item) => item.url), [lulu, tape, direct, drive]);
+  assert.deepEqual(extractUploadLinks("lulu", input).map((item) => item.url), [fixture.xvideos, tape]);
+  assert.equal(LINK_UPLOAD_TARGETS.lulu.autoSource, "xvideos");
+  assert.equal(LINK_UPLOAD_TARGETS.byse.autoSource, null);
+  assert.equal(LINK_UPLOAD_TARGETS.vidara.autoSource, null);
+});
+
 test("stops at access or rate limits and redirects outside the selected site", async () => {
-  for (const status of [403, 429]) {
+  for (const status of [401, 403, 429]) {
     let calls = 0;
     await assert.rejects(importLinkPage("avtub", 1, request(() => {
       calls++;
@@ -105,4 +165,11 @@ test("stops at access or rate limits and redirects outside the selected site", a
     return new Response(null, { status: 302, headers: { location: "https://example.test/list" } });
   })), /mengalihkan ke situs lain/);
   assert.equal(calls, 1);
+
+  let challengeCalls = 0;
+  await assert.rejects(importLinkPage("pornhub", 1, request(() => {
+    challengeCalls++;
+    return new Response("<html></html>", { headers: { "cf-mitigated": "challenge" } });
+  })), /meminta verifikasi browser/);
+  assert.equal(challengeCalls, 1);
 });
