@@ -106,7 +106,7 @@ test("imports only Clone Link artifacts from successful main runs and keeps the 
   assert.equal(requested.length, before + 1);
 });
 
-test("D1 review queue skips seen links, caps new inserts, and remembers dismissals", async (t) => {
+test("D1 saves all findings, recovers partial imports, and shows mixed batches of 50", async (t) => {
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier.startsWith("@/lib/")) {
@@ -135,18 +135,27 @@ test("D1 review queue skips seen links, caps new inserts, and remembers dismissa
     sqlite.close();
   });
   const db = await cloneDb();
-  const items = Array.from({ length: 53 }, (_, i) => normalizeCloneCandidate({
-    url: `https://vidara.to/e/Fixture${i}`,
-    sourceUrl: "https://bsky.app/profile/example.test/post/one",
-    title: "Klip contoh",
+  const items = [
+    ...Array.from({ length: 53 }, (_, i) => `https://playmogo.com/e/Fixture${i}`),
+    "https://vidara.to/e/Fixture1",
+    "https://byse.sx/e/Fixture1",
+  ].map((url) => normalizeCloneCandidate({
+    url, sourceUrl: "https://bsky.app/profile/example.test/post/one", title: "Klip contoh",
   }));
   await markSeen(db, items[0].key, "vd-existing", "cloned");
-  assert.equal(await addCloneCandidates(db, items, 1), 50);
+  sqlite.exec("create table clone_findings_imports (artifact_id integer primary key, imported_at integer not null)");
+  sqlite.prepare("insert into clone_findings_imports values (1, 0)").run();
+  const old = items[1];
+  sqlite.prepare("insert into clone_candidates (src, url, title, source_url, added_at) values (?, ?, ?, ?, 0)")
+    .run(old.key, old.url, old.title, old.sourceUrl);
+
+  assert.equal(await addCloneCandidates(db, items, 1), 53);
   assert.equal(await addCloneCandidates(db, items, 1), 0);
-  assert.equal(await addCloneCandidates(db, items, 2), 2);
+  assert.equal(await addCloneCandidates(db, items, 2), 0);
   assert.deepEqual(await importedCloneArtifacts(db, [1, 2, 3]), new Set([1, 2]));
   const waiting = await listCloneCandidates(db);
   assert.equal(waiting.length, 50);
+  assert.deepEqual(new Set(waiting.slice(0, 3).map((item) => item.key.split(":")[0])), new Set(["dood", "vidara", "byse"]));
   assert.ok(!waiting.some((item) => item.key === items[0].key));
   await dismissCloneCandidates(db, [waiting[0].key]);
   await markSeen(db, waiting[1].key, "vd-cloned", "cloned");

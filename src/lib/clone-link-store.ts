@@ -3,6 +3,7 @@
  *  clone_seen          every source link the owner cloned (kind:code), so a resend never makes a 2nd copy.
  *  clone_lulu_pending  Xvideos/Xhamster pages sent to LuluStream remote upload, waiting to finish.
  *  clone_candidates   links found by the collector, waiting for the owner's review.
+ *  clone_findings_complete keeps track of archives whose full results are saved.
  */
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
 import { CLONE_MAX_LINKS, type CloneCandidate } from "@/lib/bot/clone-link";
@@ -13,7 +14,8 @@ const SCHEMA = [
   "create index if not exists clone_lulu_pending_status on clone_lulu_pending (status, added_at)",
   "create table if not exists clone_candidates (src text primary key, url text not null, title text not null, source_url text not null, added_at integer not null, dismissed integer not null default 0)",
   "create index if not exists clone_candidates_waiting on clone_candidates (added_at, src) where dismissed = 0",
-  "create table if not exists clone_findings_imports (artifact_id integer primary key, imported_at integer not null)",
+  // The old clone_findings_imports marks only the first 50 results. Replay those archives once.
+  "create table if not exists clone_findings_complete (artifact_id integer primary key, imported_at integer not null)",
 ];
 
 let ready: Promise<void> | null = null;
@@ -58,7 +60,7 @@ export async function markSeen(db: D1DatabaseLike, src: string, newId: string, s
 export async function importedCloneArtifacts(db: D1DatabaseLike, ids: number[]): Promise<Set<number>> {
   if (!ids.length) return new Set();
   const rows = await db
-    .prepare("select artifact_id from clone_findings_imports where artifact_id in (select value from json_each(?))")
+    .prepare("select artifact_id from clone_findings_complete where artifact_id in (select value from json_each(?))")
     .bind(JSON.stringify(ids))
     .all<{ artifact_id: number }>();
   return new Set(rows.results?.map((row) => row.artifact_id));
@@ -69,8 +71,7 @@ export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandida
   // D1 batches are transactional. Concurrent refreshes consume the same artifact only once.
   const insert = db
     .prepare(`with incoming as (
-        select cast(key as integer) as position,
-               json_extract(value, '$.key') as src,
+        select json_extract(value, '$.key') as src,
                json_extract(value, '$.url') as url,
                json_extract(value, '$.title') as title,
                json_extract(value, '$.sourceUrl') as source_url
@@ -80,10 +81,9 @@ export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandida
       select src, url, title, source_url, ? from incoming
       where not exists (select 1 from clone_seen where src = incoming.src)
         and not exists (select 1 from clone_candidates where src = incoming.src)
-        and not exists (select 1 from clone_findings_imports where artifact_id = ?)
-      order by position limit ?`)
-    .bind(JSON.stringify(items), now, artifactId, CLONE_MAX_LINKS);
-  const record = db.prepare("insert or ignore into clone_findings_imports (artifact_id, imported_at) values (?, ?)")
+        and not exists (select 1 from clone_findings_complete where artifact_id = ?)`)
+    .bind(JSON.stringify(items), now, artifactId);
+  const record = db.prepare("insert or ignore into clone_findings_complete (artifact_id, imported_at) values (?, ?)")
     .bind(artifactId, now);
   const [result] = await db.batch([insert, record]) as { meta?: { changes?: number } }[];
   return result.meta?.changes ?? 0;
@@ -91,9 +91,17 @@ export async function addCloneCandidates(db: D1DatabaseLike, items: CloneCandida
 
 export async function listCloneCandidates(db: D1DatabaseLike): Promise<CloneCandidate[]> {
   const rows = await db
-    .prepare(`select src as key, url, title, source_url as sourceUrl from clone_candidates c
-      where dismissed = 0 and not exists (select 1 from clone_seen where src = c.src)
-      order by added_at, src limit ?`)
+    .prepare(`select src as key, url, title, source_url as sourceUrl
+      from (
+        select src, url, title, source_url, added_at,
+          row_number() over (
+            partition by substr(src, 1, instr(src, ':') - 1)
+            order by added_at, src
+          ) as host_position
+        from clone_candidates c
+        where dismissed = 0 and not exists (select 1 from clone_seen where src = c.src)
+      )
+      order by host_position, added_at, src limit ?`)
     .bind(CLONE_MAX_LINKS)
     .all<CloneCandidate>();
   return rows.results || [];

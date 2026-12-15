@@ -24,6 +24,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueNote, setQueueNote] = useState("");
+  const allSelected = candidates.length > 0 && candidates.every((item) => selected.has(item.key));
 
   async function call(body: Record<string, unknown>) {
     const res = await fetch("/api/owner-tools", {
@@ -141,6 +142,18 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
         </div>
         {candidates.length ? (
           <>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || queueBusy}
+                onClick={() => setSelected(allSelected ? new Set() : new Set(candidates.map((item) => item.key)))}
+              >
+                {allSelected ? "Batal pilih semua" : "Pilih semua"}
+              </Button>
+              <span className="text-zinc-400">{selected.size} dipilih</span>
+            </div>
             <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
               {candidates.map((item) => (
                 <li key={item.key} className="flex min-w-0 items-start gap-2">
@@ -167,7 +180,6 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
               ))}
             </ul>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="text-zinc-400">{selected.size} dipilih</span>
               <Button type="button" variant="outline" size="sm" disabled={busy || queueBusy || !selected.size} onClick={addSelected}>
                 Masukkan terpilih
               </Button>
