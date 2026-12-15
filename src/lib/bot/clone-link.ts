@@ -15,6 +15,7 @@ import { uploadRejectReason } from "./title-guard.js";
 
 export type CloneKind = "vidara" | "byse" | "dood" | "lulu" | "xvideos" | "xhamster" | "";
 export type CloneKeys = { vidara: string; byse: string; dood: string; lulu: string };
+type TransferResult = { ok: true; code: string } | { ok: false; error: string; unconfirmed?: boolean };
 
 export const CLONE_MAX_LINKS = 50;
 export const CLONE_DISCOVERY_LIMIT = 250;
@@ -201,21 +202,14 @@ export function pageTitleFromHtml(html: unknown): string {
   return t;
 }
 
-async function getJson(url: string, timeoutMs = 25000): Promise<{ status: number; json: any; text: string }> {
+async function getJson(url: string, timeoutMs = 25000): Promise<{ status: number; json: any }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const r = await fetch(url, { redirect: "follow", signal: ctrl.signal, headers: { "user-agent": "koleksidrpinguin-clone/1" } });
-    const text = await r.text();
-    let json = null;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = null;
-    }
-    return { status: r.status, json, text };
-  } catch (err) {
-    return { status: 0, json: null, text: err instanceof Error ? err.message : String(err) };
+    return { status: r.status, json: await r.json().catch(() => null) };
+  } catch {
+    return { status: 0, json: null };
   } finally {
     clearTimeout(timer);
   }
@@ -224,7 +218,7 @@ async function getJson(url: string, timeoutMs = 25000): Promise<{ status: number
 /** Title of a file in the owner's account (or a public one when the host allows it). "" if unknown. */
 export async function hostFileTitle(kind: string, code: string, keys: CloneKeys): Promise<{ title: string; ok: boolean; canplay?: boolean }> {
   const c = encodeURIComponent(code);
-  let res: { status: number; json: any; text: string };
+  let res: Awaited<ReturnType<typeof getJson>>;
   if (kind === "vidara" && keys.vidara) res = await getJson("https://api.vidara.so/v1/video/info?api_key=" + encodeURIComponent(keys.vidara) + "&filecode=" + c, 12000);
   else if (kind === "byse" && keys.byse) res = await getJson("https://api.byse.sx/file/info?key=" + encodeURIComponent(keys.byse) + "&file_code=" + c, 12000);
   else if (kind === "dood" && keys.dood) res = await getJson("https://doodapi.com/api/file/info?key=" + encodeURIComponent(keys.dood) + "&file_code=" + c, 12000);
@@ -236,32 +230,45 @@ export async function hostFileTitle(kind: string, code: string, keys: CloneKeys)
   return { title, ok: Boolean(row.file_code || row.filecode), canplay: row.canplay === undefined ? true : Number(row.canplay) === 1 };
 }
 
+function transferUnconfirmed(httpStatus: number, apiStatus: unknown): boolean {
+  const status = Number(apiStatus);
+  return httpStatus === 0 || httpStatus >= 500
+    || (httpStatus >= 200 && httpStatus < 300 && (!status || status < 400));
+}
+
+function cloneTransferFailure(response: { status: number; json: any }): TransferResult {
+  if (transferUnconfirmed(response.status, response.json?.status)) {
+    return { ok: false, error: "Hasil clone belum dikonfirmasi oleh host.", unconfirmed: true };
+  }
+  return { ok: false, error: cloneErrorText(response.json?.msg, response.status) };
+}
+
 /**
  * One clone call. Returns { ok, code } (new file code in the owner's account) or { ok:false, error }.
  * @param {"vidara" | "byse" | "dood"} kind
  */
-export async function cloneOnHost(kind: "vidara" | "byse" | "dood", code: string, keys: CloneKeys): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+export async function cloneOnHost(kind: "vidara" | "byse" | "dood", code: string, keys: CloneKeys): Promise<TransferResult> {
   const c = encodeURIComponent(code);
   if (kind === "vidara") {
     if (!keys.vidara) return { ok: false, error: "API key Vidara belum dipasang" };
     const r = await getJson("https://api.vidara.so/v1/video/clone?api_key=" + encodeURIComponent(keys.vidara) + "&filecode=" + c);
     const nc = r.json?.result?.filecode;
     if (r.status === 200 && Number(r.json?.status) === 200 && nc) return { ok: true, code: String(nc) };
-    return { ok: false, error: cloneErrorText(r.json?.msg || r.text, r.status) };
+    return cloneTransferFailure(r);
   }
   if (kind === "byse") {
     if (!keys.byse) return { ok: false, error: "API key Byse belum dipasang" };
     const r = await getJson("https://api.byse.sx/file/clone?key=" + encodeURIComponent(keys.byse) + "&file_code=" + c);
     const nc = r.json?.result?.file_code || r.json?.result?.filecode;
     if (Number(r.json?.status) === 200 && nc) return { ok: true, code: String(nc) };
-    return { ok: false, error: cloneErrorText(r.json?.msg || r.text, r.status) };
+    return cloneTransferFailure(r);
   }
   if (kind === "dood") {
     if (!keys.dood) return { ok: false, error: "API key DoodStream belum dipasang" };
     const r = await getJson("https://doodapi.com/api/file/clone?key=" + encodeURIComponent(keys.dood) + "&file_code=" + c);
     const nc = r.json?.result?.filecode;
     if (Number(r.json?.status) === 200 && nc) return { ok: true, code: String(nc) };
-    return { ok: false, error: cloneErrorText(r.json?.msg || r.text, r.status) };
+    return cloneTransferFailure(r);
   }
   return { ok: false, error: "host tidak didukung" };
 }
@@ -286,14 +293,18 @@ export async function fetchPageTitle(url: string): Promise<string> {
 }
 
 /** LuluStream remote URL upload. Returns { ok, code } (future file code) or { ok:false, error }. */
-export async function luluUrlUpload(url: string, keys: CloneKeys): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+export async function luluUrlUpload(url: string, keys: CloneKeys): Promise<TransferResult> {
   if (!keys.lulu) return { ok: false, error: "API key LuluStream belum dipasang" };
   const r = await getJson("https://api.lulustream.com/api/upload/url?key=" + encodeURIComponent(keys.lulu) + "&file_adult=1&url=" + encodeURIComponent(url));
   const nc = r.json?.result?.filecode;
   if (Number(r.json?.status) === 200 && nc) return { ok: true, code: String(nc) };
-  const msg = String(r.json?.msg || r.text || "");
-  if (/already in upload queue/i.test(msg)) return { ok: false, error: "link ini sudah ada di antrean upload LuluStream" };
-  return { ok: false, error: "LuluStream menolak: " + msg.slice(0, 120) };
+  if (/already in upload queue/i.test(String(r.json?.msg || ""))) {
+    return { ok: false, error: "Link sudah ada di antrean upload LuluStream.", unconfirmed: true };
+  }
+  if (transferUnconfirmed(r.status, r.json?.status)) {
+    return { ok: false, error: "Hasil upload belum dikonfirmasi oleh LuluStream.", unconfirmed: true };
+  }
+  return { ok: false, error: "LuluStream " + cloneErrorText(r.json?.msg, r.status) };
 }
 
 /** Lulu remote-upload queue: Map file_code -> { status, progress }. */

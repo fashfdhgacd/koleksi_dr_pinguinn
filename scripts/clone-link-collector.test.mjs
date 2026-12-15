@@ -106,18 +106,23 @@ test("imports only Clone Link artifacts from successful main runs and keeps the 
   assert.equal(requested.length, before + 1);
 });
 
-test("D1 saves all findings, recovers partial imports, and shows mixed batches of 50", async (t) => {
+test("Clone Link persists the full queue and moves processed sources to history without duplicate transfers", async (t) => {
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+      if (specifier === "@/lib/catalog/local-cache") {
+        return nextResolve("data:text/javascript,export const loadItemsRaw = async () => ({raw:[{id:'dd-FixtureCatalog'}]})", context);
+      }
       if (specifier.startsWith("@/lib/")) {
-        return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context);
+        const path = specifier.slice(2);
+        return nextResolve(new URL("../src/" + (path.endsWith(".js") ? path : path + ".ts"), import.meta.url).href, context);
       }
       return nextResolve(specifier, context);
     },
   });
   t.after(() => hooks.deregister());
-  const { addCloneCandidates, cloneDb, dismissCloneCandidates, importedCloneArtifacts, listCloneCandidates, markSeen } =
+  const { addCloneCandidates, cloneDb, dismissCloneCandidates, importedCloneArtifacts, listCloneCandidates, listCloneHistory, markSeen } =
     await import("../src/lib/clone-link-store.ts");
+  const { runCloneLinks } = await import("../src/lib/clone-link-run.ts");
   const sqlite = new DatabaseSync(":memory:");
   const binding = {
     prepare(sql) {
@@ -163,4 +168,55 @@ test("D1 saves all findings, recovers partial imports, and shows mixed batches o
   const remaining = await listCloneCandidates(db);
   assert.equal(remaining.length, 50);
   assert.ok(!remaining.some((item) => [waiting[0].key, waiting[1].key].includes(item.key)));
+
+  const priorKey = process.env.DOOD_API_KEY;
+  process.env.DOOD_API_KEY = "fixture";
+  t.after(() => {
+    if (priorKey === undefined) delete process.env.DOOD_API_KEY;
+    else process.env.DOOD_API_KEY = priorKey;
+  });
+  const transfers = [];
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const request = new URL(input);
+    assert.equal(request.hostname, "doodapi.com");
+    const code = request.searchParams.get("file_code");
+    if (request.pathname === "/api/file/info") {
+      return Response.json({ result: [{ file_code: code, title: "Contoh video" }] });
+    }
+    assert.equal(request.pathname, "/api/file/clone");
+    transfers.push(code);
+    if (code === "FixtureRejected") return Response.json({ status: 404, msg: "File not found" });
+    if (code === "FixtureUncertain") throw new Error("Connection closed");
+    return Response.json({ status: 200, result: { filecode: "FixtureCopied" } });
+  });
+  const imported = ["FixtureRace", "FixtureCatalog", "FixtureRejected", "FixtureUncertain"].map((code) => {
+    return normalizeCloneCandidate({
+      url: "https://playmogo.com/e/" + code,
+      sourceUrl: "https://bsky.app/profile/example.test/post/two",
+      title: "Contoh",
+    });
+  });
+  await addCloneCandidates(db, imported, 4);
+  const upload = async () => "Katalog diperbarui.";
+  const race = await Promise.all([
+    runCloneLinks(imported[0].url + "\nhttps://dood.to/e/FixtureRace", upload),
+    runCloneLinks(imported[0].url, upload),
+  ]);
+  assert.deepEqual(race.flatMap((result) => result.rows.map((row) => row.status)).sort(), ["berhasil", "dilewati", "dilewati"]);
+  const settled = await runCloneLinks(imported.slice(1).map((item) => item.url).join("\n"), upload);
+  assert.deepEqual(settled.rows.map((row) => row.status), ["dilewati", "gagal", "diproses"]);
+  const retried = await runCloneLinks(imported.map((item) => item.url).join("\n"), upload);
+  assert.deepEqual(retried.rows.map((row) => row.status), ["dilewati", "dilewati", "gagal", "dilewati"]);
+  assert.deepEqual(transfers.sort(), ["FixtureRace", "FixtureRejected", "FixtureRejected", "FixtureUncertain"]);
+  const history = new Map((await listCloneHistory(db)).map((item) => [item.key, item]));
+  assert.equal(history.get(imported[0].key)?.status, "cloned");
+  assert.equal(history.get(imported[0].key)?.id, "dd-FixtureCopied");
+  assert.equal(history.get(imported[0].key)?.url, imported[0].url);
+  assert.equal(history.get(imported[1].key)?.status, "catalog");
+  assert.equal(history.has(imported[2].key), false);
+  assert.equal(history.get(imported[3].key)?.status, "processing");
+  await dismissCloneCandidates(db, remaining.map((item) => item.key));
+  const stillWaiting = await listCloneCandidates(db);
+  assert.ok(stillWaiting.some((item) => item.key === imported[2].key));
+  assert.ok(!stillWaiting.some((item) => history.has(item.key)));
 });

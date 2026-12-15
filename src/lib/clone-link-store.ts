@@ -1,6 +1,6 @@
 /**
  * Clone Link storage in D1 (ANALYTICS_DB, existing binding; no new bindings).
- *  clone_seen          every source link the owner cloned (kind:code), so a resend never makes a 2nd copy.
+ *  clone_seen          source link (kind:code), claimed before a transfer and kept as its history.
  *  clone_lulu_pending  Xvideos/Xhamster pages sent to LuluStream remote upload, waiting to finish.
  *  clone_candidates   links found by the collector, waiting for the owner's review.
  *  clone_findings_complete keeps track of archives whose full results are saved.
@@ -55,6 +55,42 @@ export async function markSeen(db: D1DatabaseLike, src: string, newId: string, s
     .prepare("insert into clone_seen (src, new_id, status, at) values (?, ?, ?, ?) on conflict(src) do update set new_id = excluded.new_id, status = excluded.status, at = excluded.at")
     .bind(src, newId, status, Date.now())
     .run();
+}
+
+export async function claimCloneSource(
+  db: D1DatabaseLike,
+  src: string,
+  status: "processing" | "catalog" | "blocked" = "processing",
+  id = "",
+): Promise<boolean> {
+  const result = await db
+    .prepare("insert or ignore into clone_seen (src, new_id, status, at) values (?, ?, ?, ?)")
+    .bind(src, id, status, Date.now())
+    .run();
+  return Number((result as { meta?: { changes?: number } }).meta?.changes) === 1;
+}
+
+export async function releaseCloneSource(db: D1DatabaseLike, src: string) {
+  await db.prepare("delete from clone_seen where src = ? and status = 'processing'").bind(src).run();
+}
+
+export type CloneHistory = {
+  key: string;
+  id: string | null;
+  status: string;
+  at: number;
+  url: string | null;
+  title: string | null;
+};
+
+export async function listCloneHistory(db: D1DatabaseLike): Promise<CloneHistory[]> {
+  const rows = await db
+    .prepare(`select s.src as key, s.new_id as id, s.status, s.at, c.url, c.title
+      from clone_seen s left join clone_candidates c on c.src = s.src
+      order by s.at desc, s.src limit ?`)
+    .bind(CLONE_MAX_LINKS)
+    .all<CloneHistory>();
+  return rows.results || [];
 }
 
 export async function importedCloneArtifacts(db: D1DatabaseLike, ids: number[]): Promise<Set<number>> {
@@ -117,10 +153,13 @@ export async function dismissCloneCandidates(db: D1DatabaseLike, keys: string[])
 export type LuluPending = { code: string; src: string; url: string; title: string; warn: string | null; added_at: number; status: string; note: string | null };
 
 export async function addLuluPending(db: D1DatabaseLike, row: { code: string; src: string; url: string; title: string; warn: string }) {
-  await db
-    .prepare("insert or ignore into clone_lulu_pending (code, src, url, title, warn, added_at, status) values (?, ?, ?, ?, ?, ?, 'pending')")
-    .bind(row.code, row.src, row.url, row.title, row.warn || null, Date.now())
-    .run();
+  const now = Date.now();
+  await db.batch([
+    db.prepare("insert or ignore into clone_lulu_pending (code, src, url, title, warn, added_at, status) values (?, ?, ?, ?, ?, ?, 'pending')")
+      .bind(row.code, row.src, row.url, row.title, row.warn || null, now),
+    db.prepare("update clone_seen set new_id = ?, status = 'lulu-pending', at = ? where src = ?")
+      .bind("lu-" + row.code, now, row.src),
+  ]);
 }
 
 export async function listLuluPending(db: D1DatabaseLike, limit = 50): Promise<LuluPending[]> {
