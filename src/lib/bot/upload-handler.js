@@ -667,6 +667,7 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
   for (const [fileName, items] of byFile) {
     try {
       // Posters ride in the same commit as the videos (one commit per upload).
+      /** @type {Record<string, string>} */
       const filePosters = {};
       for (const it of items) {
         const poster = String(it.record.poster || it.record.thumbnail || "").trim();
