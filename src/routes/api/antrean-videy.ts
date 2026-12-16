@@ -443,7 +443,7 @@ async function botCleanTitles(body: Record<string, unknown>) {
   const seenByStatus: Record<string, number> = {};
   for (const r of seen.results || []) {
     let title = cleanAntreanTitle(r.title, numOf.get(r.id.toLowerCase()) || 0);
-    if (r.status === "approved" && !numOf.has(r.id.toLowerCase())) {
+    if (r.status === "approved" && !numOf.has(r.id.toLowerCase()) && title !== r.title) {
       const cat = String(catalogTitles.get((r.video_id || r.id).toLowerCase()) || catalogTitles.get(r.id.toLowerCase()) || "")
         .replace(/\s*-\s*koleksidrpinguin\.com\s*$/i, "")
         .trim();
