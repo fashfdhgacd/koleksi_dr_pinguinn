@@ -1,6 +1,6 @@
 {
   "description": "Pengunjung harian per sumber (AKTUAL dari D1 koleksi-analytics, hari WIB). sources = visitor_id unik per hari menurut referrer kunjungan pertama hari itu; 'internal' = referrer domain sendiri. Bukan request Cloudflare. Data mulai 2026-10-05 11:03 WIB (sebelumnya tidak tercatat). Diisi .github/workflows/traffic-monitor.yml.",
-  "updatedAt": "2026-12-15T13:52:36Z",
+  "updatedAt": "2026-12-16T08:29:41Z",
   "timezone": "Asia/Jakarta (WIB)",
   "days": {
     "2026-10-05": {
@@ -1935,29 +1935,59 @@
     },
     "2026-12-15": {
       "sources": {
-        "brave": 26,
+        "brave": 31,
         "direct": 6,
-        "google": 34,
-        "internal": 370,
-        "justpaste": 244,
-        "other": 72,
-        "tube_ref": 8,
-        "yandex": 33
+        "google": 46,
+        "internal": 469,
+        "justpaste": 325,
+        "other": 89,
+        "tube_ref": 10,
+        "x": 1,
+        "yandex": 39
       },
       "sources_id": {
-        "brave": 19,
+        "brave": 23,
         "direct": 1,
+        "google": 6,
+        "internal": 301,
+        "justpaste": 258,
+        "other": 46,
+        "tube_ref": 2,
+        "yandex": 3
+      },
+      "unique_visitors": 1072,
+      "pageviews": 11230,
+      "new": 673,
+      "returning": 343,
+      "landing_visitors": 1016
+    },
+    "2026-12-16": {
+      "sources": {
+        "brave": 12,
+        "direct": 6,
+        "google": 32,
+        "internal": 311,
+        "justpaste": 221,
+        "other": 50,
+        "tube_ref": 8,
+        "x": 1,
+        "yandex": 29
+      },
+      "sources_id": {
+        "brave": 9,
         "google": 4,
-        "internal": 231,
-        "justpaste": 197,
-        "other": 35,
+        "internal": 200,
+        "justpaste": 171,
+        "other": 23,
+        "tube_ref": 1,
+        "x": 1,
         "yandex": 2
       },
-      "unique_visitors": 444,
-      "pageviews": 4386,
-      "new": 516,
-      "returning": 277,
-      "landing_visitors": 793,
+      "unique_visitors": 293,
+      "pageviews": 2527,
+      "new": 457,
+      "returning": 213,
+      "landing_visitors": 670,
       "partial": true
     }
   }
