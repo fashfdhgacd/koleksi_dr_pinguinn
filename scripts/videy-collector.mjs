@@ -257,14 +257,25 @@ async function readBsky(cfg) {
       const url = new URL("https://api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed");
       url.searchParams.set("actor", actor);
       url.searchParams.set("limit", "100");
-      url.searchParams.set("filter", "posts_no_replies");
+      // posts_with_replies: these accounts also drop Videy links in their own replies.
+      url.searchParams.set("filter", "posts_with_replies");
       await sleep(1200);
       const resp = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
       if (!resp || !resp.ok) continue;
-      const feed = await resp.json().catch(() => ({}));
-      const parsed = parseBskySearch({ posts: (feed.feed || []).map((f) => f.post).filter(Boolean) }, VIDEY_ANTREAN.idWrapperHosts);
-      res.items.push(...parsed.items);
-      if (parsed.newest > res.newest) res.newest = parsed.newest;
+      let feed = await resp.json().catch(() => ({}));
+      for (let page = 0; page < (cfg.authorPages || 3); page++) {
+        const parsed = parseBskySearch({ posts: (feed.feed || []).map((f) => f.post).filter(Boolean) }, VIDEY_ANTREAN.idWrapperHosts);
+        res.items.push(...parsed.items);
+        if (parsed.newest > res.newest) res.newest = parsed.newest;
+        const cursor = String(feed.cursor || "");
+        if (!cursor || !(feed.feed || []).length || page + 1 >= (cfg.authorPages || 3)) break;
+        await sleep(1200);
+        const next = new URL(url);
+        next.searchParams.set("cursor", cursor);
+        const r2 = await fetch(next, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+        if (!r2 || !r2.ok) break;
+        feed = await r2.json().catch(() => ({}));
+      }
     }
     for (const q of cfg.queries || ["videy.co"]) {
       let cursor = "";

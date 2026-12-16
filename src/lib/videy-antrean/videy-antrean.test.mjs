@@ -202,6 +202,43 @@ test("parses Bluesky public JSON into videy ids and captions", () => {
   assert.equal(bsky.items[1].caption, "");
 });
 
+test("Bluesky link facets: shortened or scheme-less mirror links still give the Videy id", () => {
+  const bsky = parseBskySearch({
+    posts: [
+      {
+        author: { handle: "leana.test" },
+        record: {
+          text: "Fun couple videil.com/K9Gn9ZP01.mp4 #nsfw",
+          createdAt: "2026-12-12T01:29:38.000Z",
+          facets: [{ features: [{ $type: "app.bsky.richtext.facet#link", uri: "https://videil.com/K9Gn9ZP01.mp4" }] }],
+        },
+      },
+      {
+        author: { handle: "short.test" },
+        record: {
+          text: "videy.co/v/?id=ADKRCM...",
+          createdAt: "2026-11-13T01:00:00.000Z",
+          facets: [{ features: [{ $type: "app.bsky.richtext.facet#link", uri: "https://videy.co/v/?id=ADKRCMyY1" }] }],
+        },
+      },
+      {
+        author: { handle: "mirror.test" },
+        record: {
+          text: "links",
+          createdAt: "2026-01-08T01:00:00.000Z",
+          facets: [
+            { features: [{ uri: "https://videyaku.pages.dev/?id=F6SHWvFc1" }] },
+            { features: [{ uri: "https://doodestream.com/d/EbohkQd01" }] },
+            { features: [{ uri: "https://videy.doodestream.com/Z68c3kJw1" }] },
+          ],
+        },
+      },
+    ],
+  });
+  assert.deepEqual(bsky.items.map((i) => i.id), ["K9Gn9ZP01", "ADKRCMyY1", "F6SHWvFc1", "EbohkQd01", "Z68c3kJw1"]);
+  assert.equal(bsky.items[0].channel, "bsky/leana.test");
+});
+
 
 test("fallback title is used instead of the raw videy id", () => {
   assert.equal(isFallbackTitle("Bokep Videy Indo 0216"), true);
