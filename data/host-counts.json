@@ -1,8 +1,8 @@
 {
   "date": "2026-12-16",
   "counts": {
-    "DoodStream": 381,
-    "Videy": 4832,
+    "Videy": 5329,
+    "DoodStream": 410,
     "Vidara": 520,
     "MXDrop": 377,
     "Byse": 1165,
@@ -13,17 +13,17 @@
     "Putarin": 1706
   },
   "recent3d": {
-    "DoodStream": 96,
-    "Videy": 712,
+    "Videy": 1209,
+    "DoodStream": 125,
     "Vidara": 21
   },
   "topHosts": {
-    "DoodStream": [
-      "playmogo.com"
-    ],
     "Videy": [
       "videy.co",
       "cdn2.aceimg.com"
+    ],
+    "DoodStream": [
+      "playmogo.com"
     ],
     "Vidara": [
       "vidara.to"
