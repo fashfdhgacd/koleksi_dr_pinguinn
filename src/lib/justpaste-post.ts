@@ -30,8 +30,6 @@ export const JUSTPASTE_ORIGIN = "https://justpaste.it/";
 export const USED_STORAGE_KEY = "drp-justpaste-used-ids";
 export const COUNTS = [50, 100, 150] as const;
 export const DEFAULT_COUNT = 100;
-export const POOL_LIMIT = 2000;
-export const USED_IDS_CAP = 5000;
 export const JUSTPASTE_IMAGE_LIMIT = 40;
 export const IMAGE_CAP = 36;
 
@@ -726,7 +724,6 @@ export function parseUsedIds(raw: string | null | undefined): string[] {
       if (!id || seen.has(id)) continue;
       seen.add(id);
       out.push(id);
-      if (out.length >= USED_IDS_CAP) break;
     }
     return out;
   } catch {
@@ -736,7 +733,7 @@ export function parseUsedIds(raw: string | null | undefined): string[] {
 
 export function serializeUsedIds(ids: string[]): string {
   const unique = parseUsedIds(JSON.stringify({ ids }));
-  return JSON.stringify({ ids: unique.slice(-USED_IDS_CAP) });
+  return JSON.stringify({ ids: unique });
 }
 
 export function mergeUsedIds(existing: string[], added: string[]): string[] {

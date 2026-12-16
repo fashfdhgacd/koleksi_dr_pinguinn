@@ -279,6 +279,18 @@ describe("selectVideos and used-id memory", () => {
     assert.deepEqual(second.items.map((x) => x.id), ["v4", "v5", "v6"]);
   });
 
+  it("keeps older and newly copied IDs across a full catalog reload", () => {
+    const videos = batch(15343);
+    const ids = videos.map((video) => video.id);
+    const previous = parseUsedIds(JSON.stringify({ ids: ids.slice(0, 5000) }));
+    const next = mergeUsedIds(previous, ids.slice(5000, 15243));
+    const restored = parseUsedIds(serializeUsedIds(next));
+    assert.deepEqual(restored, ids.slice(0, 15243));
+    const picked = selectVideos(videos, 50, restored);
+    assert.deepEqual(picked.items.map((video) => video.id), ids.slice(15243, 15293));
+    assert.equal(picked.leftover, 50);
+  });
+
   it("round-trips used ids and keeps default counts", () => {
     assert.deepEqual(parseUsedIds(serializeUsedIds(["a", "b", "a", ""])), ["a", "b"]);
     assert.deepEqual(mergeUsedIds(["a"], ["b", "a"]), ["a", "b"]);

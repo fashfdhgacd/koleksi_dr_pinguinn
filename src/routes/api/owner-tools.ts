@@ -2,9 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { watchPath } from "@/lib/watch-slug";
 import { hostAlertText, isRepoActionsRequest, repoActionsStatus, shareAlertText } from "@/lib/actions-auth";
 import { collectSharePool } from "@/lib/bot/share-pool";
-import { listAllNewest } from "@/lib/catalog/local";
+import { isGoneVideo } from "@/lib/catalog/dead-ids";
 import { excludedFromOverview } from "@/lib/catalog/overview-exclusions";
-import { POOL_LIMIT } from "@/lib/justpaste-post";
 import { loadShareUsed, saveShareUsed } from "@/lib/bot/share-used";
 import { processUploadBatch } from "@/lib/bot/upload-handler.js";
 import { listCloneHistory } from "@/lib/clone-link-store";
@@ -32,6 +31,7 @@ import {
   applyCatalogBlock,
   applyFlagReviewKept,
   isCatalogBlocked,
+  loadItems,
   loadItemsRaw,
   multiServerOf,
   type HiddenCandidate,
@@ -39,7 +39,7 @@ import {
 import blockFile from "@/lib/catalog/catalog-blocklist.json";
 import { removalPlan, removedReport, singleRemoveId, titleSlug } from "@/lib/catalog/catalog-block.js";
 import { addCatalogBlocked, commitCatalogBlock, readCatalogBlockState } from "@/lib/catalog/catalog-block-store";
-import { isDrpBokep, isPutarin, javCoverFromTitle, PLACEHOLDER_IMAGE_RE, slugOf, sourceLabel, type RawItem } from "@/lib/catalog/local-shared";
+import { cardTitle, isDrpBokep, isPutarin, javCoverFromTitle, PLACEHOLDER_IMAGE_RE, slugOf, sourceLabel, type RawItem } from "@/lib/catalog/local-shared";
 import deadSources from "@/lib/catalog/dead-sources.json";
 import rankMeta from "@/lib/catalog/rank-periods-meta.json";
 import latestPosters from "../../../data/latest-posters.json";
@@ -291,23 +291,23 @@ function json(data: unknown, status = 200): Response {
 
 
 async function handleJustpasteLatest(body: { limit?: number }) {
-  const limit = Math.min(POOL_LIMIT, Math.max(1, Math.floor(Number(body.limit) || POOL_LIMIT)));
-  const page = await listAllNewest(1, limit);
+  const { mainSorted, videyNo } = await loadItems();
+  const limit = Math.max(1, Math.floor(Number(body.limit) || mainSorted.length));
   const items: { id: string; title: string; category: string }[] = [];
   const seen = new Set<string>();
-  for (const it of page.items) {
-    const id = String(it?.id || "").trim();
-    if (!id || seen.has(id)) continue;
-    if (excludedFromOverview(id, it.title)) continue;
+  for (const it of mainSorted) {
+    const id = String(it.id || "").trim();
+    if (!id || seen.has(id) || isGoneVideo(id) || excludedFromOverview(id, it.title)) continue;
     seen.add(id);
-    const slug = String(it.category || "").trim();
+    if (items.length >= limit) continue;
+    const slug = slugOf(it);
     items.push({
       id,
-      title: String(it.title || id),
+      title: cardTitle(it, videyNo),
       category: findCategory(slug)?.label || slug,
     });
   }
-  return json({ ok: true, items, total: page.total, count: items.length });
+  return json({ ok: true, items, total: seen.size, count: items.length });
 }
 
 async function handleShare(body: { count?: number; category?: string; source?: string }) {
