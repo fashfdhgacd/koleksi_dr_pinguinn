@@ -13,6 +13,7 @@ import { lockedMinorReason } from "@/lib/catalog/minor-lock.js";
 import { uploadRejectReason, uploadWarnReason } from "@/lib/bot/title-guard.js";
 import { explainTerm, titleHold } from "@/lib/bot/title-hold.js";
 import { isUsableTitle } from "@/lib/videy-antrean/core.js";
+import { hasLinkText, stripTitleLinks } from "@/lib/videy-antrean/title-links.js";
 
 export type Verdict = { title: string; blocked: boolean; flagged: boolean; reason: string; category: string };
 
@@ -34,8 +35,11 @@ export function classifyCaption(caption: string, opts: { useTitle?: boolean } = 
   const warn = raw ? uploadWarnReason(raw, "videy") : "";
   const hold = raw ? titleHold(raw, hardOk) : null;
   const reasonText = mod.review || (mod.hide ? mod.hide.replace(/^review-pending:\s*/, "") : "") || warn || (hold ? `${hold.term}${explainTerm(hold.term) ? ` (${explainTerm(hold.term)})` : ""}` : "");
-  let title = raw && opts.useTitle !== false ? adultAgeWording(cleanTitle(raw)) : "";
-  if (!isUsableTitle(title) || title === "Video") title = "";
+  // Link text (bare mirror links like "videil.com?id ZfzokPbk1", "New + Video Link") never becomes a title.
+  const noLinks = raw && opts.useTitle !== false ? stripTitleLinks(raw) : "";
+  let title = noLinks ? adultAgeWording(cleanTitle(noLinks)) : "";
+  if (title) title = stripTitleLinks(title);
+  if (!isUsableTitle(title) || title === "Video" || hasLinkText(title)) title = "";
   const cat = title ? String(detectCategory(title) || "videy") : "videy";
   return { title, blocked: false, flagged: Boolean(reasonText), reason: reasonText, category: CATEGORY_LABEL[cat] || cat };
 }
