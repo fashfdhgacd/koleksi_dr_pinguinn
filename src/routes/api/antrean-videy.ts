@@ -15,6 +15,7 @@ import {
   isFallbackTitle,
 } from "@/lib/videy-antrean/decide.js";
 import { classifyCaption } from "@/lib/videy-antrean/classify";
+import { cleanAntreanTitle, hasLinkText, stripTitleLinks } from "@/lib/videy-antrean/title-links.js";
 import { dropReason, isGayItem, isBotGayRejectReason } from "@/lib/videy-antrean/content-filter.js";
 import { dispatchVideyCollector } from "@/lib/videy-antrean/dispatch";
 import {
@@ -407,6 +408,56 @@ async function botIngest(body: Record<string, unknown>) {
   return json({ ok: true, queued, flagged, blocked, dead, site, skipped, allowance });
 }
 
+/**
+ * One-off / repeatable cleanup: stored Antrean titles (and captions) that carry link text are rewritten
+ * with the shared sanitizer; nothing usable left -> the item's numbered fallback title. dry: report only.
+ */
+async function botCleanTitles(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const dry = body.dry === true;
+  const queue = await queueAllPending(db, 5000);
+  const seen = await db
+    .prepare("select id, status, coalesce(title,'') as title, coalesce(video_id,'') as video_id from videy_seen where coalesce(title,'') <> ''")
+    .all<{ id: string; status: string; title: string; video_id: string }>();
+  // Approved rows: reuse the (already cleaned) published catalog title so history matches the site.
+  const catalogTitles = await catalogTitleMap((seen.results || []).filter((r) => r.status === "approved").map((r) => r.video_id || r.id)).catch(
+    () => new Map<string, string>(),
+  );
+  const numOf = new Map(queue.map((r) => [r.id.toLowerCase(), r.num]));
+  const stmts: ReturnType<typeof queueDelete>[] = [];
+  const changes: { where: string; id: string; before: string; after: string }[] = [];
+  let queueTitles = 0;
+  let queueCaptions = 0;
+  for (const r of queue) {
+    const title = cleanAntreanTitle(r.title, r.num);
+    const capRaw = String(r.caption || "");
+    const caption = hasLinkText(capRaw) ? stripTitleLinks(capRaw) : capRaw;
+    if (title !== r.title) queueTitles += 1;
+    if (caption !== capRaw) queueCaptions += 1;
+    if (title !== r.title || caption !== capRaw) {
+      if (title !== r.title) changes.push({ where: "queue", id: r.id, before: r.title, after: title });
+      stmts.push(db.prepare("update videy_queue set title = ?, caption = ? where id = ?").bind(title, caption, r.id));
+    }
+  }
+  const seenByStatus: Record<string, number> = {};
+  for (const r of seen.results || []) {
+    let title = cleanAntreanTitle(r.title, numOf.get(r.id.toLowerCase()) || 0);
+    if (r.status === "approved" && !numOf.has(r.id.toLowerCase())) {
+      const cat = String(catalogTitles.get((r.video_id || r.id).toLowerCase()) || catalogTitles.get(r.id.toLowerCase()) || "")
+        .replace(/\s*-\s*koleksidrpinguin\.com\s*$/i, "")
+        .trim();
+      if (cat && !hasLinkText(cat)) title = cat;
+    }
+    if (title === r.title) continue;
+    seenByStatus[r.status] = (seenByStatus[r.status] || 0) + 1;
+    if (r.status !== "queued") changes.push({ where: `seen:${r.status}`, id: r.id, before: r.title, after: title });
+    stmts.push(db.prepare("update videy_seen set title = ? where id = ?").bind(title, r.id));
+  }
+  if (!dry) for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
+  return json({ ok: true, dry, queueScanned: queue.length, queueTitles, queueCaptions, seenByStatus, changes: changes.slice(0, 400) });
+}
+
 async function botSweep(body: Record<string, unknown>) {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
@@ -561,7 +612,7 @@ async function ownerList(body: Record<string, unknown>) {
 }
 
 function cleanTitleInput(raw: unknown): string {
-  return String(raw || "")
+  return stripTitleLinks(String(raw || ""))
     .replace(/https?:\/\/\S+/gi, " ")
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001F\u007F]/g, " ")
@@ -616,7 +667,8 @@ async function ownerApprove(body: Record<string, unknown>) {
       results.push({ id: displayId, status: "gagal", text: approveReasonId("missing") });
       continue;
     }
-    const title = want.get(key) || row?.title || seen?.title || displayTitle("", displayId, row?.num || 0);
+    const picked = want.get(key) || row?.title || seen?.title || "";
+    const title = (picked ? cleanAntreanTitle(picked, row?.num || 0) : "") || displayTitle("", displayId, row?.num || 0);
     upload.push({ id: displayId, title, row, republish: decision === "republish" });
   }
   if (drop.length) await db.batch(drop);
@@ -895,7 +947,7 @@ async function ownerStart() {
   return json(result, result.ok ? 202 : 502);
 }
 
-const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead", "bot-rescue", "bot-sweep"]);
+const BOT_ACTIONS = new Set(["bot-state", "bot-filter", "bot-ingest", "bot-dead", "bot-rescue", "bot-sweep", "bot-clean-titles"]);
 
 export const Route = createFileRoute("/api/antrean-videy")({
   server: {
@@ -918,6 +970,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
             if (action === "bot-ingest") return await botIngest(body);
             if (action === "bot-rescue") return await botRescue(body);
             if (action === "bot-sweep") return await botSweep(body);
+            if (action === "bot-clean-titles") return await botCleanTitles(body);
             return await botDead(body);
           }
           if (!owner) return json({ ok: false, error: "forbidden" }, 403);

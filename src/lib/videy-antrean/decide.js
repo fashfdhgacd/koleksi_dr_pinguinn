@@ -2,6 +2,7 @@
  * Pure rules for Antrean Videy (no I/O). Used by the collector, the /pemilik API, and tests.
  */
 import { fallbackTitle, fallbackTitleNumber, isUsableTitle } from "./core.js";
+import { cleanAntreanTitle } from "./title-links.js";
 
 /** Client and server approve at most this many items per HTTP call so a Worker request stays short. */
 export const APPROVE_CHUNK = 5;
@@ -63,7 +64,8 @@ export function telegramCursors(read, hasPendingLink, previousNewest) {
  * @param {number} [num]
  */
 export function displayTitle(title, id, num = 0) {
-  const t = String(title || "").trim();
+  // Old stored titles may still carry link text; show them cleaned (or the numbered fallback).
+  const t = cleanAntreanTitle(String(title || "").trim(), num);
   if (isRealCaption(t, id)) return t;
   return fallbackTitle(num || 0);
 }
