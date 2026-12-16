@@ -54,6 +54,7 @@ const WEB_SOURCE: Record<string, string> = { bsky: "Bluesky", reddit: "Reddit", 
 function sourceLabel(channel: string): string {
   const [head, ...rest] = String(channel || "").split("/");
   const name = WEB_SOURCE[head];
+  if (!name && (head === "seed" || head === "x" || head === "tumblr")) return rest.length ? `Seed · ${rest.join("/")}` : "Seed (X/Tumblr)";
   if (!name) return channel ? `t.me/${channel}` : "";
   return rest.length ? `${name} · ${rest.join("/")}` : name;
 }

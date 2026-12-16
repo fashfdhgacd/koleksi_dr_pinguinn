@@ -502,7 +502,24 @@ export type ChannelRow = { name: string; newest: number | null; oldest: number |
 export async function channelRows(db: D1DatabaseLike): Promise<ChannelRow[]> {
   const active = new Set(VIDEY_ANTREAN.sources.map((source) => source.kind === "telegram" ? source.name : source.id));
   const res = await db.prepare("select * from videy_channel").all<ChannelRow>();
-  return (res.results || []).filter((row) => active.has(row.name));
+  const rows = (res.results || []).filter((row) => active.has(row.name));
+  // added_total only counted items whose channel equals the source id, but Bluesky/Lemmy/Nostr/Mastodon/seed
+  // items are stored as "bsky/<handle>", "x/<user>", ... so those sources always showed total 0.
+  // Count what actually entered the queue, grouped by source.
+  try {
+    const seen = await db
+      .prepare("select coalesce(channel,'') as channel, count(*) as n from videy_seen where queued = 1 group by channel")
+      .all<{ channel: string; n: number }>();
+    const totals: Record<string, number> = {};
+    for (const r of seen.results || []) {
+      const g = sourceGroup(r.channel);
+      if (g) totals[g] = (totals[g] || 0) + (Number(r.n) || 0);
+    }
+    for (const row of rows) if (totals[row.name] !== undefined) row.added_total = Math.max(Number(row.added_total) || 0, totals[row.name]);
+  } catch {
+    /* keep stored totals */
+  }
+  return rows;
 }
 
 export function channelUpsert(

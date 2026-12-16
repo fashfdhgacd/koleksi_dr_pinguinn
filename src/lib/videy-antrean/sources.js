@@ -31,6 +31,13 @@ export function parseBskySearch(json, wrapperHosts = []) {
     const embed = rec.embed || record.embed || {};
     if (embed.external && embed.external.uri) extra.push(String(embed.external.uri));
     if (embed.record && embed.record.uri) extra.push(String(embed.record.uri));
+    // Link facets carry the full URL even when the visible text is shortened ("videy.co/v/?id=ADKRCM...")
+    // or written without https:// ("videil.com/<id>.mp4"). Without them most author-feed posts gave 0 links.
+    for (const facets of [record.facets, rec.facets]) {
+      for (const f of Array.isArray(facets) ? facets : []) {
+        for (const ft of Array.isArray(f?.features) ? f.features : []) if (ft && ft.uri) extra.push(String(ft.uri));
+      }
+    }
     const blob = [text, ...extra].join("\n");
     const cap = isUsableTitle(cleanCaption(text)) ? cleanCaption(text) : "";
     for (const l of linksWithCaptions(blob, wrapperHosts)) {
