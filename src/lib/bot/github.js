@@ -1,16 +1,29 @@
 import { chunkFileName, feedBase, indexFileName } from "../catalog/chunk-contract.js";
-const Y = 85e4,
-  X = {
-    "videos.json": "videos-latest.json",
-    "putarin.json": "putarin-latest.json",
-    "campur.json": "campur-latest.json",
-  };
+
+/**
+ * @typedef {"TOKEN" | "OWNER" | "REPO" | "BRANCH" | "DATA_PREFIX"} GithubSetting
+ * @typedef {Partial<Record<`${"GITHUB" | "GH"}_${GithubSetting}`, string>>} GithubEnv
+ * @typedef {{id?: string | number, embed?: string, direct?: string, video_url?: string}} VideoRecord
+ * @typedef {Record<string, string>} Posters
+ * @typedef {Map<string, VideoRecord[] | string[] | Posters>} StagedFiles
+ * @typedef {{posters?: Posters}} BatchOptions
+ * @typedef {{encoding?: string, content?: string, download_url?: string | null}} FileResponse
+ */
+
+/** @type {Record<string, string>} */
+const X = {
+  "videos.json": "videos-latest.json",
+  "putarin.json": "putarin-latest.json",
+  "campur.json": "campur-latest.json",
+};
+/** @param {unknown} t */
 function B(t) {
   return String(t || "")
     .trim()
     .replace(/^GH_(?:TOKEN|OWNER|REPO|BRANCH)\s*=\s*/i, "")
     .trim();
 }
+/** @param {GithubEnv} t */
 function G(t) {
   const e = B(t.GITHUB_TOKEN || t.GH_TOKEN || ""),
     n = B(t.GITHUB_OWNER || t.GH_OWNER || "") || "fashfdhgacd";
@@ -25,6 +38,7 @@ function G(t) {
       ) || "data";
   return { token: e, owner: n, repo: s, branch: i, prefix: c };
 }
+/** @param {string} t */
 function H(t) {
   return {
     Authorization: `Bearer ${t}`,
@@ -33,27 +47,40 @@ function H(t) {
     "User-Agent": "kdp-telegram-bot",
   };
 }
+/**
+ * @param {string} t
+ * @param {string} e
+ */
 function L(t, e) {
   return `${t}/${e}`.replace(/\/+/g, "/");
 }
 // Chunk naming is shared with the site loader and build guard (src/lib/catalog/chunk-contract.js).
+/** @param {string} t */
 function O(t) {
   return feedBase(t);
 }
+/** @param {string} t */
 function I(t) {
   return indexFileName(t);
 }
+/**
+ * @param {string} t
+ * @param {number} e
+ */
 function j(t, e) {
   return chunkFileName(t, e);
 }
+/** @param {string} t */
 function V(t) {
   return X[t] || t;
 }
+/** @param {VideoRecord} t */
 function K(t) {
   return String(t?.id || "")
     .toLowerCase()
     .trim();
 }
+/** @param {VideoRecord} t */
 function F(t) {
   const e = String(t?.embed || t?.direct || t?.video_url || "")
       .toLowerCase()
@@ -61,6 +88,11 @@ function F(t) {
     n = e.match(/\/(?:e|v|d|f|watch)\/([a-z0-9_-]+)/i);
   return n ? n[1].toLowerCase() : e;
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {string} [ref]
+ */
 async function z(t, e, ref) {
   const { token: n, owner: s, repo: i, branch: b0, prefix: l } = G(t);
   const c = ref || b0;
@@ -81,6 +113,10 @@ async function z(t, e, ref) {
   }
   return { ok: !0, status: 200, body: await r.json(), path: f };
 }
+/**
+ * @param {string} t
+ * @param {FileResponse|null} e
+ */
 async function W(t, e) {
   if (!e) return "";
   if (e.encoding === "base64" && e.content)
@@ -103,6 +139,11 @@ async function W(t, e) {
   }
   return "";
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {string} [ref]
+ */
 async function S(t, e, ref) {
   const { token: n } = G(t),
     s = await z(t, e, ref);
@@ -125,6 +166,13 @@ async function S(t, e, ref) {
   }
   return { ok: !0, items: c, sha: s.body?.sha || null, missing: !1 };
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {unknown[]} n
+ * @param {string|null} [s]
+ * @param {boolean} [blind409]
+ */
 async function T(t, e, n, s, blind409 = !1) {
   const { token: i, owner: c, repo: l, branch: f, prefix: u } = G(t);
   if (!i || !c || !l) return { skipped: !0 };
@@ -138,6 +186,7 @@ async function T(t, e, n, s, blind409 = !1) {
     });
     d.ok && (y = (await d.json()).sha);
   }
+  /** @type {{message: string, content: string, branch: string, sha?: string}} */
   const $ = {
     message: `bot: update ${e}`,
     content: Buffer.from(g, "utf8").toString("base64"),
@@ -154,6 +203,7 @@ async function T(t, e, n, s, blind409 = !1) {
     // re-merges and retries (upsertVideosBatch).
     const d = await b.text();
     if (b.status === 409 || /sha/i.test(d)) {
+      /** @type {Error & {conflict?: boolean}} */
       const err = new Error(`GitHub PUT ${e} ${b.status} conflict: ${d.slice(0, 200)}`);
       err.conflict = !0;
       throw err;
@@ -194,6 +244,13 @@ async function T(t, e, n, s, blind409 = !1) {
 }
 // Never commit an index that points at a chunk which is not on GitHub (site would miss it).
 // A part is fine when it is staged in this same commit or already exists at the base commit.
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {string[]} parts
+ * @param {StagedFiles} staged
+ * @param {string} ref
+ */
 async function stageIndex(t, e, parts, staged, ref) {
   for (const part of parts) {
     if (staged.has(part)) continue;
@@ -208,6 +265,12 @@ async function stageIndex(t, e, parts, staged, ref) {
  * read everything at the branch head commit, build one tree on top of it, then move the ref
  * with force:false. If another writer moved the branch meanwhile, GitHub rejects the
  * fast-forward and we throw `conflict`, so upsertVideosBatch re-reads and re-merges.
+ */
+/**
+ * @param {GithubEnv} t
+ * @param {"GET"|"POST"|"PATCH"} method
+ * @param {string} path
+ * @param {object} [body]
  */
 async function ghJson(t, method, path, body) {
   const { token: n, owner: s, repo: i } = G(t);
@@ -225,6 +288,7 @@ async function ghJson(t, method, path, body) {
   }
   return { ok: r.ok, status: r.status, json, text };
 }
+/** @param {GithubEnv} t */
 async function headCommit(t) {
   const { branch: f } = G(t);
   const ref = await ghJson(t, "GET", `/git/ref/heads/${encodeURIComponent(f)}`);
@@ -235,6 +299,12 @@ async function headCommit(t) {
   if (!c.ok || !tree) throw new Error(`GitHub commit ${sha} ${c.status}: ${c.text.slice(0, 200)}`);
   return { sha, tree };
 }
+/**
+ * @param {GithubEnv} t
+ * @param {Awaited<ReturnType<typeof headCommit>>} head
+ * @param {StagedFiles} staged
+ * @param {string} message
+ */
 async function commitFiles(t, head, staged, message) {
   const { branch: f, prefix: u } = G(t);
   const tree = [];
@@ -251,6 +321,7 @@ async function commitFiles(t, head, staged, message) {
   const up = await ghJson(t, "PATCH", `/git/refs/heads/${encodeURIComponent(f)}`, { sha: cm.json.sha, force: !1 });
   if (!up.ok) {
     if (up.status === 409 || up.status === 422) {
+      /** @type {Error & {conflict?: boolean}} */
       const err = new Error(`GitHub ref ${f} ${up.status} conflict: ${up.text.slice(0, 200)}`);
       err.conflict = !0;
       throw err;
@@ -260,7 +331,9 @@ async function commitFiles(t, head, staged, message) {
   return { sha: cm.json.sha, files: [...staged.keys()], bytes };
 }
 const POSTERS_FILE = "latest-posters.json";
+/** @param {unknown} p */
 function posterEntries(p) {
+  /** @type {Posters} */
   const out = {};
   if (!p || typeof p !== "object" || Array.isArray(p)) return out;
   for (const [k, v] of Object.entries(p)) {
@@ -271,12 +344,19 @@ function posterEntries(p) {
   return out;
 }
 // Stage the poster-map merge into the same commit; returns counts or null when nothing changes.
+/**
+ * @param {GithubEnv} t
+ * @param {Posters|undefined} posters
+ * @param {StagedFiles} staged
+ * @param {string} ref
+ */
 async function stagePosters(t, posters, staged, ref) {
   const inc = posterEntries(posters);
   if (!Object.keys(inc).length) return null;
   const { token: n } = G(t);
   const g = await z(t, POSTERS_FILE, ref);
   if (!g.ok) throw new Error(`poster_map_read ${g.status}: ${g.error || ""}`);
+  /** @type {Posters | null} */
   let cur = {};
   if (g.status !== 404) {
     try {
@@ -299,6 +379,11 @@ async function stagePosters(t, posters, staged, ref) {
   staged.set(POSTERS_FILE, next);
   return { added, updated, total: Object.keys(next).length };
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {string} [ref]
+ */
 async function M(t, e, ref) {
   const n = I(e),
     s = await S(t, n, ref);
@@ -307,16 +392,16 @@ async function M(t, e, ref) {
       ? { ok: !0, parts: [j(O(e), 1)], sha: s.sha, missing: !0 }
       : {
           ok: !0,
-          parts: Array.isArray(s.items)
-            ? s.items.map(String)
-            : Array.isArray(s.items.parts)
-              ? s.items.parts.map(String)
-              : [j(O(e), 1)],
+          parts: s.items.map(String),
           sha: s.sha,
           missing: !1,
         }
     : { ok: !1, parts: [j(O(e), 1)], sha: null, reason: s.reason };
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ */
 export async function fetchJsonFromGithub(t, e) {
   const { token: n, owner: s, repo: i } = G(t);
   if (!n || !s || !i)
@@ -345,6 +430,12 @@ async function blockedIdsForIngest() {
     return new Set();
   }
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {VideoRecord[]} n
+ * @param {BatchOptions} [opts]
+ */
 async function upsertVideosBatchOnce(t, e, n, opts) {
   const { token: s, owner: i, repo: c } = G(t);
   if (!s || !i || !c)
@@ -490,7 +581,7 @@ async function upsertVideosBatchOnce(t, e, n, opts) {
       `bot: upload ${U.length} video${U.length === 1 ? "" : "s"} to ${p}${R ? ` (rotate ${R})` : ""}`,
     );
   } catch (a) {
-    if (a && a.conflict) throw a;
+    if (isConflict(a)) throw a;
     const o = a instanceof Error ? a.message : String(a);
     return {
       ok: !1,
@@ -522,6 +613,11 @@ async function upsertVideosBatchOnce(t, e, n, opts) {
     }
   );
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {VideoRecord} n
+ */
 export async function upsertVideoToGithub(t, e, n) {
   const s = await upsertVideosBatch(t, e, [n]);
   return s.ok
@@ -544,6 +640,12 @@ export async function upsertVideoToGithub(t, e, n) {
         }
     : { ok: !1, reason: s.errors?.[0] || "batch_failed" };
 }
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {string} n
+ * @param {string|null} [s]
+ */
 export async function pushJsonToGithub(t, e, n, s) {
   let i = [];
   try {
@@ -566,12 +668,22 @@ export async function pushJsonToGithub(t, e, n, s) {
  * Now: a best-effort KV lock per file (existing ANALYTICS_KV binding), and on conflict the whole
  * batch is re-read, re-deduped and re-merged, up to 5 attempts with jittered backoff.
  */
+/**
+ * @param {unknown} error
+ * @returns {error is Error & {conflict: true}}
+ */
+function isConflict(error) {
+  return error instanceof Error && "conflict" in error && error.conflict === true;
+}
+
 const LOCK_PREFIX = "bot:lock:";
 const LOCK_TTL_S = 60; // KV minimum TTL
 const LOCK_WAIT_MS = 20_000;
 const MAX_ATTEMPTS = 5;
 
+/** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** @param {number} attempt */
 const jitter = (attempt) => 400 * 2 ** attempt + Math.floor(Math.random() * 600);
 
 async function kv() {
@@ -583,6 +695,7 @@ async function kv() {
   }
 }
 
+/** @param {string} fileName */
 async function acquireLock(fileName) {
   const k = await kv();
   if (!k) return null;
@@ -607,6 +720,7 @@ async function acquireLock(fileName) {
   return null; // proceed without the lock; conflicts are still re-merged
 }
 
+/** @param {Awaited<ReturnType<typeof acquireLock>>} lock */
 async function releaseLock(lock) {
   if (!lock) return;
   try {
@@ -616,6 +730,12 @@ async function releaseLock(lock) {
   }
 }
 
+/**
+ * @param {GithubEnv} t
+ * @param {string} e
+ * @param {VideoRecord[]} n
+ * @param {BatchOptions} [opts]
+ */
 export async function upsertVideosBatch(t, e, n, opts) {
   const file = V(e);
   const lock = await acquireLock(file);
@@ -625,7 +745,7 @@ export async function upsertVideosBatch(t, e, n, opts) {
       try {
         return await upsertVideosBatchOnce(t, e, n, opts);
       } catch (err) {
-        if (!(err && err.conflict)) throw err;
+        if (!isConflict(err)) throw err;
         last = err;
         await sleep(jitter(attempt));
       }
