@@ -483,12 +483,15 @@ function fmtDuration(sec: number): string {
   return h ? `${h}j ${m}m` : m ? `${m}m ${r}s` : `${r}s`;
 }
 
+export function cardTitle(item: RawItem, videyNo?: Map<string, number>): string {
+  return isVidey(item) && !String(item.title || "").trim()
+    ? videyDisplayTitle(item, videyNo?.get(item.id) || 1)
+    : cleanTitle(item.title || "Video");
+}
+
 export function toCard(item: RawItem, posters: Record<string, string>, videyNo?: Map<string, number>): VideoCard {
   const id = item.id;
-  const title =
-    isVidey(item) && !String(item.title || "").trim()
-      ? videyDisplayTitle(item, videyNo?.get(id) || 1)
-      : cleanTitle(item.title || "Video");
+  const title = cardTitle(item, videyNo);
   let quality = "HD";
   if (isStreamtape(item)) quality = "Streamtape";
   else if (isPutarin(item)) quality = "Puterin";

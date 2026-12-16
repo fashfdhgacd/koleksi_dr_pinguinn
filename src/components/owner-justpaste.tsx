@@ -10,7 +10,6 @@ import {
   IMAGE_CAP,
   JUSTPASTE_IMAGE_LIMIT,
   JUSTPASTE_ORIGIN,
-  POOL_LIMIT,
   USED_STORAGE_KEY,
   formatFixedTags,
   buildPostHtml,
@@ -94,7 +93,7 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
         method: "POST",
         headers: { "content-type": "application/json", "x-online-key": secret },
         cache: "no-store",
-        body: JSON.stringify({ action: "justpaste-latest", limit: POOL_LIMIT }),
+        body: JSON.stringify({ action: "justpaste-latest" }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -262,17 +261,17 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
 
       <p className="mt-2 text-xs text-zinc-400">
         {loading
-          ? "Memuat video terbaru..."
+          ? "Memuat katalog publik..."
           : loadNote
             ? loadNote
             : empty
-              ? "Semua video di daftar terbaru sudah pernah dipakai. Reset daftar, atau matikan lewati."
-              : `${picked.items.length} video siap${short ? ` (kurang dari ${count}, daftar terbaru hampir habis)` : ""}${
+              ? "Semua video di katalog publik sudah pernah dipakai. Reset daftar, atau matikan lewati."
+              : `${picked.items.length} video siap${short ? ` (kurang dari ${count}, katalog hampir habis)` : ""}${
                   picked.items.length > IMAGE_CAP ? ` · ${IMAGE_CAP} pakai gambar, sisanya tautan` : ""
                 }${
                   skipUsed && usedIds.length ? ` · ${usedIds.length} sudah dipakai di browser ini` : ""
                 }${picked.leftover ? ` · sisa ${picked.leftover} belum dipakai` : ""}${
-                  poolTotal ? ` · dari ${Math.min(catalog.length, poolTotal)} judul terbaru` : ""
+                  poolTotal ? ` · dari ${Math.min(catalog.length, poolTotal)} judul publik` : ""
                 }.`}
       </p>
 
