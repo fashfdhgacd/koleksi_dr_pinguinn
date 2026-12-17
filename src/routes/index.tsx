@@ -221,7 +221,7 @@ export function HomeExperience({
           </SafeBoundary>
         ) : null}
 
-        {mode === "home" && page === 1 ? (
+        {!ms && mode === "home" && page === 1 ? (
           <SafeBoundary>
             <RecentlyWatched />
           </SafeBoundary>
@@ -298,6 +298,14 @@ export function HomeExperience({
             <ReturnVisitor key={page} />
           </SafeBoundary>
         </section>
+
+        {/* Local history is loaded after mount. Keep it below the catalog so its
+            insertion cannot move the catalog down on the Malay homepage. */}
+        {ms && mode === "home" && page === 1 ? (
+          <SafeBoundary>
+            <RecentlyWatched />
+          </SafeBoundary>
+        ) : null}
       </div>
     </Shell>
   );
