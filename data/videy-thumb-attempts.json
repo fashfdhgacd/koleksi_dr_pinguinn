@@ -1,117 +1,98 @@
 {
   "0DlbgKae1": {
-    "fails": 1,
-    "updated": 1797462866
+    "fails": 2,
+    "updated": 1797469859
   },
   "0DtrptuI1": {
-    "fails": 1,
-    "updated": 1797462854
+    "fails": 2,
+    "updated": 1797469859
   },
   "0QS6CmSq1": {
-    "fails": 1,
-    "updated": 1797462714
-  },
-  "0ZqY9Q1P1": {
-    "fails": 7,
-    "gave_up": true,
-    "updated": 1797463794
+    "fails": 2,
+    "updated": 1797469849
   },
   "0eF0FGzu1": {
-    "fails": 1,
-    "updated": 1797462868
+    "fails": 2,
+    "updated": 1797469859
   },
   "0rUgopQJ1": {
-    "fails": 1,
-    "updated": 1797462783
+    "fails": 2,
+    "updated": 1797469859
   },
   "16fJfSbi1": {
-    "fails": 1,
-    "updated": 1797462703
+    "fails": 2,
+    "updated": 1797469847
   },
   "1MwFApo51": {
-    "fails": 3,
+    "fails": 4,
     "gave_up": true,
-    "updated": 1797462703
+    "updated": 1797470202
   },
   "1sMpTGoz1": {
-    "fails": 3,
+    "fails": 4,
     "gave_up": true,
-    "updated": 1797462703
+    "updated": 1797470202
   },
   "36ptjDm91": {
-    "fails": 50,
+    "fails": 51,
     "gave_up": true,
-    "updated": 1797463794
+    "updated": 1797470202
   },
   "3Lep8t231": {
-    "fails": 1,
-    "updated": 1797463363
+    "fails": 2,
+    "updated": 1797470037
   },
   "3c9QnONK1": {
-    "fails": 1,
-    "updated": 1797463139
+    "fails": 2,
+    "updated": 1797469948
   },
   "4GbnK13e1": {
-    "fails": 3,
+    "fails": 4,
     "gave_up": true,
-    "updated": 1797462703
+    "updated": 1797470202
   },
   "7WlsRjkU1": {
-    "fails": 1,
-    "updated": 1797463363
+    "fails": 2,
+    "updated": 1797470037
   },
   "F7VMvPlm1": {
-    "fails": 1,
-    "updated": 1797463371
+    "fails": 2,
+    "updated": 1797470037
   },
   "HI8wdevL1": {
-    "fails": 1,
-    "updated": 1797463467
+    "fails": 2,
+    "updated": 1797470037
   },
   "KbJOBfaa1": {
-    "fails": 1,
-    "updated": 1797463601
+    "fails": 2,
+    "updated": 1797470151
   },
   "RBQgv4dM1": {
-    "fails": 1,
-    "updated": 1797463516
-  },
-  "TA6Q6DY41": {
-    "fails": 1,
-    "updated": 1797463533
+    "fails": 2,
+    "updated": 1797470110
   },
   "Ylcb4CZu1": {
-    "fails": 1,
-    "updated": 1797462868
-  },
-  "b3hkSP4c1": {
-    "fails": 7,
-    "gave_up": true,
-    "updated": 1797463794
+    "fails": 2,
+    "updated": 1797469859
   },
   "fnim58qe1": {
-    "fails": 1,
-    "updated": 1797463510
-  },
-  "icV9SmrP1": {
-    "fails": 7,
-    "gave_up": true,
-    "updated": 1797463794
+    "fails": 2,
+    "updated": 1797470037
   },
   "lIJb2rza1": {
-    "fails": 1,
-    "updated": 1797463510
+    "fails": 2,
+    "updated": 1797470037
   },
   "lXLOVtVT1": {
-    "fails": 1,
-    "updated": 1797463527
+    "fails": 2,
+    "updated": 1797470146
   },
   "vE93ZbCF1": {
-    "fails": 1,
-    "updated": 1797463371
+    "fails": 2,
+    "updated": 1797470037
   },
   "vrMAGJsN1": {
-    "fails": 1,
-    "updated": 1797462898
+    "fails": 2,
+    "updated": 1797469859
   }
 }
