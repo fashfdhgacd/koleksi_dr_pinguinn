@@ -58,11 +58,26 @@ describe("thin Videy pages", () => {
     assert.equal(isThinVideyPage({ id: "x1", title: "Koleksi Videy #0001", videy: true, ownerTitle: true }), true);
   });
 
-  it("marks auto-collected Videy clips without a description thin", () => {
-    assert.equal(isThinVideyPage({ id: "x2", title: "Bokep Videy Indo menyelinap masuk ke kamar kakak", videy: true, collectedAt: NEW }), true);
-    assert.equal(isThinVideyPage({ id: "x2", title: "Koleksi Videy dj tiktok sambil cosplay awww", videy: true, collectedAt: "2026-12-09T20:42:33.076Z" }), true);
-    assert.equal(isThinVideyItem({ id: "x2", title: "Bokep Videy Indo manja manaj sama pacar", date: NEW }, true), true);
-    assert.equal(isThinVideyItem({ id: "x2", title: "Bokep Videy Indo manja manaj sama pacar", createdAt: "2026-12-08T10:00:00Z" }, true), true);
+  it("lets approved auto-collected Videy clips with a real descriptive title be indexed (19 Dec 2026)", () => {
+    assert.equal(isThinVideyPage({ id: "x2", title: "Bokep Videy Indo menyelinap masuk ke kamar kakak", videy: true, collectedAt: NEW }), false);
+    assert.equal(isThinVideyPage({ id: "x2", title: "Koleksi Videy dj tiktok sambil cosplay awww", videy: true, collectedAt: "2026-12-09T20:42:33.076Z" }), false);
+    assert.equal(isThinVideyItem({ id: "x2", title: "Bokep Videy Indo manja manaj sama pacar", date: NEW }, true), false);
+    assert.equal(isThinVideyItem({ id: "x2", title: "Bokep Videy Indo manja manaj sama pacar", createdAt: "2026-12-08T10:00:00Z" }, true), false);
+  });
+
+  it("keeps auto-collected Videy clips with generic, link-leftover, short or school-cue captions thin", () => {
+    for (const title of [
+      "New Update",
+      "New update this afternoon",
+      "18+ porn adult slut nsfw Full",
+      "Full Watch Here videy.ec v id KNs51FB... videy.ec v id CBFGVUT...",
+      "a neLkxkCC a neLkxkCC a neLkxkCC",
+      "Bokep Videy Indo gangbang pacar",
+      "Koleksi Videy #0123",
+      "Charming girl with glasses in school uniform. 18+ porn",
+    ]) {
+      assert.equal(isThinVideyPage({ id: "x2", title, videy: true, collectedAt: NEW }), true, title);
+    }
   });
 
   it("marks ultra-thin generic and link titles thin even before Antrean Videy", () => {

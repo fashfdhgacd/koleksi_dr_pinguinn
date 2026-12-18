@@ -98,15 +98,15 @@ test("telegram preview parsing", () => {
   assert.deepEqual(linksWithCaptions(posts[1].text), [{ id: "EEEEEEEE1", caption: "Mbak kos" }]);
 });
 
-test("one run can use the full daily quota within the waiting queue limit", () => {
-  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: 500, reason: "" });
-  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 450, pending: 0 }), { allowed: 50, reason: "" });
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).reason, "daily_cap");
-  assert.equal(runAllowance({ dailyCap: 900, todayCount: 500, pending: 0 }).allowed, 0);
+test("no daily quantity cap: one run may fill the waiting queue up to the backlog pause", () => {
+  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: 1000, reason: "" });
+  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 450, pending: 0 }), { allowed: 1000, reason: "" });
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).allowed, 1000);
+  assert.equal(runAllowance({ dailyCap: 900, todayCount: 500, pending: 300 }).allowed, 700);
   assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
   assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 950 }).allowed, 50);
-  assert.equal(runAllowance({ dailyCap: 100, todayCount: 0, pending: 0 }).allowed, 100);
+  assert.equal(runAllowance({ dailyCap: 100, todayCount: 0, pending: 0 }).allowed, 1000);
   assert.equal(clampDailyCap(9999), 500);
   assert.equal(clampDailyCap(-3), 0);
   assert.equal(clampDailyCap("abc"), 500);
@@ -114,11 +114,11 @@ test("one run can use the full daily quota within the waiting queue limit", () =
 
 test("manual collector runs use a single batch allowance and respect queue capacity", () => {
   const args = { dailyCap: 500, todayCount: 700, pending: 0, manual: true };
-  assert.equal(runAllowance(args).allowed, 500);
-  assert.equal(runAllowance({ ...args, dailyCap: 0 }).allowed, 500);
+  assert.equal(runAllowance(args).allowed, 1000);
+  assert.equal(runAllowance({ ...args, dailyCap: 0 }).allowed, 1000);
   assert.equal(runAllowance({ ...args, pending: 700 }).allowed, 300);
   assert.deepEqual(runAllowance({ ...args, pending: 1000 }), { allowed: 0, reason: "backlog" });
-  assert.equal(runAllowance({ ...args, manual: false }).reason, "daily_cap");
+  assert.equal(runAllowance({ ...args, manual: false, todayCount: 5000 }).allowed, 1000);
 });
 
 test("Telegram cursors keep posts with deferred links in both scan directions", () => {
@@ -171,9 +171,9 @@ test("source group, rotation, and fair per-source budgets", () => {
     runAllowed: 125,
     now: 24 * 3600 * 1000,
   });
-  assert.equal(fair, Math.ceil(500 / VIDEY_ANTREAN.sources.length));
-  assert.equal(ceiling, 200);
-  assert.equal(budget.vidiyviral, 0);
+  assert.equal(fair, Math.ceil(125 / VIDEY_ANTREAN.sources.length));
+  assert.equal(ceiling, 50);
+  assert.equal(budget.vidiyviral, fair);
   assert.ok(budget.bsky >= 8);
   assert.ok(budget.lemmy >= 8 && budget.nostr >= 8 && budget.masto >= 0);
   assert.ok(budget.onvidey <= 40);
@@ -365,7 +365,7 @@ test("when only over-ceiling sources still have links, the rest of the run is sp
   assert.equal(count.vidiyviral, 50); // 1 under the ceiling + 49 of the remaining 99
 });
 
-test("the daily batch can select 500 unique links from the available sources", () => {
+test("one run can select every unique link up to the waiting queue room", () => {
   const { allowed } = runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 });
   const { budget, order, ceiling } = sourceBudgets({ dailyCap: 500, todayBySource: {}, runAllowed: allowed, now: 0 });
   const items = Array.from({ length: 520 }, (_, i) => ({
@@ -379,8 +379,9 @@ test("the daily batch can select 500 unique links from the available sources", (
     order,
     ceilingLeft: { vidiyviral: ceiling, onvidey: ceiling },
   });
-  assert.equal(picked.length, 500);
-  assert.equal(new Set(picked.map((item) => item.id)).size, 500);
+  assert.equal(allowed, 1000);
+  assert.equal(picked.length, 520);
+  assert.equal(new Set(picked.map((item) => item.id)).size, 520);
   assert.equal(picked.filter((item) => item.source === "onvidey").length, 30);
 });
 

@@ -152,6 +152,13 @@ export function pickForQuota(items, caps) {
   const reserve = Math.min(runCap, dayLeft, gayItems.length, allowance);
   const normalOut = pickBalanced(normal, { ...caps, allowance: Math.max(0, allowance - reserve) });
   const gayOut = pickBalanced(gayItems, { ...caps, allowance: Math.min(reserve, Math.max(0, allowance - normalOut.length)) });
+  // Gay is reduced, not blocked: when non-gay videos cannot fill the run, spare slots go to gay items.
+  const spare = Math.max(0, allowance - normalOut.length - gayOut.length);
+  if (spare > 0 && gayOut.length < gayItems.length) {
+    const takenIds = new Set(gayOut.map((i) => String(i.id || "").toLowerCase()));
+    const rest = gayItems.filter((i) => !takenIds.has(String(i.id || "").toLowerCase()));
+    gayOut.push(...pickBalanced(rest, { ...caps, allowance: spare, ceilingLeft: undefined }));
+  }
   return [...normalOut, ...gayOut];
 }
 

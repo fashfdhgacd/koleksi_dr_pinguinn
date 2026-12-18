@@ -267,7 +267,7 @@ async function botIngest(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const items: IngestItem[] = [];
   const seenReq = new Set<string>();
-  for (const raw of Array.isArray(body.items) ? body.items.slice(0, VIDEY_ANTREAN.dailyCapMax) : []) {
+  for (const raw of Array.isArray(body.items) ? body.items.slice(0, VIDEY_ANTREAN.backlogPause) : []) {
     const r = (raw || {}) as Record<string, unknown>;
     const id = String(r.id || "").trim();
     if (!isVideyId(id) || seenReq.has(id.toLowerCase())) continue;
@@ -313,9 +313,10 @@ async function botIngest(body: Record<string, unknown>) {
   let skipped = 0;
   let deferred = false;
   let site = 0;
-  let gayToday = c.todayGay || 0;
-  const gayDayCap = gayAllowance(cap);
+  // No daily quantity cap since 19 Dec 2026. Gay stays reduced (~10% of a run) while other videos
+  // are still waiting for slots; once those are placed, extra gay items may fill the free slots.
   const gayRunCap = gayAllowance(allowance.allowed);
+  let normalLeft = items.filter((it) => fresh.has(it.id) && !isGayItem(it)).length;
   let gayThisRun = 0;
   const perChannel: Record<string, number> = {};
   for (const it of items) {
@@ -342,7 +343,8 @@ async function botIngest(body: Record<string, unknown>) {
       continue;
     }
     const gay = isGayItem(it);
-    if (queued >= allowance.allowed || (gay && (gayThisRun >= gayRunCap || gayToday >= gayDayCap))) {
+    if (!gay) normalLeft -= 1;
+    if (queued >= allowance.allowed || (gay && gayThisRun >= gayRunCap && normalLeft > 0)) {
       skipped += 1;
       deferred = true;
       continue;
@@ -369,7 +371,6 @@ async function botIngest(body: Record<string, unknown>) {
     queued += 1;
     if (gay) {
       gayThisRun += 1;
-      gayToday += 1;
     }
     if (verdict.flagged) flagged += 1;
     perChannel[it.channel] = (perChannel[it.channel] || 0) + 1;
