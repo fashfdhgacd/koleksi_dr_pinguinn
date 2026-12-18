@@ -17,8 +17,16 @@
 // LIMITATION: if a filter lets the empty tab stay open and then kills the request, or the network serves
 // no ad, that tab still counts: that cannot be detected from this page (cross-origin), and opening a
 // second tab later would be blocked anyway (no gesture left).
-// Chain by player (Dec 13, 2026, Doni): the native Videy player tries ExoClick 6055468 first and TrafficStars
-// second; every other player tries TrafficStars first and ExoClick 6055468 second. Wynq was removed completely
+// First play tap, alternating (Dec 18, 2026, Doni): on the FIRST entitled play tap of a video (this video has
+// no pop yet in kdp_pop_v2), every player, native Videy included, alternates which brand is tried first:
+// TrafficStars first, then ExoClick 6055468 first, then TrafficStars first, and so on. The turn is kept per
+// browser in localStorage kdp_pop_alt_v1 (in-memory fallback) and moves on only when that first tap actually
+// opened a tab, so a fully blocked tap keeps its turn and the retry uses the same order. A fresh browser
+// starts with TrafficStars. If ExoClick is capped and the turn is ExoClick, TrafficStars goes first instead.
+// Later Videy control taps (pops #2-#5, same video already popped) keep the Dec 13, 2026 chain: ExoClick
+// 6055468 first, TrafficStars second, unless ExoClick is capped (then TrafficStars first). They never move
+// the alternation. Before Dec 18 the first tap was by player: Videy ExoClick first, other players TrafficStars.
+// Wynq was removed completely
 // (its old third-fallback hand-off page is gone). pop_block / pop_f1 / pop_f2
 // mean both brands failed; a failed tap consumes no slot, so the next tap is entitled again.
 // ExoClick frequency cap (Dec 13, 2026): zone 6055468 serves at most 3 popunders per 5 minutes per visitor, so a
@@ -36,7 +44,13 @@
 // already in kdp_pop_v2 at its cap (revisit, no pop). Videy taps #2–#5 are not new taps.
 import { sendPlayerLog, type PlayerLogHost } from "@/lib/player-log-client";
 import { exoCapReachedNow, recordExoOpen } from "@/lib/exo-cap";
-import { parsePopMemory, popEntry, prunePopMemory, recordPop, type PopEntry } from "@/lib/pop-memory";
+import {
+  parsePopMemory,
+  popEntry,
+  prunePopMemory,
+  recordPop,
+  type PopEntry,
+} from "@/lib/pop-memory";
 
 const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39ab9f02d1285154b";
 /** ExoClick direct-link popunder (main-site zone 6055468, site 1115596; satellites use their own zones). */
@@ -129,8 +143,9 @@ export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost):
 export type PopResult = "ok" | "exo" | "wynq" | "block" | "skip";
 
 /**
- * Which brand is tried first. "videy" = the native Videy player (ExoClick 6055468 first, TrafficStars
- * second); "main" = every other player (TrafficStars first, ExoClick 6055468 second). Dec 13, 2026.
+ * Player kind. Since Dec 18, 2026 the first play tap of a video alternates for both kinds; the kind only
+ * decides later taps: "videy" = later native Videy control taps (ExoClick 6055468 first, TrafficStars
+ * second); "main" = other players (they pop only on the first play tap).
  */
 export type PopChain = "videy" | "main";
 
@@ -156,6 +171,42 @@ export function clearLegacyPopBad(): void {
     sessionStorage.removeItem(LEGACY_BAD_KEY);
   } catch {
     /* ignore */
+  }
+}
+
+// ---- First play tap alternates TrafficStars / ExoClick (Dec 18, 2026) ----
+const ALT_KEY = "kdp_pop_alt_v1";
+/** Brand whose turn it is to go first on the next first play tap. */
+export type AltBrand = "ts" | "exo";
+let altMem: AltBrand | null = null;
+
+/** Tests only: forget the in-memory alternation turn. */
+export function resetPopAltMemory(): void {
+  altMem = null;
+}
+
+/** Brand that goes first on the next first play tap in this browser. Fresh browser: TrafficStars. Never throws. */
+export function nextFirstPlayBrand(): AltBrand {
+  if (typeof window === "undefined") return "ts";
+  try {
+    const raw = localStorage.getItem(ALT_KEY);
+    if (raw === "ts" || raw === "exo") return raw;
+    // Readable: a stored turn is the truth (shared by all tabs). Nothing stored (fresh, cleared, or writes
+    // failing) = what this page remembers, else TrafficStars.
+    return altMem ?? "ts";
+  } catch {
+    return altMem ?? "ts";
+  }
+}
+
+/** A first play tap opened its tab: hand the next first play tap to the other brand. Never throws. */
+function advanceFirstPlayTurn(current: AltBrand): void {
+  const next: AltBrand = current === "ts" ? "exo" : "ts";
+  altMem = next;
+  try {
+    localStorage.setItem(ALT_KEY, next);
+  } catch {
+    /* in-memory only */
   }
 }
 
@@ -200,20 +251,32 @@ function openTab(url: string): boolean {
 
 /**
  * Opens the popunder synchronously (call inside the click handler).
- * chain "videy": ExoClick 6055468 first, TrafficStars only if that window.open failed, EXCEPT when this browser
- * already opened ExoClick 3 times in the last 5 minutes (ExoClick's own cap): then TrafficStars goes first.
- * chain "main" (default): TrafficStars first, ExoClick 6055468 only if that window.open failed.
+ * First play tap of a video (no pop yet for it), every player: the brand alternates per browser
+ * (nextFirstPlayBrand): TrafficStars first with ExoClick 6055468 as fallback, next first play tap ExoClick
+ * 6055468 first with TrafficStars as fallback, and so on (Dec 18, 2026).
+ * Later Videy control taps, chain "videy": ExoClick 6055468 first, TrafficStars only if that window.open failed.
+ * Whenever ExoClick would go first but this browser already opened ExoClick 3 times in the last 5 minutes
+ * (ExoClick's own cap), TrafficStars goes first instead.
  * Wynq is gone (Dec 13, 2026): never opened. Both in the same call; ONE tab per entitled tap.
  * Returns "ok" (TrafficStars confirmed open) or "exo" (ExoClick confirmed open); "block" when neither
  * confirmed (NOT counted: recordPop is not called, so the next tap is entitled again), "skip" when the cap says no.
  */
-export function firePop(videoId: string, max: number, host?: PlayerLogHost, chain: PopChain = "main"): PopResult {
+export function firePop(
+  videoId: string,
+  max: number,
+  host?: PlayerLogHost,
+  chain: PopChain = "main",
+): PopResult {
   if (!canPop(videoId, max)) return "skip";
   // Browsers poisoned by PR #372 (kdp_pop_bad): drop the stale key.
   clearLegacyPopBad();
   // First entitled play tap (n == 0) logs tap_e. Videy later entitled taps (n > 0) do not.
+  const t0 = Date.now();
+  const firstPlay = (popEntry(readMemory(t0), videoId, t0)?.n ?? 0) <= 0;
   notePlayTap(videoId, max, host);
-  const exoFirst = chain === "videy" && !exoCapReachedNow(Date.now());
+  const turn = firstPlay ? nextFirstPlayBrand() : null;
+  const wantsExo = firstPlay ? turn === "exo" : chain === "videy";
+  const exoFirst = wantsExo && !exoCapReachedNow(Date.now());
   const first = exoFirst ? EXO_DIRECT_LINK : DIRECT_LINK;
   const second = exoFirst ? DIRECT_LINK : EXO_DIRECT_LINK;
   const firstResult: PopResult = exoFirst ? "exo" : "ok";
@@ -223,14 +286,25 @@ export function firePop(videoId: string, max: number, host?: PlayerLogHost, chai
   else if (openTab(second)) result = secondResult;
   else return "block";
   const now = Date.now();
+  // The turn moves on by the scheduled order, not by which brand ended up opening (a fallback still used the turn).
+  if (turn) advanceFirstPlayTurn(turn);
   if (result === "exo") recordExoOpen(now);
   const list = recordPop(readMemory(now), videoId, now);
   writeMemory(list);
   const n = popEntry(list, videoId, now)?.n ?? 1;
   if (host && n >= 1 && n <= 6) {
-    sendPlayerLog(videoId, host, `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6");
+    sendPlayerLog(
+      videoId,
+      host,
+      `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6",
+    );
     // Which brand opened it: pop_x whenever ExoClick opened (also as #1 on Videy); no row = TrafficStars.
-    if (result === "exo") sendPlayerLog(videoId, host, `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6");
+    if (result === "exo")
+      sendPlayerLog(
+        videoId,
+        host,
+        `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6",
+      );
   }
   return result;
 }
