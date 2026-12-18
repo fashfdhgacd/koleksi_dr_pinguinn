@@ -782,3 +782,150 @@ export function countImages(html: string): number {
 export function htmlLooksSafe(html: string): boolean {
   return !/<\/?script\b|javascript:|<[^>]*\son[a-z]+\s*=|<iframe\b|<object\b|<embed\b/i.test(html);
 }
+
+// ---- Title priority + half-newest / half-random batches (owner, 16-18 Dec 2026) -----------------
+
+const BRAND_SUFFIX_RE = /\s*[-\u2013|]\s*koleksidrpinguin\.com\s*$/i;
+
+/** Numbered bot stand-in titles (Videy placeholders, old rotating Videy upload titles, DRP numbered titles). */
+const NUMBERED_PLACEHOLDER_RE =
+  /^(?:Koleksi Videy #?\d+|Bokep Videy Indo \d+|(?:Video Viral Videy Indo Terbaru|Link Videy Viral Hari Ini|Bokep Videy Indo Viral|Videy Viral Terbaru|Video Videy Indo Lagi Rame|Link Videy Bokep Indo) \d+|Koleksi Dr\.? ?Pinguin Bokep \d+|Koleksi Dr\.? ?Pinguin Bokep,? M\.?S\.?B\.?\s*\(?\d+\)?|Videy koleksidrpinguin\.com \d+)$/i;
+const INTERIM_PLACEHOLDER_RE = /^Bokep Indo Pilihan\b/i;
+/** The whole title is a link / host path (a descriptive file name like "Pacar_Nakal.mp4" is still a title). */
+const LINK_ONLY_RE = /^(?:https?:\/\/|www\.)\S+$|^(?:cdn\.)?(?:videy\.co|videil\.com|videy\.com|videy\.icu)(?:\/\S*)?$|^[\w-]+\.(?:bsky\.social|com|net|org|co|icu|app)$/i;
+/** A bare code: host prefix + id, e.g. "lu-abc123xyz". */
+const HOST_ID_RE = /^(?:lu|by|do|st|mx|vd|ub|ia)-[a-z0-9]{6,}$/i;
+/** A bare Videy-style code: mixed-case letters + digits, no word separator, e.g. "rKqpkQ8p1". */
+const CODE_ONLY_RE = /^(?=\S*\d)(?=\S*[a-z])(?=\S*[A-Z])[A-Za-z0-9]{8,11}$/;
+
+/**
+ * True when the displayed title is not a real title: numbered placeholders ("Koleksi Videy #4240",
+ * "Bokep Videy Indo 0786", "Koleksi Dr. Pinguin Bokep 376", ...), "Bokep Indo Pilihan ...", empty,
+ * link-only, or just an id / number. Judged on the title exactly as the panel shows it (cardTitle).
+ */
+export function isPlaceholderTitle(title: string | null | undefined, id?: string): boolean {
+  const t = String(title || "").replace(BRAND_SUFFIX_RE, "").trim();
+  if (!t || /^video$/i.test(t)) return true;
+  if (NUMBERED_PLACEHOLDER_RE.test(t) || INTERIM_PLACEHOLDER_RE.test(t)) return true;
+  if (LINK_ONLY_RE.test(t)) return true;
+  if (id && t.toLowerCase() === String(id).trim().toLowerCase()) return true;
+  if (/^\d{6,}$/.test(t)) return true;
+  if (CODE_ONLY_RE.test(t) || HOST_ID_RE.test(t)) return true;
+  return false;
+}
+
+/** Small deterministic PRNG so one variation always shows the same random half (no flicker on re-render). */
+export function seededRandom(seed: number): () => number {
+  let a = (Math.floor(seed) || 1) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffledWith<T>(list: T[], random: () => number): T[] {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export type JustpasteBatchResult = {
+  items: JustpasteItem[];
+  /** How many came from the newest half. */
+  newestCount: number;
+  /** How many were picked at random from the rest of the catalog. */
+  randomCount: number;
+  /** How many picked videos have a placeholder title (only when real titles ran out). */
+  placeholderCount: number;
+  /** Videos already used that were skipped. */
+  usedSkipped: number;
+  /** Unused videos left after this batch. */
+  leftover: number;
+  /** True when every eligible video was already used and the batch repeats videos, shuffled. */
+  repeated: boolean;
+};
+
+/**
+ * One Justpaste batch (owner rules):
+ *  - unused videos only, while any unused video remains;
+ *  - real titles first: placeholder titles only fill in when unused real-title videos are not enough;
+ *  - half the batch = the newest unused videos, the other half = random from the remaining unused
+ *    videos across the whole catalog; the seed changes the random half (Buat ulang / Batch berikutnya);
+ *  - when every eligible video is used, repeats are allowed, picked and ordered at random.
+ * Input order is newest first. Titles are returned exactly as given.
+ */
+export function selectJustpasteBatch(
+  catalog: JustpasteItem[],
+  count: number,
+  usedIds: Iterable<string>,
+  skipUsed = true,
+  seed = 1,
+): JustpasteBatchResult {
+  const want = Math.max(0, Math.floor(count));
+  const used = new Set(Array.from(usedIds, (id) => String(id)));
+  const random = seededRandom(seed);
+  const seen = new Set<string>();
+  const real: JustpasteItem[] = [];
+  const placeholder: JustpasteItem[] = [];
+  for (const it of catalog) {
+    const id = String(it?.id || "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const row: JustpasteItem = { ...it, id, title: String(it.title || id) };
+    (isPlaceholderTitle(row.title, id) ? placeholder : real).push(row);
+  }
+  const isUsed = (x: JustpasteItem) => skipUsed && used.has(x.id);
+  const usedSkipped = skipUsed ? [...real, ...placeholder].filter((x) => used.has(x.id)).length : 0;
+  const unusedReal = real.filter((x) => !isUsed(x));
+  const unusedPh = placeholder.filter((x) => !isUsed(x));
+  const unused = [...unusedReal, ...unusedPh];
+  const phCount = (items: JustpasteItem[]) => items.filter((x) => isPlaceholderTitle(x.title, x.id)).length;
+
+  if (!unused.length && skipUsed && seen.size) {
+    // Everything eligible was used already: repeat, shuffled (real titles first if they can fill it).
+    const pool =
+      real.length >= want ? shuffledWith(real, random) : [...shuffledWith(real, random), ...shuffledWith(placeholder, random)];
+    const items = pool.slice(0, want);
+    return { items, newestCount: 0, randomCount: items.length, placeholderCount: phCount(items), usedSkipped, leftover: 0, repeated: true };
+  }
+
+  // Priority tiers: unused real titles first (newest first), then unused placeholder titles.
+  // Half the batch = newest of the priority order; the other half = random from what is left,
+  // real titles before placeholders.
+  const newestWant = Math.ceil(want / 2);
+  const priority = unused;
+  const newest = priority.slice(0, newestWant);
+  const restReal = unusedReal.slice(Math.min(unusedReal.length, newest.length));
+  const restPh = unusedPh.slice(Math.max(0, newest.length - unusedReal.length));
+  const randomWant = Math.max(0, want - newest.length);
+  const randomReal = shuffledWith(restReal, random).slice(0, randomWant);
+  const randomPh = shuffledWith(restPh, random).slice(0, Math.max(0, randomWant - randomReal.length));
+  const randomPart = [...randomReal, ...randomPh];
+  let items = [...newest, ...randomPart];
+  let repeatedFill = 0;
+  if (items.length < want && skipUsed) {
+    // Some unused videos remain but fewer than a full batch: fill the rest with shuffled repeats.
+    const taken = new Set(items.map((x) => x.id));
+    const usedReal = real.filter((x) => used.has(x.id) && !taken.has(x.id));
+    const usedPh = placeholder.filter((x) => used.has(x.id) && !taken.has(x.id));
+    const fill = [...shuffledWith(usedReal, random), ...shuffledWith(usedPh, random)].slice(0, want - items.length);
+    repeatedFill = fill.length;
+    items = [...items, ...fill];
+  }
+  const chosen = new Set(items.map((x) => x.id));
+  return {
+    items,
+    newestCount: newest.length,
+    randomCount: randomPart.length + repeatedFill,
+    placeholderCount: phCount(items),
+    usedSkipped,
+    leftover: unused.filter((x) => !chosen.has(x.id)).length,
+    repeated: false,
+  };
+}
