@@ -66,7 +66,7 @@ async function fetchPage(source: LinkImportSource, url: URL, fetchImpl: FetchPag
   return response;
 }
 
-async function readPage(response: Response): Promise<string> {
+async function readPage(response: Response, limit = PAGE_BYTES): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return "";
   const decoder = new TextDecoder();
@@ -77,7 +77,7 @@ async function readPage(response: Response): Promise<string> {
       const { done, value } = await reader.read();
       if (done) return text + decoder.decode();
       size += value.byteLength;
-      if (size > PAGE_BYTES) {
+      if (size > limit) {
         await reader.cancel();
         throw new ImportLinkError("Ukuran halaman sumber melebihi batas.");
       }
@@ -114,56 +114,196 @@ function itemsFromRecords(source: LinkImportSource, rows: unknown[]): ImportedLi
   return [...items.values()];
 }
 
-async function readListing(source: LinkImportSource, page: number, response: Response) {
+const SITEMAP_BYTES = 64 * 1024 * 1024;
+const PAGE_SIZE = 100;
+const XVIDEOS_LISTING_ORIGIN = "https://www.xvideos.es";
+const PORNHUB_HOME_ORIGINS = ["https://www.pornhub.com", "https://de.pornhub.com", "https://rt.pornhub.com"];
+
+/** Pages that answer with a bot check, a challenge script or a "visit the site" stub instead of content. */
+function looksBlocked(body: string): boolean {
+  if (body.length > 200_000) return false;
+  return /Please visit <a href='https:\/\/www\.xvideos\.com'|leastFactor\s*\(|cf-challenge|challenge-platform|Just a moment\.\.\.|<title>\.<\/title>/i.test(body);
+}
+
+function blockedError(source: LinkImportSource) {
+  return new ImportLinkError(LINK_IMPORT_SOURCES[source].label +
+    " memblokir permintaan otomatis dari server situs, jadi daftar link tidak bisa diambil. " +
+    "Buka situs sumber di browser, salin halamannya, lalu tempel di \"Ambil dari teks\".");
+}
+
+function decodeXml(value: string) {
+  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+function slicePage(items: ImportedLink[], page: number) {
+  const start = (page - 1) * PAGE_SIZE;
+  return { items: items.slice(start, start + PAGE_SIZE), hasMore: start + PAGE_SIZE < items.length };
+}
+
+async function fetchText(source: LinkImportSource, url: URL, fetchImpl: FetchPage, signal: AbortSignal, limit = PAGE_BYTES) {
+  const response = await fetchPage(source, url, fetchImpl, signal);
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 404 && page > 1) return { items: [], hasMore: false };
-    throw new ImportLinkError(LINK_IMPORT_SOURCES[source].label + " mengembalikan HTTP " + response.status + ".");
+    return { status: response.status, body: "", blocked: response.status === 403 || response.status === 429 || response.status === 503 };
   }
-  const body = await readPage(response);
-  // WordPress themes may use post-title headings instead of article elements.
-  const listing = source === "avtub"
-    ? (body.match(/<article\b[^>]*>[\s\S]*?<\/article>|<h[23]\b[^>]*class=["'][^"']*\b(?:entry-title|post-title|video-title)\b[^"']*["'][^>]*>[\s\S]*?<\/h[23]>/gi) ?? []).join("\n")
-    : body;
-  const items = extractImportedLinks(source, listing);
-  const hasNext = /<(?:a|link)\s[^>]*\brel\s*=\s*(?:"next"|'next'|next(?=\s|>))/i.test(body);
-  return { items, hasMore: items.length > 0 || hasNext };
+  const body = await readPage(response, limit);
+  return { status: response.status, body, blocked: looksBlocked(body) };
+}
+
+/** AVTUB moved from WordPress to a static site; its public sitemap lists the newest videos first. */
+async function avtubPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  const sitemap = await fetchText("avtub", new URL("/sitemap.xml", LINK_IMPORT_SOURCES.avtub.origin), fetchImpl, signal);
+  const items = new Map<string, ImportedLink>();
+  if (sitemap.status === 200 && !sitemap.blocked) {
+    for (const match of sitemap.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
+      const item = normalizeImportedLink("avtub", decodeXml(match[1]));
+      if (item && item.url.includes("/video/") && !items.has(item.key)) items.set(item.key, item);
+    }
+  }
+  if (items.size) return slicePage([...items.values()], page);
+  // Fallback: the home page and category listings (Astro markup, links on the card anchors).
+  if (page > 1) return { items: [], hasMore: false };
+  const home = await fetchText("avtub", new URL("/", LINK_IMPORT_SOURCES.avtub.origin), fetchImpl, signal);
+  if (home.blocked) throw blockedError("avtub");
+  if (home.status !== 200) throw new ImportLinkError("AVTUB mengembalikan HTTP " + home.status + ".");
+  return { items: extractImportedLinks("avtub", home.body), hasMore: false };
+}
+
+/** Eporner shows a browser check to the site's server; its public video sitemaps stay readable. */
+async function epornerSitemapPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  const index = await fetchText("eporner", new URL("/sitemap.xml", LINK_IMPORT_SOURCES.eporner.origin), fetchImpl, signal);
+  if (index.blocked) throw blockedError("eporner");
+  if (index.status !== 200) throw new ImportLinkError("Eporner mengembalikan HTTP " + index.status + ".");
+  const files = [...index.body.matchAll(/<loc>\s*(https:\/\/www\.eporner\.com\/sitemap\/flv(\d+)\.xml)\s*<\/loc>/gi)]
+    .map((match) => ({ url: match[1], number: Number(match[2]) }))
+    .sort((a, b) => b.number - a.number)
+    .slice(0, 2);
+  if (!files.length) throw new ImportLinkError("Sitemap video Eporner tidak ditemukan.");
+  const rows = new Map<string, { item: ImportedLink; date: string }>();
+  for (const file of files) {
+    const sitemap = await fetchText("eporner", new URL(file.url), fetchImpl, signal, SITEMAP_BYTES);
+    if (sitemap.status !== 200 || sitemap.blocked) continue;
+    const pattern = /<loc>\s*(https:\/\/www\.eporner\.com\/(?:video-|hd-porn\/)[^<\s]+)\s*<\/loc>(?:\s*<video:video>([\s\S]*?)<\/video:video>)?/gi;
+    for (const match of sitemap.body.matchAll(pattern)) {
+      const meta = match[2] ?? "";
+      const title = decodeXml(/<video:title>([^<]*)</i.exec(meta)?.[1] ?? "");
+      const date = /<video:publication_date>([^<]*)</i.exec(meta)?.[1] ?? "";
+      const item = normalizeImportedLink("eporner", decodeXml(match[1]), title);
+      if (!item) continue;
+      const previous = rows.get(item.key);
+      if (!previous || date > previous.date) rows.set(item.key, { item, date });
+    }
+  }
+  if (!rows.size) throw blockedError("eporner");
+  const sorted = [...rows.values()].sort((a, b) => b.date.localeCompare(a.date)).map((row) => row.item);
+  return slicePage(sorted, page);
+}
+
+async function epornerPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  let api: Response | null = null;
+  try {
+    api = await fetchPage("eporner", pageUrl("eporner", page), fetchImpl, signal);
+  } catch {
+    api = null;
+  }
+  if (api?.ok) {
+    const body = await readPage(api);
+    if (!looksBlocked(body) && body.trimStart().startsWith("{")) {
+      try {
+        const { rows, totalPages } = recordsFromJson("eporner", body);
+        const items = itemsFromRecords("eporner", rows);
+        if (items.length || rows.length === 0) return { items, hasMore: totalPages > 0 ? page < totalPages : rows.length > 0 };
+      } catch {
+        // Not the API format; use the sitemap instead.
+      }
+    }
+  } else {
+    await api?.body?.cancel();
+  }
+  return await epornerSitemapPage(page, fetchImpl, signal);
+}
+
+/** Pornhub redirects its webmasters API to the home page for the site's server; the home page lists videos. */
+async function pornhubPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  let api: Response | null = null;
+  try {
+    api = await fetchPage("pornhub", pageUrl("pornhub", page), fetchImpl, signal);
+  } catch {
+    api = null;
+  }
+  if (api?.ok) {
+    const body = await readPage(api);
+    if (!looksBlocked(body) && body.trimStart().startsWith("{")) {
+      try {
+        const { rows } = recordsFromJson("pornhub", body);
+        const items = itemsFromRecords("pornhub", rows);
+        if (items.length) return { items, hasMore: true };
+        if (page > 1) return { items: [], hasMore: false };
+      } catch {
+        // Fall through to the home page.
+      }
+    }
+  } else {
+    await api?.body?.cancel();
+  }
+  if (page > 1) return { items: [], hasMore: false };
+  // The www home page sometimes answers with a browser check; language mirrors serve the same listing.
+  let lastStatus = 0;
+  let blocked = false;
+  for (const home of PORNHUB_HOME_ORIGINS) {
+    let listing;
+    try {
+      listing = await fetchText("pornhub", new URL("/", home), fetchImpl, signal);
+    } catch (err) {
+      if (err instanceof ImportLinkError && /verifikasi browser/.test(err.message)) { blocked = true; continue; }
+      continue;
+    }
+    lastStatus = listing.status;
+    if (listing.blocked) { blocked = true; continue; }
+    if (listing.status !== 200) continue;
+    const items = extractImportedLinks("pornhub", listing.body);
+    if (items.length) return { items, hasMore: false };
+    if (/viewkey=/i.test(listing.body)) return { items, hasMore: false };
+    blocked = true;
+  }
+  if (blocked) throw blockedError("pornhub");
+  throw new ImportLinkError("Pornhub mengembalikan HTTP " + lastStatus + ".");
+}
+
+/** Xvideos refuses the site's server; its Spanish mirror serves the same public listings. */
+async function xvideosPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  const path = page === 1 ? "/" : "/new/" + (page - 1);
+  let listing = await fetchText("xvideos", new URL(path, XVIDEOS_LISTING_ORIGIN), fetchImpl, signal).catch(() => null);
+  if (!listing || listing.status !== 200 || listing.blocked || !/\/video[.\d]/i.test(listing.body)) {
+    const retry = await fetchText("xvideos", new URL(path, XVIDEOS_LISTING_ORIGIN), fetchImpl, signal).catch(() => null);
+    if (retry && retry.status === 200 && !retry.blocked && /\/video[.\d]/i.test(retry.body)) listing = retry;
+    else if (!listing) listing = retry;
+  }
+  if (!listing) throw blockedError("xvideos");
+  if (listing.status !== 200 || listing.blocked) {
+    listing = await fetchText("xvideos", new URL(page === 1 ? "/" : "/new/" + (page - 1), LINK_IMPORT_SOURCES.xvideos.origin), fetchImpl, signal);
+  }
+  if (listing.status === 404 && page > 1) return { items: [], hasMore: false };
+  if (listing.blocked) throw blockedError("xvideos");
+  if (listing.status !== 200) throw new ImportLinkError("Xvideos mengembalikan HTTP " + listing.status + ".");
+  const items = extractImportedLinks("xvideos", listing.body);
+  // A real listing whose videos are all filtered out is not a block.
+  if (!items.length && !/href=["'][^"']*\/video[.\d]/i.test(listing.body)) throw blockedError("xvideos");
+  return { items, hasMore: true };
 }
 
 export async function importLinkPage(source: LinkImportSource, page: number, fetchImpl: FetchPage = (url, init) => fetch(url, init)) {
   const label = LINK_IMPORT_SOURCES[source].label;
-  const signal = AbortSignal.timeout(12_000);
-  async function readHome() {
-    const home = new URL(LINK_IMPORT_SOURCES[source].origin);
-    const result = await readListing(source, 1, await fetchPage(source, home, fetchImpl, signal));
-    return { items: result.items, hasMore: false };
-  }
+  const signal = AbortSignal.timeout(25_000);
   try {
-    const response = await fetchPage(source, pageUrl(source, page), fetchImpl, signal);
-    if (source === "avtub" && response.status === 404) {
-      await response.body?.cancel();
-      const listing = new URL(page === 1 ? "/" : "/page/" + page + "/", LINK_IMPORT_SOURCES.avtub.origin);
-      return await readListing(source, page, await fetchPage(source, listing, fetchImpl, signal));
+    switch (source) {
+      case "eporner": return await epornerPage(page, fetchImpl, signal);
+      case "avtub": return await avtubPage(page, fetchImpl, signal);
+      case "pornhub": return await pornhubPage(page, fetchImpl, signal);
+      case "xvideos": return await xvideosPage(page, fetchImpl, signal);
     }
-    if (response.status === 404 && page === 1) {
-      await response.body?.cancel();
-      return await readHome();
-    }
-    if (source === "xvideos") return await readListing(source, page, response);
-    if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 404 && page > 1) return { items: [], hasMore: false };
-      throw new ImportLinkError(label + " mengembalikan HTTP " + response.status + ".");
-    }
-
-    const body = await readPage(response);
-    const { rows, totalPages } = recordsFromJson(source, body);
-    const pages = totalPages || Number(response.headers.get("x-wp-totalpages")) || 0;
-    if (page === 1 && !rows.length && !pages) return await readHome();
-    return { items: itemsFromRecords(source, rows), hasMore: pages > 0 ? page < pages : rows.length > 0 };
   } catch (err) {
     if (err instanceof ImportLinkError) throw err;
-    if (err instanceof SyntaxError) throw new ImportLinkError("Format daftar video dari " + label + " tidak terbaca.");
     throw new ImportLinkError("Gagal mengambil daftar link dari " + label + ".");
   }
 }

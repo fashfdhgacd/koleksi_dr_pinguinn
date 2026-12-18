@@ -91,6 +91,9 @@ export function uploadSearchDomains(target: LinkUploadTarget): string[] {
     .concat(hosts.flatMap((host) => host.domains.slice(1)));
 }
 
+/** Xvideos language mirrors that list the same videos with the same /video.<id>/ paths. */
+export const XVIDEOS_MIRROR_HOSTS: ReadonlySet<string> = new Set(["www.xvideos.es", "www.xv-ru.com"]);
+
 export function isLinkImportSource(value: unknown): value is LinkImportSource {
   return typeof value === "string" && Object.hasOwn(LINK_IMPORT_SOURCES, value);
 }
@@ -123,6 +126,10 @@ export function normalizeImportedLink(source: LinkImportSource, raw: unknown, ti
   } catch {
     return null;
   }
+  if (source === "xvideos" && url.protocol === "https:" && XVIDEOS_MIRROR_HOSTS.has(url.hostname) && !url.username && !url.password && !url.port) {
+    // Mirror listings (for example www.xvideos.es) use the same video paths.
+    url.hostname = "www.xvideos.com";
+  }
   if (!isLinkImportOrigin(source, url) || cloneBlockReason((decodeLinkText(title) + " " + path).normalize("NFKC").replace(/[-_]+/g, " "))) return null;
 
   let id: string;
@@ -146,6 +153,10 @@ export function normalizeImportedLink(source: LinkImportSource, raw: unknown, ti
       const match = /^\/video(?:\.[a-z0-9]{4,64}|\d{4,20})(?:\/|$)/i.exec(path);
       if (!match) return null;
       id = match[0].replace(/\/$/, "");
+      // Listing links may carry player/thumb segments: /video.<id>/60969756/0/<slug>.
+      // The normal video page URL is /video.<id>/<slug>.
+      const full = /^(\/video\.[a-z0-9]{4,64})\/(?:\d{1,20}|THUMBNUM)\/(?:\d{1,20}|THUMBNUM)\/([^/]+)\/?$/i.exec(path);
+      if (full) canonical.pathname = full[1] + "/" + full[2];
       break;
     }
     case "avtub": {
