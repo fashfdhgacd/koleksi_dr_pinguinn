@@ -116,6 +116,7 @@ export function Header({
   }
 
   return (
+    <>
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6">
         <Link
@@ -191,8 +192,13 @@ export function Header({
           // overflow-anchor:none — without it the browser's scroll anchoring
           // compensates for the collapsed row's height change by shifting
           // scrollY, which re-triggers this toggle and makes the nav oscillate.
-          "mx-auto max-w-[1600px] overflow-hidden px-3 [overflow-anchor:none] transition-[max-height,opacity] duration-200 ease-out sm:px-6",
-          navHidden ? "max-h-0 opacity-0" : "max-h-20 opacity-100",
+          // The row is absolutely positioned under the top bar (out of flow) and a same-height
+          // spacer right after the sticky header reserves its place at the top of the page.
+          // Collapsing/expanding it on scroll therefore never changes the layout above <main>,
+          // which used to register ~0.06 CLS per toggle (Core Web Vitals CLS).
+          "absolute inset-x-0 top-full border-b border-border bg-background/95 backdrop-blur-md",
+          "transition-[opacity,visibility] duration-200 ease-out",
+          navHidden ? "invisible opacity-0" : "visible opacity-100",
         )}
         aria-label={localText("Navigasi cepat")}
         // Clipped chips must leave the tab order and AT tree while hidden.
@@ -264,6 +270,11 @@ export function Header({
         </ul>
       </nav>}
     </header>
+    {!onWatchPage ? (
+      // Reserves the quick-nav row's height in normal flow (the row itself is an overlay).
+      <div aria-hidden="true" data-quicknav-spacer="" className="h-14" />
+    ) : null}
+    </>
   );
 }
 
