@@ -119,7 +119,7 @@ test("reads a public first listing when the feed is empty, while honoring next-p
     assert.equal(url.pathname, "/");
     return new Response('<a href="/view_video.php?viewkey=phSample123">Video</a>');
   }));
-  assert.deepEqual(calls, ["/webmasters/search", "/"]);
+  assert.deepEqual(calls, ["/sitemaps.xml", "/webmasters/search", "/"]);
   assert.deepEqual(result.items.map((item) => item.url), [fixture.pornhub]);
   assert.equal(result.hasMore, false);
 
@@ -268,7 +268,7 @@ test("stops at access or rate limits and redirects outside the selected site", a
     challengeCalls++;
     return new Response("<html></html>", { headers: { "cf-mitigated": "challenge" } });
   })), /Pornhub memblokir permintaan otomatis|meminta verifikasi browser/);
-  assert.equal(challengeCalls, 4); // API, then www home page and two language mirrors.
+  assert.equal(challengeCalls, 5); // Sitemap index, API, then www home page and two language mirrors.
 });
 
 const epornerChallenge = '<!doctype html><html><head><meta charset="utf-8"><title>.</title><script>(function(){var k=23;})();</script></head></html>';
@@ -327,7 +327,7 @@ test("Pornhub falls back to its home page listing when the webmasters API redire
     if (url.pathname === "/webmasters/search") return new Response(null, { status: 302, headers: { location: "/" } });
     return new Response('<a href="/view_video.php?viewkey=phSample123">Video</a><a href="/view_video.php?viewkey=phSample456">Two</a>');
   });
-  assert.deepEqual(calls, ["/webmasters/search", "/", "/"]);
+  assert.deepEqual(calls, ["/sitemaps.xml", "/webmasters/search", "/", "/"]);
   assert.deepEqual(result.items.map((item) => item.url), [fixture.pornhub, "https://www.pornhub.com/view_video.php?viewkey=phSample456"]);
   assert.equal(result.hasMore, false);
   assert.deepEqual(await importLinkPage("pornhub", 2, async (input) => new URL(input).pathname === "/webmasters/search"
@@ -376,4 +376,36 @@ test("pasted Xvideos links from a mirror or with player segments become normal v
     "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde");
   assert.equal(normalizeImportedLink("xvideos", "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde")?.url,
     "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde");
+});
+
+test("Pornhub reads its public video sitemaps, newest first, when the webmasters API redirects away", async () => {
+  const calls = [];
+  const challenge = '<html><head><script type="text/javascript"><!-- function leastFactor(n) { return n; } --><\/script></head></html>';
+  const entry = (key, date, title = "Sample " + key) =>
+    '<url><loc>https://www.pornhub.com/view_video.php?viewkey=' + key + '</loc><video:video><video:title>' + title +
+    '</video:title><video:publication_date>' + date + '</video:publication_date></video:video></url>';
+  const bulk = (prefix, count) => Array.from({ length: count }, (_, i) =>
+    entry(prefix + String(i).padStart(6, "0"), "2026-12-" + String(10 + (i % 5)).padStart(2, "0") + "T00:00:00+00:00")).join("");
+  const fetchPage = async (input) => {
+    const url = new URL(input);
+    calls.push(url.pathname);
+    if (url.pathname === "/webmasters/search") return new Response(null, { status: 302, headers: { location: "/" } });
+    if (url.pathname === "/") return new Response('<a href="/view_video.php?viewkey=phSample123">Home</a>');
+    if (url.pathname === "/sitemaps.xml") return new Response('<sitemapindex><sitemap><loc>https://www.pornhub.com/sitemap_g_vids303.xml</loc></sitemap>' +
+      '<sitemap><loc>https://www.pornhub.com/sitemap_g_vids304.xml</loc></sitemap><sitemap><loc>https://www.pornhub.com/sitemap_g_shorties1.xml</loc></sitemap></sitemapindex>');
+    if (url.pathname === "/sitemap_g_vids304.xml") return new Response(challenge);
+    if (url.pathname === "/sitemap_g_vids303.xml") return new Response('<urlset>' + entry("newest00001", "2026-12-18T05:00:00+00:00") +
+      entry("blocked0002", "2026-12-17T05:00:00+00:00", "Hidden cam") + bulk("bulk", 250) + '</urlset>');
+    return new Response(null, { status: 404 });
+  };
+  const first = await importLinkPage("pornhub", 1, fetchPage);
+  assert.deepEqual(calls, ["/sitemaps.xml", "/sitemap_g_vids304.xml", "/sitemap_g_vids303.xml"]);
+  assert.equal(first.items.length, 100);
+  assert.equal(first.items[0].url, "https://www.pornhub.com/view_video.php?viewkey=newest00001");
+  assert.ok(first.items.every((item) => /^https:\/\/www\.pornhub\.com\/view_video\.php\?viewkey=[a-z0-9]+$/.test(item.url)));
+  assert.ok(!first.items.some((item) => item.url.includes("blocked0002")));
+  assert.equal(first.hasMore, true);
+  const third = await importLinkPage("pornhub", 3, fetchPage);
+  assert.equal(third.items.length, 51);
+  assert.equal(third.hasMore, false);
 });
