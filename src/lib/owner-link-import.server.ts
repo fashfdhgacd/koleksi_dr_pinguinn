@@ -223,34 +223,93 @@ async function epornerPage(page: number, fetchImpl: FetchPage, signal: AbortSign
   return await epornerSitemapPage(page, fetchImpl, signal);
 }
 
+type SitemapText = { status: number; body: string; blocked: boolean };
+
+/** Edge cache of Pornhub sitemap files that were served normally, reused when Pornhub answers with a browser check. */
+async function pornhubSitemapCache(): Promise<Cache | null> {
+  try {
+    const store = (globalThis as { caches?: { default?: Cache } }).caches;
+    return store?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const pornhubCacheKey = (url: URL) => new Request("https://koleksidrpinguin.com/__owner-import/pornhub-sitemap?u=" + encodeURIComponent(url.href));
+
+/**
+ * Reads a public Pornhub sitemap. Pornhub sometimes answers the site's server with a browser check (HTTP 200);
+ * the check is never solved. Instead the same public URL is requested again, and if it still fails, the last
+ * copy that Pornhub served normally (kept in the edge cache for a day) is used.
+ */
+async function pornhubSitemapText(url: URL, fetchImpl: FetchPage, signal: AbortSignal, limit: number): Promise<SitemapText> {
+  let last: SitemapText = { status: 0, body: "", blocked: false };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      last = await fetchText("pornhub", url, fetchImpl, signal, limit);
+    } catch {
+      if (signal.aborted) break;
+      last = { status: 0, body: "", blocked: false };
+      continue;
+    }
+    if (last.status === 200 && !last.blocked) {
+      const cache = await pornhubSitemapCache();
+      if (cache) {
+        try {
+          await cache.put(pornhubCacheKey(url), new Response(last.body, { headers: { "content-type": "text/xml", "cache-control": "max-age=86400" } }));
+        } catch {
+          /* cache optional */
+        }
+      }
+      return last;
+    }
+    if (last.status === 404) return last;
+  }
+  const cache = await pornhubSitemapCache();
+  if (cache) {
+    try {
+      const hit = await cache.match(pornhubCacheKey(url));
+      if (hit) return { status: 200, body: await hit.text(), blocked: false };
+    } catch {
+      /* cache optional */
+    }
+  }
+  return last;
+}
+
+const PORNHUB_SITEMAP_ORIGINS = ["https://www.pornhub.com", "https://de.pornhub.com"];
+
 /** Pornhub's public video sitemaps (listed in /sitemaps.xml) stay readable for the site's server. */
 async function pornhubSitemapPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
-  const index = await fetchText("pornhub", new URL("/sitemaps.xml", LINK_IMPORT_SOURCES.pornhub.origin), fetchImpl, signal);
-  if (index.status !== 200 || index.blocked) return null;
-  const files = [...index.body.matchAll(/<loc>\s*(https:\/\/www\.pornhub\.com\/sitemap_g_vids(\d+)\.xml)\s*<\/loc>/gi)]
-    .map((match) => ({ url: match[1], number: Number(match[2]) }))
-    .sort((a, b) => b.number - a.number);
-  if (!files.length) return null;
   const rows = new Map<string, { item: ImportedLink; date: string }>();
-  // The newest file can briefly answer with a browser check; then the next newest file is used instead.
-  let used = 0;
-  for (const file of files.slice(0, 3)) {
-    if (used >= 1 && rows.size >= PAGE_SIZE * 3) break;
-    const sitemap = await fetchText("pornhub", new URL(file.url), fetchImpl, signal, SITEMAP_BYTES).catch(() => null);
-    if (!sitemap || sitemap.status !== 200 || sitemap.blocked) continue;
-    const pattern = /<loc>\s*(https:\/\/www\.pornhub\.com\/view_video\.php\?viewkey=[^<\s]+)\s*<\/loc>(?:\s*<video:video>([\s\S]*?)<\/video:video>)?/gi;
-    let found = 0;
-    for (const match of sitemap.body.matchAll(pattern)) {
-      const meta = match[2] ?? "";
-      const title = decodeXml(/<video:title>([^<]*)</i.exec(meta)?.[1] ?? "");
-      const date = /<video:publication_date>([^<]*)</i.exec(meta)?.[1] ?? "";
-      const item = normalizeImportedLink("pornhub", decodeXml(match[1]), title);
-      if (!item) continue;
-      found++;
-      const previous = rows.get(item.key);
-      if (!previous || date > previous.date) rows.set(item.key, { item, date });
+  // The German mirror publishes the same public sitemaps and often answers normally while www shows a browser check.
+  for (const origin of PORNHUB_SITEMAP_ORIGINS) {
+    const index = await pornhubSitemapText(new URL("/sitemaps.xml", origin), fetchImpl, signal, PAGE_BYTES);
+    if (index.status !== 200 || index.blocked) continue;
+    const files = [...index.body.matchAll(/<loc>\s*(https:\/\/(?:www|de)\.pornhub\.com\/sitemap_g_vids(\d+)\.xml)\s*<\/loc>/gi)]
+      .map((match) => ({ url: match[1], number: Number(match[2]) }))
+      .sort((a, b) => b.number - a.number);
+    // The newest file can briefly answer with a browser check; then the next newest file is used instead.
+    let used = 0;
+    for (const file of files.slice(0, 3)) {
+      if (used >= 1 && rows.size >= PAGE_SIZE * 3) break;
+      const sitemap = await pornhubSitemapText(new URL(file.url), fetchImpl, signal, SITEMAP_BYTES).catch(() => null);
+      if (!sitemap || sitemap.status !== 200 || sitemap.blocked) continue;
+      const pattern = /<loc>\s*(https:\/\/(?:www|de)\.pornhub\.com\/view_video\.php\?viewkey=[^<\s]+)\s*<\/loc>(?:\s*<video:video>([\s\S]*?)<\/video:video>)?/gi;
+      let found = 0;
+      for (const match of sitemap.body.matchAll(pattern)) {
+        const meta = match[2] ?? "";
+        const title = decodeXml(/<video:title>([^<]*)</i.exec(meta)?.[1] ?? "");
+        const date = /<video:publication_date>([^<]*)</i.exec(meta)?.[1] ?? "";
+        const item = normalizeImportedLink("pornhub", decodeXml(match[1]).replace(/^https:\/\/de\.pornhub\.com\//i, "https://www.pornhub.com/"), title);
+        if (!item) continue;
+        found++;
+        const previous = rows.get(item.key);
+        if (!previous || date > previous.date) rows.set(item.key, { item, date });
+      }
+      if (found) used++;
     }
-    if (found) used++;
+    if (rows.size >= PAGE_SIZE) break;
   }
   if (!rows.size) return null;
   const sorted = [...rows.values()].sort((a, b) => b.date.localeCompare(a.date)).map((row) => row.item);
