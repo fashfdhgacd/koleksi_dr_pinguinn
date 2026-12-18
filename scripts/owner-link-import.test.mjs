@@ -116,10 +116,11 @@ test("reads a public first listing when the feed is empty, while honoring next-p
   const result = await importLinkPage("pornhub", 1, request((url) => {
     calls.push(url.pathname);
     if (url.pathname === "/webmasters/search") return Response.json({ videos: [] });
+    if (url.pathname === "/sitemaps.xml") return new Response(null, { status: 404 });
     assert.equal(url.pathname, "/");
     return new Response('<a href="/view_video.php?viewkey=phSample123">Video</a>');
   }));
-  assert.deepEqual(calls, ["/sitemaps.xml", "/webmasters/search", "/"]);
+  assert.deepEqual(calls, ["/sitemaps.xml", "/sitemaps.xml", "/webmasters/search", "/"]);
   assert.deepEqual(result.items.map((item) => item.url), [fixture.pornhub]);
   assert.equal(result.hasMore, false);
 
@@ -268,7 +269,7 @@ test("stops at access or rate limits and redirects outside the selected site", a
     challengeCalls++;
     return new Response("<html></html>", { headers: { "cf-mitigated": "challenge" } });
   })), /Pornhub memblokir permintaan otomatis|meminta verifikasi browser/);
-  assert.equal(challengeCalls, 5); // Sitemap index, API, then www home page and two language mirrors.
+  assert.equal(challengeCalls, 8); // Sitemap index tried twice on www and twice on the de mirror, API, then www home page and two language mirrors.
 });
 
 const epornerChallenge = '<!doctype html><html><head><meta charset="utf-8"><title>.</title><script>(function(){var k=23;})();</script></head></html>';
@@ -327,7 +328,7 @@ test("Pornhub falls back to its home page listing when the webmasters API redire
     if (url.pathname === "/webmasters/search") return new Response(null, { status: 302, headers: { location: "/" } });
     return new Response('<a href="/view_video.php?viewkey=phSample123">Video</a><a href="/view_video.php?viewkey=phSample456">Two</a>');
   });
-  assert.deepEqual(calls, ["/sitemaps.xml", "/webmasters/search", "/", "/"]);
+  assert.deepEqual(calls, ["/sitemaps.xml", "/sitemaps.xml", "/webmasters/search", "/", "/"]);
   assert.deepEqual(result.items.map((item) => item.url), [fixture.pornhub, "https://www.pornhub.com/view_video.php?viewkey=phSample456"]);
   assert.equal(result.hasMore, false);
   assert.deepEqual(await importLinkPage("pornhub", 2, async (input) => new URL(input).pathname === "/webmasters/search"
@@ -380,7 +381,7 @@ test("pasted Xvideos links from a mirror or with player segments become normal v
 
 test("Pornhub reads its public video sitemaps, newest first, when the webmasters API redirects away", async () => {
   const calls = [];
-  const challenge = '<html><head><script type="text/javascript"><!-- function leastFactor(n) { return n; } --><\/script></head></html>';
+  const challenge = '<html><head><script type="text/javascript"><!-- function leastFactor(n) { return n; } --></script></head></html>';
   const entry = (key, date, title = "Sample " + key) =>
     '<url><loc>https://www.pornhub.com/view_video.php?viewkey=' + key + '</loc><video:video><video:title>' + title +
     '</video:title><video:publication_date>' + date + '</video:publication_date></video:video></url>';
@@ -399,7 +400,7 @@ test("Pornhub reads its public video sitemaps, newest first, when the webmasters
     return new Response(null, { status: 404 });
   };
   const first = await importLinkPage("pornhub", 1, fetchPage);
-  assert.deepEqual(calls, ["/sitemaps.xml", "/sitemap_g_vids304.xml", "/sitemap_g_vids303.xml"]);
+  assert.deepEqual(calls, ["/sitemaps.xml", "/sitemap_g_vids304.xml", "/sitemap_g_vids304.xml", "/sitemap_g_vids303.xml"]);
   assert.equal(first.items.length, 100);
   assert.equal(first.items[0].url, "https://www.pornhub.com/view_video.php?viewkey=newest00001");
   assert.ok(first.items.every((item) => /^https:\/\/www\.pornhub\.com\/view_video\.php\?viewkey=[a-z0-9]+$/.test(item.url)));
@@ -408,4 +409,43 @@ test("Pornhub reads its public video sitemaps, newest first, when the webmasters
   const third = await importLinkPage("pornhub", 3, fetchPage);
   assert.equal(third.items.length, 51);
   assert.equal(third.hasMore, false);
+});
+
+test("Pornhub retries a sitemap that briefly shows a browser check, without solving it", async () => {
+  const challenge = '<html><head><script type="text/javascript"><!-- function leastFactor(n) { return n; } --></script></head></html>';
+  let indexCalls = 0;
+  const fetchPage = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/sitemaps.xml") {
+      indexCalls++;
+      return indexCalls === 1 ? new Response(challenge) : new Response('<sitemapindex><sitemap><loc>https://www.pornhub.com/sitemap_g_vids304.xml</loc></sitemap></sitemapindex>');
+    }
+    if (url.pathname === "/sitemap_g_vids304.xml") return new Response('<urlset>' + Array.from({ length: 120 }, (_, i) =>
+      '<url><loc>https://www.pornhub.com/view_video.php?viewkey=retry0' + String(i).padStart(5, "0") + '</loc><video:video><video:title>Sample</video:title>' +
+      '<video:publication_date>2026-12-18T0' + (i % 10) + ':00:00+00:00</video:publication_date></video:video></url>').join("") + '</urlset>');
+    return new Response(null, { status: 404 });
+  };
+  const result = await importLinkPage("pornhub", 1, fetchPage);
+  assert.equal(indexCalls, 2);
+  assert.equal(result.items.length, 100);
+  assert.equal(result.hasMore, true);
+});
+
+test("Pornhub uses the German mirror sitemaps when www keeps showing a browser check", async () => {
+  const challenge = '<html><head><script type="text/javascript"><!-- function leastFactor(n) { return n; } --></script></head></html>';
+  const hosts = [];
+  const fetchPage = async (input) => {
+    const url = new URL(input);
+    hosts.push(url.hostname + url.pathname);
+    if (url.hostname === "www.pornhub.com" && url.pathname.startsWith("/sitemap")) return new Response(challenge);
+    if (url.hostname === "de.pornhub.com" && url.pathname === "/sitemaps.xml") return new Response('<sitemapindex><sitemap><loc>https://de.pornhub.com/sitemap_g_vids269.xml</loc></sitemap></sitemapindex>');
+    if (url.hostname === "de.pornhub.com" && url.pathname === "/sitemap_g_vids269.xml") return new Response('<urlset>' + Array.from({ length: 150 }, (_, i) =>
+      '<url><loc>https://de.pornhub.com/view_video.php?viewkey=mirror' + String(i).padStart(5, "0") + '</loc><video:video><video:title>Beispiel</video:title>' +
+      '<video:publication_date>2026-12-18T0' + (i % 10) + ':00:00+00:00</video:publication_date></video:video></url>').join("") + '</urlset>');
+    return new Response(null, { status: 404 });
+  };
+  const result = await importLinkPage("pornhub", 1, fetchPage);
+  assert.deepEqual(hosts, ["www.pornhub.com/sitemaps.xml", "www.pornhub.com/sitemaps.xml", "de.pornhub.com/sitemaps.xml", "de.pornhub.com/sitemap_g_vids269.xml"]);
+  assert.equal(result.items.length, 100);
+  assert.ok(result.items.every((item) => /^https:\/\/www\.pornhub\.com\/view_video\.php\?viewkey=mirror\d+$/.test(item.url)));
 });
