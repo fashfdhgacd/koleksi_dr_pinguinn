@@ -267,7 +267,7 @@ async function botIngest(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const items: IngestItem[] = [];
   const seenReq = new Set<string>();
-  for (const raw of Array.isArray(body.items) ? body.items.slice(0, VIDEY_ANTREAN.backlogPause) : []) {
+  for (const raw of Array.isArray(body.items) ? body.items.slice(0, 1000) : []) {
     const r = (raw || {}) as Record<string, unknown>;
     const id = String(r.id || "").trim();
     if (!isVideyId(id) || seenReq.has(id.toLowerCase())) continue;
@@ -284,7 +284,9 @@ async function botIngest(body: Record<string, unknown>) {
   const now = Date.now();
   const manualRun = body.manualRun;
   const manual = typeof manualRun === "string";
-  if (manualRun !== undefined && (!manual || !(await claimManualBatch(db, manualRun, items.map((it) => it.id))))) {
+  // followUp: later ingest batches of the same manual run (already claimed by its first batch).
+  const followUp = manual && body.followUp === true;
+  if (manualRun !== undefined && (!manual || !(followUp ? await isManualRunActive(db, manualRun) : await claimManualBatch(db, manualRun, items.map((it) => it.id))))) {
     return json({ ok: false, error: "invalid_manual_run" }, 403);
   }
 
@@ -406,7 +408,7 @@ async function botIngest(body: Record<string, unknown>) {
     );
   }
   for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
-  return json({ ok: true, queued, flagged, blocked, dead, site, skipped, allowance });
+  return json({ ok: true, queued, flagged, blocked, dead, site, skipped, deferred, allowance });
 }
 
 /**
@@ -941,9 +943,6 @@ async function ownerSettings(body: Record<string, unknown>) {
 async function ownerStart() {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
-  if ((await counts(db)).pending >= VIDEY_ANTREAN.backlogPause) {
-    return json({ ok: false, error: "backlog" }, 409);
-  }
   const result = await dispatchVideyCollector(await createManualRun(db));
   return json(result, result.ok ? 202 : 502);
 }
