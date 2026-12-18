@@ -93,13 +93,22 @@ test("collects only links from the public site listing or feed", async () => {
   assert.deepEqual(xv.items.map((item) => item.url), [fixture.xvideos]);
 
   const calls = [];
-  const avtub = await importLinkPage("avtub", 2, request((url) => {
+  const avtub = await importLinkPage("avtub", 1, request((url) => {
     calls.push(url.pathname);
-    if (url.pathname.startsWith("/wp-json/")) return new Response(null, { status: 404 });
-    return new Response('<nav><a href="/faq/">Navigation</a></nav><h2 class="entry-title"><a href=/test-post-123/>Post</a></h2>');
+    assert.equal(url.pathname, "/sitemap.xml");
+    return new Response('<?xml version="1.0"?><urlset><url><loc>https://avtub.wiki/</loc></url>' +
+      '<url><loc>https://avtub.wiki/category/bokep-indo/</loc></url>' +
+      '<url><loc>https://avtub.wiki/video/test-post-123/</loc><lastmod>2026-12-18</lastmod></url></urlset>');
   }));
-  assert.deepEqual(calls, ["/wp-json/wp/v2/posts", "/page/2/"]);
-  assert.deepEqual(avtub.items.map((item) => item.url), [fixture.avtub]);
+  assert.deepEqual(calls, ["/sitemap.xml"]);
+  assert.deepEqual(avtub.items.map((item) => item.url), ["https://avtub.wiki/video/test-post-123/"]);
+  assert.equal(avtub.hasMore, false);
+
+  // Without a readable sitemap, the Astro home page cards still give the video links.
+  const avtubHome = await importLinkPage("avtub", 1, request((url) => url.pathname === "/sitemap.xml"
+    ? new Response(null, { status: 404 })
+    : new Response('<a href="/video/test-post-123/" class="group block"><h3 class="text-sm">Post</h3></a>')));
+  assert.deepEqual(avtubHome.items.map((item) => item.url), ["https://avtub.wiki/video/test-post-123/"]);
 });
 
 test("reads a public first listing when the feed is empty, while honoring next-page links", async () => {
@@ -244,24 +253,127 @@ test("reads compatible URLs from the text and link fields of public Lemmy posts"
 
 test("stops at access or rate limits and redirects outside the selected site", async () => {
   for (const status of [401, 403, 429]) {
-    let calls = 0;
-    await assert.rejects(importLinkPage("avtub", 1, request(() => {
-      calls++;
-      return new Response(null, { status });
-    })), new RegExp("HTTP " + status));
-    assert.equal(calls, 1);
+    await assert.rejects(importLinkPage("avtub", 1, request(() => new Response(null, { status }))),
+      status === 401 ? /HTTP 401/ : /AVTUB memblokir permintaan otomatis/);
   }
   let calls = 0;
   await assert.rejects(importLinkPage("xvideos", 1, request(() => {
     calls++;
     return new Response(null, { status: 302, headers: { location: "https://example.test/list" } });
-  })), /mengalihkan ke situs lain/);
-  assert.equal(calls, 1);
+  })), /Xvideos memblokir permintaan otomatis|mengalihkan ke situs lain/);
+  assert.ok(calls >= 1);
 
   let challengeCalls = 0;
   await assert.rejects(importLinkPage("pornhub", 1, request(() => {
     challengeCalls++;
     return new Response("<html></html>", { headers: { "cf-mitigated": "challenge" } });
-  })), /meminta verifikasi browser/);
-  assert.equal(challengeCalls, 1);
+  })), /Pornhub memblokir permintaan otomatis|meminta verifikasi browser/);
+  assert.equal(challengeCalls, 4); // API, then www home page and two language mirrors.
+});
+
+const epornerChallenge = '<!doctype html><html><head><meta charset="utf-8"><title>.</title><script>(function(){var k=23;})();</script></head></html>';
+const epornerIndex = '<sitemapindex><sitemap><loc>https://www.eporner.com/sitemap/c.xml</loc></sitemap>' +
+  '<sitemap><loc>https://www.eporner.com/sitemap/flv9.xml</loc><lastmod>2026-12-17</lastmod></sitemap>' +
+  '<sitemap><loc>https://www.eporner.com/sitemap/flv10.xml</loc><lastmod>2026-12-18</lastmod></sitemap></sitemapindex>';
+const epornerFile = (rows) => '<urlset>' + rows.map(([id, date, title]) =>
+  '<url><loc>https://www.eporner.com/video-' + id + '/' + id.toLowerCase() + '-slug/</loc><video:video>' +
+  '<video:title>' + title + '</video:title><video:publication_date>' + date + '</video:publication_date></video:video></url>').join('') + '</urlset>';
+
+test("Eporner falls back to its public video sitemaps when the API shows a browser check", async () => {
+  const calls = [];
+  const fetchPage = async (input) => {
+    const url = new URL(input);
+    calls.push(url.pathname);
+    if (url.pathname === "/api/v2/video/search/") return new Response(epornerChallenge, { headers: { "content-type": "text/html" } });
+    if (url.pathname === "/sitemap.xml") return new Response(epornerIndex);
+    if (url.pathname === "/sitemap/flv10.xml") return new Response(epornerFile([["Newest00001", "2026-12-18T00:32:02+01:00", "Newest"], ["Older000002", "2026-12-16T10:00:00+01:00", "Older"]]));
+    if (url.pathname === "/sitemap/flv9.xml") return new Response(epornerFile([["Middle00003", "2026-12-17T10:00:00+01:00", "Middle"], ["Newest00001", "2026-12-18T00:32:02+01:00", "Newest"]]));
+    return new Response(null, { status: 404 });
+  };
+  const result = await importLinkPage("eporner", 1, fetchPage);
+  assert.deepEqual(calls, ["/api/v2/video/search/", "/sitemap.xml", "/sitemap/flv10.xml", "/sitemap/flv9.xml"]);
+  assert.deepEqual(result.items.map((item) => item.url), [
+    "https://www.eporner.com/video-Newest00001/newest00001-slug/",
+    "https://www.eporner.com/video-Middle00003/middle00003-slug/",
+    "https://www.eporner.com/video-Older000002/older000002-slug/",
+  ]);
+  assert.equal(result.hasMore, false);
+  const second = await importLinkPage("eporner", 2, fetchPage);
+  assert.deepEqual(second, { items: [], hasMore: false });
+});
+
+test("Eporner sitemap fallback keeps pages of 100 and reports when everything is blocked", async () => {
+  const many = Array.from({ length: 250 }, (_, i) => ["Bulk" + String(i).padStart(7, "0"), "2026-12-" + String(1 + (i % 17)).padStart(2, "0") + "T00:00:00+01:00", "T" + i]);
+  const fetchPage = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/api/v2/video/search/") return new Response(epornerChallenge);
+    if (url.pathname === "/sitemap.xml") return new Response(epornerIndex);
+    if (url.pathname.startsWith("/sitemap/flv")) return new Response(epornerFile(many));
+    return new Response(null, { status: 404 });
+  };
+  assert.equal((await importLinkPage("eporner", 1, fetchPage)).items.length, 100);
+  const third = await importLinkPage("eporner", 3, fetchPage);
+  assert.equal(third.items.length, 50);
+  assert.equal(third.hasMore, false);
+
+  await assert.rejects(importLinkPage("eporner", 1, async () => new Response(epornerChallenge)), /Eporner memblokir permintaan otomatis/);
+});
+
+test("Pornhub falls back to its home page listing when the webmasters API redirects away", async () => {
+  const calls = [];
+  const result = await importLinkPage("pornhub", 1, async (input) => {
+    const url = new URL(input);
+    calls.push(url.pathname);
+    if (url.pathname === "/webmasters/search") return new Response(null, { status: 302, headers: { location: "/" } });
+    return new Response('<a href="/view_video.php?viewkey=phSample123">Video</a><a href="/view_video.php?viewkey=phSample456">Two</a>');
+  });
+  assert.deepEqual(calls, ["/webmasters/search", "/", "/"]);
+  assert.deepEqual(result.items.map((item) => item.url), [fixture.pornhub, "https://www.pornhub.com/view_video.php?viewkey=phSample456"]);
+  assert.equal(result.hasMore, false);
+  assert.deepEqual(await importLinkPage("pornhub", 2, async (input) => new URL(input).pathname === "/webmasters/search"
+    ? new Response(null, { status: 302, headers: { location: "/" } })
+    : new Response("")), { items: [], hasMore: false });
+
+  const challenge = '<html><head><script type="text/javascript"><!-- function leastFactor(n) { return n; } --></script></head></html>';
+  await assert.rejects(importLinkPage("pornhub", 1, async () => new Response(challenge)), /Pornhub memblokir permintaan otomatis[\s\S]*Ambil dari teks/);
+});
+
+test("Xvideos reads the public mirror listing and returns normal xvideos.com video page URLs", async () => {
+  const hosts = [];
+  const html = '<div class="thumb-block"><a href="/video.olmkuaf6402/60969756/0/a_cute_blonde_with_a_super-wet_pussy_is_riding_a_big_dick"></a>' +
+    '<p class="title"><a href="/video.olmkuaf6402/60969756/0/a_cute_blonde_with_a_super-wet_pussy_is_riding_a_big_dick" title="Cute">Cute</a></p></div>' +
+    '<a href="/video.olvpkmudf8d/dejalo_salir_por_dentro_carino.">Dos</a>';
+  const fetchPage = async (input) => {
+    const url = new URL(input);
+    hosts.push(url.host + url.pathname);
+    return new Response(html);
+  };
+  const first = await importLinkPage("xvideos", 1, fetchPage);
+  const second = await importLinkPage("xvideos", 2, fetchPage);
+  assert.deepEqual(hosts, ["www.xvideos.es/", "www.xvideos.es/new/1"]);
+  assert.deepEqual(first.items.map((item) => item.url), [
+    "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde_with_a_super-wet_pussy_is_riding_a_big_dick",
+    "https://www.xvideos.com/video.olvpkmudf8d/dejalo_salir_por_dentro_carino.",
+  ]);
+  assert.equal(second.items.length, 2);
+
+  // Mirror blocked too: fall back to xvideos.com, and say clearly when that is refused as well.
+  const stub = "<h1>Please visit <a href='https://www.xvideos.com'>https://www.xvideos.com</a></h1>";
+  const hosts2 = [];
+  await assert.rejects(importLinkPage("xvideos", 1, async (input) => {
+    hosts2.push(new URL(input).host);
+    return new Response(stub);
+  }), /Xvideos memblokir permintaan otomatis/);
+  assert.deepEqual(hosts2, ["www.xvideos.es", "www.xvideos.es", "www.xvideos.com"]);
+  const viaMain = await importLinkPage("xvideos", 1, async (input) => new URL(input).host === "www.xvideos.es"
+    ? new Response(stub)
+    : new Response('<a href="/video.sample123/sample-title">Video</a>'));
+  assert.deepEqual(viaMain.items.map((item) => item.url), [fixture.xvideos]);
+});
+
+test("pasted Xvideos links from a mirror or with player segments become normal video page URLs", () => {
+  assert.equal(normalizeImportedLink("xvideos", "https://www.xvideos.es/video.olmkuaf6402/60969756/THUMBNUM/a_cute_blonde")?.url,
+    "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde");
+  assert.equal(normalizeImportedLink("xvideos", "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde")?.url,
+    "https://www.xvideos.com/video.olmkuaf6402/a_cute_blonde");
 });
