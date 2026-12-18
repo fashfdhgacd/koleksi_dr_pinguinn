@@ -223,8 +223,45 @@ async function epornerPage(page: number, fetchImpl: FetchPage, signal: AbortSign
   return await epornerSitemapPage(page, fetchImpl, signal);
 }
 
-/** Pornhub redirects its webmasters API to the home page for the site's server; the home page lists videos. */
+/** Pornhub's public video sitemaps (listed in /sitemaps.xml) stay readable for the site's server. */
+async function pornhubSitemapPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  const index = await fetchText("pornhub", new URL("/sitemaps.xml", LINK_IMPORT_SOURCES.pornhub.origin), fetchImpl, signal);
+  if (index.status !== 200 || index.blocked) return null;
+  const files = [...index.body.matchAll(/<loc>\s*(https:\/\/www\.pornhub\.com\/sitemap_g_vids(\d+)\.xml)\s*<\/loc>/gi)]
+    .map((match) => ({ url: match[1], number: Number(match[2]) }))
+    .sort((a, b) => b.number - a.number);
+  if (!files.length) return null;
+  const rows = new Map<string, { item: ImportedLink; date: string }>();
+  // The newest file can briefly answer with a browser check; then the next newest file is used instead.
+  let used = 0;
+  for (const file of files.slice(0, 3)) {
+    if (used >= 1 && rows.size >= PAGE_SIZE * 3) break;
+    const sitemap = await fetchText("pornhub", new URL(file.url), fetchImpl, signal, SITEMAP_BYTES).catch(() => null);
+    if (!sitemap || sitemap.status !== 200 || sitemap.blocked) continue;
+    const pattern = /<loc>\s*(https:\/\/www\.pornhub\.com\/view_video\.php\?viewkey=[^<\s]+)\s*<\/loc>(?:\s*<video:video>([\s\S]*?)<\/video:video>)?/gi;
+    let found = 0;
+    for (const match of sitemap.body.matchAll(pattern)) {
+      const meta = match[2] ?? "";
+      const title = decodeXml(/<video:title>([^<]*)</i.exec(meta)?.[1] ?? "");
+      const date = /<video:publication_date>([^<]*)</i.exec(meta)?.[1] ?? "";
+      const item = normalizeImportedLink("pornhub", decodeXml(match[1]), title);
+      if (!item) continue;
+      found++;
+      const previous = rows.get(item.key);
+      if (!previous || date > previous.date) rows.set(item.key, { item, date });
+    }
+    if (found) used++;
+  }
+  if (!rows.size) return null;
+  const sorted = [...rows.values()].sort((a, b) => b.date.localeCompare(a.date)).map((row) => row.item);
+  return slicePage(sorted, page);
+}
+
+/** Pornhub's public video sitemaps list the videos; the webmasters API and home page are fallbacks. */
 async function pornhubPage(page: number, fetchImpl: FetchPage, signal: AbortSignal) {
+  // The sitemaps come first: the webmasters API answers the site's server only intermittently (30 links per page).
+  const fromSitemap = await pornhubSitemapPage(page, fetchImpl, signal).catch(() => null);
+  if (fromSitemap && (fromSitemap.items.length || page > 1)) return fromSitemap;
   let api: Response | null = null;
   try {
     api = await fetchPage("pornhub", pageUrl("pornhub", page), fetchImpl, signal);
