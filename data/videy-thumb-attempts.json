@@ -1,7 +1,15 @@
 {
   "36ptjDm91": {
-    "fails": 76,
+    "fails": 77,
     "gave_up": true,
-    "updated": 1797613890
+    "updated": 1797617578
+  },
+  "eGC2ZZ0v1": {
+    "fails": 1,
+    "updated": 1797617535
+  },
+  "hUhkmjEr1": {
+    "fails": 1,
+    "updated": 1797617535
   }
 }
