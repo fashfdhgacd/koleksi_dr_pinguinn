@@ -179,11 +179,14 @@ export function CariExperience({
 function LandingPage() {
   // Child /halaman/N keeps this parent mounted. Hooks stay above the Outlet return
   // so the hook count does not change between /cari/<slug> and /cari/<slug>/halaman/N.
-  const matches = useMatches();
+  // Only whether a child /halaman/N page is showing. Selecting the boolean means a card tap
+  // (which changes the matches list) does not re-render this listing and all its cards
+  // before the watch page is ready, which slowed the tap response (INP).
+  const childPage = useMatches({ select: (ms) => ms.some((m) => String(m.routeId).includes("halaman")) });
   const { slug } = Route.useParams();
   const data = Route.useLoaderData();
   const navigate = useNavigate({ from: "/cari/$slug" });
-  if (matches.some((m) => String(m.routeId).includes("halaman"))) return <Outlet />;
+  if (childPage) return <Outlet />;
   return (
     <CariExperience
       slug={slug}
