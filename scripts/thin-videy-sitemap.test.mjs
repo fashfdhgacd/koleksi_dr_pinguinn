@@ -44,9 +44,9 @@ describe("thin Videy pages stay out of the watch sitemaps (all locales share the
     // SEO_KEEP_VIDEY ids that exist in the catalog (and are not blocked / gone) are still listed.
     const keptListed = [...keep].filter((id) => inMap.has(id)).length;
     assert.ok(keptListed >= 150, `kept Videy ids still in the sitemap: ${keptListed}`);
-    // The three auto-collected + caption-titled clips from the Antrean era are out.
+    // Auto-collected clips without a real descriptive title stay out; descriptive ones may be listed (19 Dec 2026).
     for (const it of items) {
-      if (shared.isVidey(it) && !keep.has(it.id) && thin.isAutoCollectedVideyDate(it.createdAt ?? it.date) && !it.ownerDescription && !it.ownerTitle) {
+      if (shared.isVidey(it) && !keep.has(it.id) && thin.isAutoCollectedVideyDate(it.createdAt ?? it.date) && !it.ownerDescription && !it.ownerTitle && !thin.isDescriptiveVideyTitle(it.title)) {
         assert.equal(inMap.has(it.id), false, `auto-collected Videy ${it.id} must not be in the sitemap`);
       }
     }

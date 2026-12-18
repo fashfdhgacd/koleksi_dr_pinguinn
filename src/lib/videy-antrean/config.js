@@ -56,20 +56,23 @@ export const VIDEY_ANTREAN = {
 };
 
 /**
+ * 19 Dec 2026: Doni removed the daily quantity cap ("sebanyak banyaknya gak ada batasan lagi").
+ * The owner's "Batas harian otomatis" now only pauses the schedule when set to 0.
+ * Safety limit kept: collecting pauses while `backlogPause` items wait for the owner's review,
+ * and one run adds at most `backlogPause` items (nothing goes live without approval anyway).
  * @param {{dailyCap: number, todayCount: number, pending: number, manual?: boolean, config?: typeof VIDEY_ANTREAN}} args
  * @returns {{allowed: number, reason: string}}
  */
 export function runAllowance({ dailyCap, todayCount, pending, manual = false, config = VIDEY_ANTREAN }) {
-  const cap = manual ? config.dailyCapMax : Math.max(0, Math.min(config.dailyCapMax, Math.floor(Number(dailyCap) || 0)));
-  const left = manual ? cap : Math.max(0, cap - Math.max(0, Math.floor(Number(todayCount) || 0)));
-  if (!left) return { allowed: 0, reason: cap ? "daily_cap" : "paused" };
-  if (Math.floor(Number(pending) || 0) >= config.backlogPause) return { allowed: 0, reason: "backlog" };
-  const perRun = manual ? cap : Math.ceil(cap / Math.max(1, config.runsPerDay));
-  const room = Math.max(0, config.backlogPause - Math.floor(Number(pending) || 0));
-  return { allowed: Math.min(left, perRun, room), reason: "" };
+  void todayCount;
+  const paused = !manual && Math.floor(Number(dailyCap) || 0) <= 0;
+  if (paused) return { allowed: 0, reason: "paused" };
+  const waiting = Math.max(0, Math.floor(Number(pending) || 0));
+  if (waiting >= config.backlogPause) return { allowed: 0, reason: "backlog" };
+  return { allowed: config.backlogPause - waiting, reason: "" };
 }
 
-/** Clamp the owner's "Batas per hari" value. */
+/** Clamp the owner's "Batas harian otomatis" value (0 = pause; any positive value = no daily limit). */
 /** @param {unknown} value @param {typeof VIDEY_ANTREAN} [config] */
 export function clampDailyCap(value, config = VIDEY_ANTREAN) {
   const n = Math.floor(Number(value));
@@ -109,12 +112,12 @@ export function rotateSources(sources, now = Date.now()) {
  * @param {{dailyCap: number, todayBySource?: Record<string, number>, runAllowed: number, sources?: typeof VIDEY_ANTREAN.sources, config?: typeof VIDEY_ANTREAN, now?: number}} args
  * @returns {{order: string[], budget: Record<string, number>, fair: number, ceiling: number}}
  */
-export function sourceBudgets({ dailyCap, todayBySource = {}, runAllowed, sources, config = VIDEY_ANTREAN, now = Date.now() }) {
+export function sourceBudgets({ dailyCap: _dailyCap, todayBySource: _todayBySource = {}, runAllowed, sources, config = VIDEY_ANTREAN, now = Date.now() }) {
   // Caller may already have rotated the list for this run; do not rotate a second time.
   const list = Array.isArray(sources) && sources.length ? [...sources] : rotateSources(config.sources, now);
   const ids = list.map((s) => s.id || s.name || "").filter(Boolean);
   const n = Math.max(1, ids.length);
-  const cap = Math.max(0, Math.floor(Number(dailyCap) || 0));
+  const cap = Math.max(0, Math.floor(Number(runAllowed) || 0));
   const fair = Math.ceil(cap / n);
   const ceiling = Math.max(fair, Math.floor(cap * (config.sourceCeiling ?? 0.4)));
   const run = Math.max(0, Math.floor(Number(runAllowed) || 0));
@@ -123,7 +126,7 @@ export function sourceBudgets({ dailyCap, todayBySource = {}, runAllowed, source
   /** @type {Record<string, number>} */
   const budget = {};
   for (const id of ids) {
-    const already = Math.max(0, Math.floor(Number(todayBySource[id]) || 0));
+    const already = 0; // no daily cap since 19 Dec 2026: earlier runs today do not reduce a source
     const take = Math.min(Math.max(0, fair - already), perRun, left);
     budget[id] = take;
     left -= take;
@@ -132,7 +135,7 @@ export function sourceBudgets({ dailyCap, todayBySource = {}, runAllowed, source
   // to a source that already used its share — that is how one channel used to dominate).
   for (const id of ids) {
     if (!left) break;
-    const already = Math.max(0, Math.floor(Number(todayBySource[id]) || 0));
+    const already = 0; // no daily cap since 19 Dec 2026: earlier runs today do not reduce a source
     const room = Math.max(0, fair - already - (budget[id] || 0));
     const take = Math.min(room, left);
     budget[id] += take;

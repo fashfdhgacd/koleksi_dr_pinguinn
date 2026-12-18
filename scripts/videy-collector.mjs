@@ -485,7 +485,7 @@ async function main() {
     dailyCap, today: 0, todayGay: 0, pending: 0, todayBySource: {}, channels: [], pendingIds: [],
     allowance: runAllowance({ dailyCap, todayCount: 0, pending: 0 }),
   } : await api("bot-state", runRequest);
-  console.log(`State: cap ${state.dailyCap}/day, today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
+  console.log(`State: no daily cap (setting ${state.dailyCap}, 0 = paused), today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
   // 0) Re-check recent Mati rows (Range-only 404s were often false deads) and restore live ones.
   const deadList = Array.isArray(state.deadIds) ? state.deadIds : [];
@@ -710,7 +710,8 @@ async function main() {
   if (toCheck.length) console.log(`  checked ${stats.checked} (alive ${stats.alive}, captioned among alive ${aliveItems.filter((i) => i.useCaption && isRealCaption(i.caption, i.id)).length})`);
 
   const gayRun = gayAllowance(allowed);
-  const gayLeft = Math.max(0, gayAllowance(state.dailyCap) - (Number(state.todayGay) || 0));
+  // No daily gay cap any more; the ~10% share of this run is the only reduction.
+  const gayLeft = gayRun;
   const taggedAlive = aliveItems.map((it) => ({
     ...it,
     caption: it.useCaption ? it.caption : "",
@@ -782,7 +783,7 @@ function finish(stats, state, items = []) {
   const deadRate = checkedFiles ? Math.round(((stats.dead + stats.broken) / checkedFiles) * 100) : 0;
   const lines = [
     "## Antrean Videy",
-    `- Antrean menunggu (sebelum pengumpulan): ${state.pending}, hari ini sudah masuk: ${state.today} dari ${state.dailyCap}`,
+    `- Antrean menunggu (sebelum pengumpulan): ${state.pending}, hari ini sudah masuk: ${state.today} (tanpa batas harian; jeda saat ${VIDEY_ANTREAN.backlogPause} menunggu)`,
     `- Cek ulang antrean: ${stats.pendingChecked} dicek, ${stats.pendingDead} mati dibuang`,
     `- Rescue Mati: ${stats.rescued} dikembalikan ke antrean`,
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,

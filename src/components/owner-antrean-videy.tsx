@@ -805,7 +805,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       <div className="rounded-xl border border-white/[0.07] bg-[#101214] p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="antrean-cap" className="text-[13px] font-medium text-zinc-200">
-            Batas harian otomatis
+            Batas harian otomatis (tanpa batas jumlah; 0 = jeda)
           </label>
           <input
             id="antrean-cap"
@@ -826,7 +826,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
             Simpan
           </button>
         </div>
-        <p className="mt-1.5 text-[12px] text-zinc-500">Hitungan ulang 07.00 WIB. Isi 0 untuk menjeda jadwal.</p>
+        <p className="mt-1.5 text-[12px] text-zinc-500">Tanpa batas jumlah per hari sejak 19 Des 2026. Isi 0 untuk menjeda jadwal. Pengumpulan berhenti sementara bila 1000 video menunggu diperiksa.</p>
         {data?.channels?.length ? (
           <details className="mt-2 text-[12px] text-zinc-500">
             <summary className="cursor-pointer text-zinc-400">Sumber ({data.channels.length})</summary>

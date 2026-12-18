@@ -66,6 +66,41 @@ export function isAutoCollectedVideyDate(raw: string | number | null | undefined
   return Number.isFinite(ms) && ms >= ANTREAN_VIDEY_START_MS;
 }
 
+/** Caption words that do not describe the video (generic feed filler and link leftovers). */
+const FILLER_WORDS = new Set(
+  (
+    "new update updates updated content contents video videos vid vids link links here watch full fullnya nonton " +
+    "klik click more lanjut cek check today tonight morning afternoon evening night good everyone sample post posted " +
+    "follow like share subscribe join grub grup group tele telegram channel dm pm bio profile akun account daily " +
+    "collection koleksi 18 porn adult slut nsfw xxx hd viral terbaru bokep videy indo the a an and or of to for in on " +
+    "is my me you your this that with from by at it its all only free"
+  ).split(/\s+/),
+);
+
+/** Link leftovers the title sanitizer can miss (mirror hosts, "?id", "v id", bare file names). */
+const LINK_LEFTOVER_RE =
+  /(?:\.(?:mp4|mov|webm)\b|\bv\s+id\b|\bid\s*[:=]|videy\.ec|videil|doodestream|slicedrv|blogspot|pages\.dev|\bcdn[-.]|\.(?:com|net|xyz|web|site)\b)/i;
+
+const SCHOOL_CUE_RE = /(?:\b(?:school|sekolah|seragam|siswa|siswi|pelajar|smp|sma|smk|bocil|bocah)\b|制服|学生)/iu;
+
+/** Words that describe the video, after removing generic prefixes, numbers, filler and link leftovers. */
+export function videyDescriptiveWords(title: string | null | undefined): number {
+  const rest = stripBrand(title).replace(GENERIC_PREFIX_RE, "");
+  return rest
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => /\p{L}{2,}/u.test(w) && !FILLER_WORDS.has(w.toLowerCase()) && !/\d/.test(w) && !(/[A-Z]/.test(w) && /[a-z]/.test(w) && w.length >= 7))
+    .length;
+}
+
+/** A real, descriptive title: not a placeholder/link, no link leftovers, >= 3 describing words. */
+export function isDescriptiveVideyTitle(title: string | null | undefined): boolean {
+  if (isPlaceholderVideyTitle(title) || isUrlishVideyTitle(title)) return false;
+  if (LINK_LEFTOVER_RE.test(stripBrand(title))) return false;
+  // School cues (incl. Japanese 制服 "school uniform") stay out of Google even when the minor filter cleared them.
+  if (SCHOOL_CUE_RE.test(stripBrand(title))) return false;
+  return videyDescriptiveWords(title) >= 3;
+}
+
 export type ThinVideyInput = {
   id: string;
   title?: string | null;
@@ -83,7 +118,10 @@ export function isThinVideyPage(input: ThinVideyInput): boolean {
   if (typeof input.description === "string" && input.description.trim()) return false;
   if (isPlaceholderVideyTitle(input.title) || isUrlishVideyTitle(input.title)) return true;
   if (input.ownerTitle) return false;
-  if (isAutoCollectedVideyDate(input.collectedAt)) return true;
+  // 19 Dec 2026 (Doni): approved Antrean Videy clips WITH a real descriptive title may be indexed
+  // (they carry the direct cdn.videy.co mp4 as video:content_loc). Auto-collected clips whose caption
+  // is generic ("New Update"), link leftovers, or too short stay thin/noindex, like numbered titles.
+  if (isAutoCollectedVideyDate(input.collectedAt)) return !isDescriptiveVideyTitle(input.title);
   return videyCaptionWords(input.title) < MIN_CAPTION_WORDS;
 }
 
