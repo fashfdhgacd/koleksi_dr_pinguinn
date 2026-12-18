@@ -63,7 +63,7 @@ export const SPOT_FIELDS: { key: SpotKey; label: string }[] = [
 ];
 
 export const AD_RULES_LABEL =
-  "Popunder hanya saat pengunjung mengetuk play di pemutar, bukan saat ganti kategori, pilih kartu, atau pindah halaman. Situs utama: video Videy ExoClick dulu, kalau diblokir TrafficStars di tap yang sama; video lainnya TrafficStars dulu, kalau diblokir ExoClick di tap yang sama (tetap 1 popunder per tap, tanpa Wynq). Videy maksimal 5 kali per video (tap putar pertama, lalu tap kontrol pemutar dengan jeda minimal 5 detik). Host lain 1 kali di tap pertama pemutar. Tidak ada batas harian per pengunjung. Tidak pernah di IndoAV.";
+  "Popunder hanya saat pengunjung mengetuk play di pemutar, bukan saat ganti kategori, pilih kartu, atau pindah halaman. Situs utama: di tap putar pertama tiap video, semua pemutar (termasuk Videy) selang-seling, sekali TrafficStars dulu, berikutnya ExoClick dulu, lalu ulang; kalau yang pertama diblokir, yang satunya dibuka di tap yang sama (tetap 1 popunder per tap, tanpa Wynq). Kalau ExoClick sudah 3 kali dalam 5 menit, TrafficStars dulu. Tap kontrol Videy berikutnya tetap ExoClick dulu, lalu TrafficStars. Videy maksimal 5 kali per video (tap putar pertama, lalu tap kontrol pemutar dengan jeda minimal 5 detik). Host lain 1 kali di tap pertama pemutar. Tidak ada batas harian per pengunjung. Tidak pernah di IndoAV.";
 
 const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
 const SPOT_RE = /^\d{1,12}$/;
