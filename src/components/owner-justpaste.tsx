@@ -18,7 +18,7 @@ import {
   mergeUsedIds,
   parseUsedIds,
   pickCopy,
-  selectVideos,
+  selectJustpasteBatch,
   serializeUsedIds,
   wibDateLabel,
   type JustpasteItem,
@@ -123,8 +123,8 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
 
   const date = wibDateLabel();
   const picked = useMemo(
-    () => selectVideos(catalog, count, usedIds, skipUsed),
-    [catalog, count, usedIds, skipUsed],
+    () => selectJustpasteBatch(catalog, count, usedIds, skipUsed, variation + 1),
+    [catalog, count, usedIds, skipUsed, variation],
   );
   const copy = useMemo(
     () => pickCopy({ count: picked.items.length || count, variation, date, items: picked.items }),
@@ -178,7 +178,7 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
 
   function nextVariation() {
     setVariation((n) => n + 1);
-    setNote("Teks pembuka diganti. Daftar videonya tetap.");
+    setNote("Judul dan pembuka diganti, dan separuh acak dari daftar video diacak ulang.");
   }
 
   function nextBatch() {
@@ -188,7 +188,7 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
       writeUsed(next);
     }
     setVariation((n) => n + 1);
-    setNote("Batch berikutnya: video yang belum dipakai, dengan teks yang berbeda.");
+    setNote("Batch berikutnya: video yang belum dipakai (separuh terbaru + separuh acak), dengan teks yang berbeda.");
   }
 
   function resetUsed() {
@@ -272,7 +272,7 @@ export function OwnerJustpaste({ secret }: { secret: string }) {
                   skipUsed && usedIds.length ? ` · ${usedIds.length} sudah dipakai di browser ini` : ""
                 }${picked.leftover ? ` · sisa ${picked.leftover} belum dipakai` : ""}${
                   poolTotal ? ` · dari ${Math.min(catalog.length, poolTotal)} judul publik` : ""
-                }.`}
+                }${picked.repeated ? " · semua video sudah pernah dipakai, jadi diulang secara acak" : ""}.`}
       </p>
 
       <div className="mt-3">

@@ -77,54 +77,50 @@ test("blockReason: minors, family, non-consent and ages are never posted; hijab/
   }
 });
 
-test("pickBatch: 38 newest never-posted + 12 popular, strong popular first, no duplicates", () => {
+
+test("pickBatch: 25 newest never-posted + 25 random from the other never-posted, no duplicates, no repeats", () => {
   const cat = catalog(300);
   const st = stats(cat);
   const state = emptyState();
   const pick = pickBatch(cat, st, state, { now: NOW, random: seeded(3) });
   assert.equal(pick.items.length, 50);
-  assert.equal(pick.newCount, 38);
-  assert.equal(pick.popularCount, 12);
+  assert.equal(pick.newCount, 25);
+  assert.equal(pick.randomCount, 25);
   assert.equal(new Set(pick.items.map((x) => x.id)).size, 50);
-  assert.equal(pick.items[0].kind, "popular");
-  const popularViews = pick.items.filter((x) => x.kind === "popular").map((x) => x.views);
-  assert.equal(pick.items[0].views, Math.max(...popularViews));
-  const fresh = pick.items.filter((x) => x.kind === "new").map((x) => x.id);
-  assert.deepEqual(fresh, cat.slice(0, 38).map((x) => x.id), "new videos are the newest, in order");
-  const pops = pick.items.map((x, i) => (x.kind === "popular" ? i : -1)).filter((i) => i > 0);
-  assert.ok(pops[0] <= 8 && pops[pops.length - 1] >= 40, `popular spread: ${pops}`);
+  const newest = cat.slice().sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 25).map((x) => x.id);
+  assert.deepEqual(pick.items.slice(0, 25).map((x) => x.id), newest, "first half is the 25 newest");
+  const other = pickBatch(cat, st, state, { now: NOW, random: seeded(4) });
+  assert.notDeepEqual(other.items.slice(25).map((x) => x.id), pick.items.slice(25).map((x) => x.id), "random half differs between runs");
 });
 
-test("pickBatch: new videos never repeat; popular ones wait out the cooldown", () => {
+test("pickBatch: posted videos are skipped while never-posted ones remain; repeats only when all were posted, then shuffled", () => {
   const cat = catalog(300);
   const st = stats(cat);
   const state = emptyState();
-  const seen = new Map();
+  const seen = new Set();
   let t = NOW;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const pick = pickBatch(cat, st, state, { now: t, random: seeded(10 + i) });
     for (const it of pick.items) {
-      if (it.kind === "new") assert.equal(seen.has(it.id), false, `new ${it.id} repeated`);
-      if (it.kind === "popular" && seen.has(it.id)) assert.fail(`popular ${it.id} repeated within the cooldown`);
-      seen.set(it.id, t);
+      assert.equal(seen.has(it.id), false, it.id + " repeated while unposted videos remain");
+      seen.add(it.id);
     }
     recordPost(state, { at: new Date(t).toISOString(), date: wibParts(t).date, slot: "s07" }, pick.items.map((x) => x.id), t);
     t += 3 * 3600_000;
   }
-  // after the cooldown a popular video may return
-  const later = NOW + (POPULAR_COOLDOWN_DAYS + 1) * 86_400_000;
-  const popularLeft = pickBatch(cat, st, state, { now: later, random: seeded(99) });
-  assert.ok(popularLeft.popularCount >= 12);
+  assert.equal(seen.size, 300);
+  const r1 = pickBatch(cat, st, state, { now: t, random: seeded(21) });
+  const r2 = pickBatch(cat, st, state, { now: t, random: seeded(22) });
+  assert.equal(r1.repeated, true);
+  assert.equal(r1.items.length, 50);
+  assert.notDeepEqual(r1.items.map((x) => x.id), r2.items.map((x) => x.id), "repeat batches are shuffled differently");
 });
 
-test("pickBatch: popular videos fill the post when new ones run short; too few means skip", () => {
-  const cat = catalog(120);
-  const st = stats(cat, 100);
-  const state = emptyState();
-  for (const it of cat.slice(0, 100)) state.lastPosted[it.id] = "2026-11-01";
-  const p = pickBatch(cat, st, state, { now: NOW, random: seeded(5) });
-  assert.equal(p.newCount, 20);
-  assert.equal(p.items.length, 50);
+test("pickBatch: placeholder titles only when real titles run out", () => {
+  const cat = catalog(120).map((it, i) => (i % 2 ? { ...it, title: "Koleksi Videy #" + (1000 + i) } : it));
+  const pick = pickBatch(cat, {}, emptyState(), { now: NOW, random: seeded(5) });
+  assert.equal(pick.items.length, 50);
+  assert.equal(pick.items.filter((x) => /^Koleksi Videy #/.test(x.title)).length, 0);
   const tiny = pickBatch(catalog(10), {}, emptyState(), { now: NOW, random: seeded(5) });
   assert.equal(tiny.items.length, 10);
 });

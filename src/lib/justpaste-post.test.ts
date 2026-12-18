@@ -27,6 +27,8 @@ import {
   pickCopy,
   plusMentions,
   selectVideos,
+  isPlaceholderTitle,
+  selectJustpasteBatch,
   serializeUsedIds,
   wibDateLabel,
   type JustpasteItem,
@@ -385,5 +387,112 @@ describe("fixed Justpaste tags", () => {
   it("keeps Doni's six tags in the required order and capitalization", () => {
     assert.deepEqual([...FIXED_TAGS], ["Doodstream", "bokep", "bokepindo", "Video", "porn", "viral"]);
     assert.equal(formatFixedTags(), "Doodstream, bokep, bokepindo, Video, porn, viral");
+  });
+});
+
+describe("Justpaste title priority and half-newest / half-random batches", () => {
+  const mk = (n: number, phEvery = 0) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: "v" + i,
+      title: phEvery && i % phEvery === 0 ? "Koleksi Videy #" + (4000 + i) : "Judul asli nomor " + i + " cewek",
+    }));
+
+  it("detects placeholder titles and keeps real ones", () => {
+    for (const x of [
+      "Koleksi Videy #0123 - koleksidrpinguin.com",
+      "Bokep Videy Indo 0786 - koleksidrpinguin.com",
+      "Videy Viral Terbaru 670 - koleksidrpinguin.com",
+      "Koleksi Dr. Pinguin Bokep 376 - koleksidrpinguin.com",
+      "Bokep Indo Pilihan abc123",
+      "",
+      "https://videil.com/?id=ZfzokPbk1",
+      "cdn.videy.co/LGDnuSQI1.mp4",
+      "rKqpkQ8p1",
+      "1000048972",
+    ]) assert.equal(isPlaceholderTitle(x, "other"), true, x);
+    assert.equal(isPlaceholderTitle("abc123XY1", "abc123XY1"), true);
+    for (const x of [
+      "Janda Pulang Dari Pasar - koleksidrpinguin.com",
+      "Bokep Videy Indo gangbang pacar - koleksidrpinguin.com",
+      "Koleksi Dr. Pinguin Toket Ping Menggeliat",
+      "Pacar_Nakal_Ngajakin_Main_Ke_Kosan.mp4",
+      "Nadira1",
+      "Heni_Chindo_Perawan",
+    ]) assert.equal(isPlaceholderTitle(x, "zz"), false, x);
+  });
+
+  it("a batch of 100 is 50 newest unused + 50 random from the rest, real titles only", () => {
+    const pool = mk(1000, 3);
+    const b = selectJustpasteBatch(pool, 100, [], true, 5);
+    assert.equal(b.items.length, 100);
+    assert.equal(b.newestCount, 50);
+    assert.equal(b.randomCount, 50);
+    assert.equal(b.placeholderCount, 0);
+    const real = pool.filter((x) => !isPlaceholderTitle(x.title, x.id));
+    assert.deepEqual(b.items.slice(0, 50).map((x) => x.id), real.slice(0, 50).map((x) => x.id));
+    const randomIds = b.items.slice(50).map((x) => x.id);
+    const newestReal = new Set(real.slice(0, 50).map((x) => x.id));
+    for (const id of randomIds) assert.equal(newestReal.has(id), false);
+    assert.equal(new Set(b.items.map((x) => x.id)).size, 100);
+    // the random half reaches beyond the newest part of the catalog
+    const pos = randomIds.map((id) => real.findIndex((x) => x.id === id));
+    assert.ok(Math.max(...pos) > 200, "random half comes from across the catalog");
+  });
+
+  it("Buat ulang (new seed) changes the random half; same seed is stable", () => {
+    const pool = mk(1000);
+    const a = selectJustpasteBatch(pool, 100, [], true, 1);
+    const same = selectJustpasteBatch(pool, 100, [], true, 1);
+    const b = selectJustpasteBatch(pool, 100, [], true, 2);
+    assert.deepEqual(a.items.map((x) => x.id), same.items.map((x) => x.id));
+    assert.deepEqual(a.items.slice(0, 50).map((x) => x.id), b.items.slice(0, 50).map((x) => x.id));
+    assert.notDeepEqual(a.items.slice(50).map((x) => x.id), b.items.slice(50).map((x) => x.id));
+  });
+
+  it("skips videos already used in this browser, batch after batch", () => {
+    const pool = mk(600, 4);
+    let used: string[] = [];
+    const seen = new Set<string>();
+    for (let k = 0; k < 4; k++) {
+      const b = selectJustpasteBatch(pool, 100, used, true, k + 1);
+      for (const it of b.items) {
+        assert.equal(seen.has(it.id), false, it.id + " repeated");
+        seen.add(it.id);
+      }
+      used = mergeUsedIds(used, b.items.map((x) => x.id));
+    }
+  });
+
+  it("placeholder titles only fill in when unused real-title videos are not enough", () => {
+    const pool = [
+      ...Array.from({ length: 30 }, (_, i) => ({ id: "p" + i, title: "Koleksi Videy #" + i })),
+      ...Array.from({ length: 80 }, (_, i) => ({ id: "r" + i, title: "Judul asli " + i + " tante" })),
+    ];
+    const b = selectJustpasteBatch(pool, 100, [], true, 3);
+    assert.equal(b.items.length, 100);
+    assert.equal(b.placeholderCount, 20);
+    assert.equal(b.items.slice(80).every((x) => isPlaceholderTitle(x.title, x.id)), true);
+    // used real titles are skipped, so placeholders fill the gap
+    const c = selectJustpasteBatch(pool, 50, pool.filter((x) => x.id.startsWith("r")).slice(0, 60).map((x) => x.id), true, 3);
+    assert.equal(c.items.filter((x) => x.id.startsWith("r")).length, 20);
+    assert.equal(c.placeholderCount, 30);
+  });
+
+  it("when every video was used, repeats are allowed but shuffled", () => {
+    const pool = mk(150);
+    const used = pool.map((x) => x.id);
+    const a = selectJustpasteBatch(pool, 100, used, true, 11);
+    const b = selectJustpasteBatch(pool, 100, used, true, 12);
+    assert.equal(a.repeated, true);
+    assert.equal(a.items.length, 100);
+    assert.notDeepEqual(a.items.map((x) => x.id), b.items.map((x) => x.id));
+    assert.notDeepEqual(a.items.map((x) => x.id), pool.slice(0, 100).map((x) => x.id));
+  });
+
+  it("titles are returned exactly as given; image rule unchanged", () => {
+    const pool = mk(200);
+    const b = selectJustpasteBatch(pool, 100, [], true, 9);
+    for (const it of b.items) assert.equal(it.title, pool.find((x) => x.id === it.id)?.title);
+    assert.equal(IMAGE_CAP, 36);
   });
 });

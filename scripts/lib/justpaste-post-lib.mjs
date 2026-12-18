@@ -8,7 +8,7 @@ import { reviewPendingReason, titleReviewReason } from "../../src/lib/catalog/re
 import { titleHold } from "../../src/lib/bot/title-hold.js";
 import { isLockedMinorId, lockedMinorReason } from "../../src/lib/catalog/minor-lock.js";
 import { isPlaceholderVideyTitle } from "../../src/lib/catalog/thin-videy.ts";
-import { FIXED_TAGS, cleanTitle, itemTheme } from "../../src/lib/justpaste-post.ts";
+import { FIXED_TAGS, cleanTitle, itemTheme, selectJustpasteBatch } from "../../src/lib/justpaste-post.ts";
 import { toEnglishTitle } from "./bluesky-english.mjs";
 import { englishBlockReason } from "./bluesky-post-lib.mjs";
 export { FIXED_TAGS };
@@ -246,7 +246,7 @@ export function interleave(first, fresh, popular) {
  * @param stats   {id: [views, duration, likes]} (src/lib/catalog/video-stats.json)
  */
 export function pickBatch(catalog, stats, state, { now = Date.now(), random = Math.random, total = VIDEOS_PER_POST, popularTarget = POPULAR_PER_POST, lane = "id" } = {}) {
-  const today = wibParts(now).date;
+  void popularTarget;
   const skipped = {};
   const seenTitle = new Set();
   const safe = [];
@@ -263,41 +263,26 @@ export function pickBatch(catalog, stats, state, { now = Date.now(), random = Ma
     seenTitle.add(key);
     safe.push({ ...it, index, views: Number(stats?.[it.id]?.[0]) || 0, ...(gloss ? { gloss } : {}) });
   });
-
-  const unposted = safe
-    .filter((it) => !state.lastPosted[it.id])
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || a.index - b.index);
-  const popularEligible = safe
-    .filter((it) => it.views > 0)
-    .filter((it) => {
-      const last = state.lastPosted[it.id];
-      return !last || daysSince(last, today) >= POPULAR_COOLDOWN_DAYS;
-    })
-    .sort((a, b) => b.views - a.views);
-
-  const freshWanted = Math.max(0, total - popularTarget);
-  const fresh = unposted.slice(0, freshWanted).map((it) => ({ ...it, kind: "new" }));
-  const taken = new Set(fresh.map((it) => it.id));
-  const pool = popularEligible.filter((it) => !taken.has(it.id)).slice(0, POPULAR_POOL);
-  // Not enough new videos: popular ones fill the post up to `total`.
-  const popular = shuffled(pool, random)
-    .slice(0, Math.max(0, total - fresh.length))
-    .map((it) => ({ ...it, kind: "popular" }))
-    .sort((a, b) => b.views - a.views);
-
-  // The strongest popular video leads (its title feeds the hook); else the newest one.
-  const first = popular.length ? popular.shift() : fresh.shift();
-  const ordered = first ? interleave(first, fresh, popular) : [];
-  const items = ordered.map((it) => ({
-    id: it.id, title: it.title, category: it.category, views: it.views, kind: it.kind,
+  // Newest first, then: half newest unposted + half random from the other unposted videos; videos already
+  // posted (state.lastPosted) are skipped while unposted ones remain; real titles before placeholders;
+  // once everything was posted, repeats are allowed but shuffled (owner, 18 Dec 2026).
+  const ordered = safe.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || a.index - b.index);
+  const seed = Math.floor(random() * 4294967296);
+  const batch = selectJustpasteBatch(ordered, total, Object.keys(state.lastPosted || {}), true, seed);
+  const newestIds = new Set(batch.items.slice(0, batch.newestCount).map((x) => x.id));
+  const items = batch.items.map((it) => ({
+    id: it.id, title: it.title, category: it.category, views: it.views, kind: newestIds.has(it.id) ? "new" : "random",
     ...(it.gloss ? { gloss: it.gloss } : {}),
     ...(typeof it.slug === "string" ? { slug: it.slug } : {}),
   }));
+  const unposted = ordered.filter((it) => !state.lastPosted[it.id]);
   return {
     items,
-    newCount: items.filter((x) => x.kind === "new").length,
-    popularCount: items.filter((x) => x.kind === "popular").length,
-    unpostedLeft: Math.max(0, unposted.length - items.filter((x) => x.kind === "new").length),
+    newCount: batch.newestCount,
+    popularCount: batch.randomCount,
+    randomCount: batch.randomCount,
+    repeated: batch.repeated,
+    unpostedLeft: Math.max(0, unposted.length - items.filter((x) => unposted.some((u) => u.id === x.id)).length),
     safeCount: safe.length,
     skipped,
   };

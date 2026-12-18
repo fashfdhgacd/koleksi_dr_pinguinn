@@ -212,7 +212,7 @@ async function main() {
     console.log("=== DRY RUN (tidak login, tidak posting) ===");
     console.log(`Judul    : ${copy.title}`);
     console.log(`Slot     : ${slot.label} · lane ${lane} · utm_content=${utm}`);
-    console.log(`Video    : ${picked.items.length} (baru ${picked.newCount}, populer ${picked.popularCount}) · gambar ${countImages(html)} · link ${urls}`);
+    console.log(`Video    : ${picked.items.length} (separuh terbaru ${picked.newCount}, acak ${picked.popularCount}) · gambar ${countImages(html)} · link ${urls}`);
     console.log(`Tag (${tags.length}) : ${tags.join(", ")}`);
     console.log(`Pembuka  : ${copy.intro}`);
     console.log(`Penutup  : ${copy.closing}`);
