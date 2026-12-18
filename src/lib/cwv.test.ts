@@ -12,7 +12,10 @@ test("quick-nav row is an overlay, so collapsing it on scroll cannot shift <main
   assert.match(header, /data-quicknav-spacer="" className="h-14"/);
   // Watch pages have no quick-nav row, so they get no spacer.
   assert.match(header, /\{!onWatchPage \? \(\s*(\/\/[^\n]*\n\s*)?<div aria-hidden="true" data-quicknav-spacer=""/);
-  // The collapse behaviour itself stays: hidden on scroll down, back on scroll up.
+  // Hidden on scroll down; comes back only near the top, so the overlay never covers cards mid-page.
+  assert.match(header, /<div className="mx-auto max-w-\[1600px\] px-3 sm:px-6">\s*<ul/);
+  assert.doesNotMatch(navClass, /border-b/);
+  assert.doesNotMatch(header, /apply\(false\);\s*\}\s*\}\);/);
   assert.match(header, /navHidden \? "invisible opacity-0" : "visible opacity-100"/);
   assert.match(header, /inert=\{navHidden\}/);
 });

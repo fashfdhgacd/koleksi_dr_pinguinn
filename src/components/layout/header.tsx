@@ -77,8 +77,10 @@ export function Header({
           acc.current = 0;
           apply(true);
         } else if (navHiddenRef.current && acc.current < -80) {
+          // CLS fix (Dec 18, 2026): the row is an overlay now, so bringing it back mid-page would
+          // cover the video cards under it. It only returns near the top (y < 80 above), where the
+          // spacer reserves its place. Scrolling up mid-page keeps it hidden.
           acc.current = 0;
-          apply(false);
         }
       });
     };
@@ -196,7 +198,7 @@ export function Header({
           // spacer right after the sticky header reserves its place at the top of the page.
           // Collapsing/expanding it on scroll therefore never changes the layout above <main>,
           // which used to register ~0.06 CLS per toggle (Core Web Vitals CLS).
-          "absolute inset-x-0 top-full border-b border-border bg-background/95 backdrop-blur-md",
+          "absolute inset-x-0 top-full bg-background/95 backdrop-blur-md",
           "transition-[opacity,visibility] duration-200 ease-out",
           navHidden ? "invisible opacity-0" : "visible opacity-100",
         )}
@@ -204,6 +206,7 @@ export function Header({
         // Clipped chips must leave the tab order and AT tree while hidden.
         inert={navHidden}
       >
+        <div className="mx-auto max-w-[1600px] px-3 sm:px-6">
         <ul className="-mx-3 flex gap-1.5 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
           <li className="shrink-0 sm:hidden">
             <a
@@ -268,6 +271,7 @@ export function Header({
             </Link>
           </li>
         </ul>
+        </div>
       </nav>}
     </header>
     {!onWatchPage ? (
