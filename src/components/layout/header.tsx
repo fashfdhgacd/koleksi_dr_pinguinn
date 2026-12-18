@@ -82,9 +82,10 @@ export function Header({
         }
       });
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
+    // CLS fix (Dec 18, 2026): the quick-nav row stays visible; collapsing it changed the sticky
+    // header height and shifted the page (~0.06 CLS per toggle). Listener intentionally not attached.
+    void onScroll;
     return () => {
-      window.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
