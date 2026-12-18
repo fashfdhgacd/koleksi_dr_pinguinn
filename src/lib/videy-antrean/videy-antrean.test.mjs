@@ -98,27 +98,23 @@ test("telegram preview parsing", () => {
   assert.deepEqual(linksWithCaptions(posts[1].text), [{ id: "EEEEEEEE1", caption: "Mbak kos" }]);
 });
 
-test("no daily quantity cap: one run may fill the waiting queue up to the backlog pause", () => {
-  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: 1000, reason: "" });
-  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 450, pending: 0 }), { allowed: 1000, reason: "" });
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 500, pending: 0 }).allowed, 1000);
-  assert.equal(runAllowance({ dailyCap: 900, todayCount: 500, pending: 300 }).allowed, 700);
+test("no daily quantity cap and no waiting-queue pause; 0 still pauses the schedule", () => {
+  const M = VIDEY_ANTREAN.maxPerRun;
+  assert.deepEqual(runAllowance({ dailyCap: 500, todayCount: 0, pending: 0 }), { allowed: M, reason: "" });
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 5000, pending: 0 }).allowed, M);
   assert.equal(runAllowance({ dailyCap: 0, todayCount: 0, pending: 0 }).reason, "paused");
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).reason, "backlog");
-  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 950 }).allowed, 50);
-  assert.equal(runAllowance({ dailyCap: 100, todayCount: 0, pending: 0 }).allowed, 1000);
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 1000 }).allowed, M);
+  assert.equal(runAllowance({ dailyCap: 500, todayCount: 0, pending: 50000 }).allowed, M);
   assert.equal(clampDailyCap(9999), 500);
   assert.equal(clampDailyCap(-3), 0);
   assert.equal(clampDailyCap("abc"), 500);
 });
 
-test("manual collector runs use a single batch allowance and respect queue capacity", () => {
+test("manual collector runs are not limited by the waiting queue", () => {
   const args = { dailyCap: 500, todayCount: 700, pending: 0, manual: true };
-  assert.equal(runAllowance(args).allowed, 1000);
-  assert.equal(runAllowance({ ...args, dailyCap: 0 }).allowed, 1000);
-  assert.equal(runAllowance({ ...args, pending: 700 }).allowed, 300);
-  assert.deepEqual(runAllowance({ ...args, pending: 1000 }), { allowed: 0, reason: "backlog" });
-  assert.equal(runAllowance({ ...args, manual: false, todayCount: 5000 }).allowed, 1000);
+  assert.equal(runAllowance(args).allowed, VIDEY_ANTREAN.maxPerRun);
+  assert.equal(runAllowance({ ...args, dailyCap: 0 }).allowed, VIDEY_ANTREAN.maxPerRun);
+  assert.equal(runAllowance({ ...args, pending: 5000 }).allowed, VIDEY_ANTREAN.maxPerRun);
 });
 
 test("Telegram cursors keep posts with deferred links in both scan directions", () => {
@@ -379,7 +375,7 @@ test("one run can select every unique link up to the waiting queue room", () => 
     order,
     ceilingLeft: { vidiyviral: ceiling, onvidey: ceiling },
   });
-  assert.equal(allowed, 1000);
+  assert.equal(allowed, VIDEY_ANTREAN.maxPerRun);
   assert.equal(picked.length, 520);
   assert.equal(new Set(picked.map((item) => item.id)).size, 520);
   assert.equal(picked.filter((item) => item.source === "onvidey").length, 30);

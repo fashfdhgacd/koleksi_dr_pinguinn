@@ -14,7 +14,7 @@ export const VIDEY_ANTREAN = {
    * A failing source only logs a warning. No paid X API.
    */
   sources: [
-    { id: "onvidey", kind: "telegram", name: "onvidey", useCaptions: false, note: "aktif harian, link lewat providey.pages.dev; caption cuma kalimat Inggris, judul pakai nomor" },
+    { id: "onvidey", kind: "telegram", name: "onvidey", note: "link lewat providey.pages.dev; 19 Des 2026: caption dipakai sebagai judul (Doni: utamakan yang punya judul); caption pendek/generik tetap jadi judul bernomor lewat pembersih judul" },
     { id: "vidiyviral", kind: "telegram", name: "vidiyviral", note: "arsip besar (2600+ post)" },
     { id: "adg9233", kind: "telegram", name: "adg9233", note: "arsip" },
     { id: "videy_co_video", kind: "telegram", name: "videy_co_video", note: "arsip" },
@@ -44,8 +44,12 @@ export const VIDEY_ANTREAN = {
   dailyCapDefault: 500,
   /** Scheduled collector runs per UTC day. */
   runsPerDay: 1,
-  /** Pause collecting while this many items wait for review. */
-  backlogPause: 1000,
+  /** Upper bound on items one run may queue: equals the per-run link-check budget, so never binding. */
+  maxPerRun: 1500,
+  /** Ingest batch size (request batching only, not a quantity limit). */
+  ingestBatch: 250,
+  /** Telegram pages re-read per exhausted channel per run to pick up links skipped earlier. */
+  pagesRescanPerChannel: 40,
   /** Telegram pages (~20 posts each) per channel per run: newest side, and older backlog side. */
   pagesNewPerChannel: 20,
   pagesBackfillPerChannel: 12,
@@ -56,20 +60,17 @@ export const VIDEY_ANTREAN = {
 };
 
 /**
- * 19 Dec 2026: Doni removed the daily quantity cap ("sebanyak banyaknya gak ada batasan lagi").
- * The owner's "Batas harian otomatis" now only pauses the schedule when set to 0.
- * Safety limit kept: collecting pauses while `backlogPause` items wait for the owner's review,
- * and one run adds at most `backlogPause` items (nothing goes live without approval anyway).
- * @param {{dailyCap: number, todayCount: number, pending: number, manual?: boolean, config?: typeof VIDEY_ANTREAN}} args
+ * 19 Dec 2026: Doni removed the daily quantity cap and the 1000-waiting pause ("gak ada batasan lagi").
+ * The owner's "Batas harian otomatis" only pauses the schedule when set to 0.
+ * No quantity limit per day or per run. Runtime stays bounded by checksPerRunMax (link checks per run;
+ * unchecked links are read again next run) and the workflow timeout; ingest is sent in small batches.
+ * @param {{dailyCap: number, todayCount?: number, pending?: number, manual?: boolean, config?: typeof VIDEY_ANTREAN}} args
  * @returns {{allowed: number, reason: string}}
  */
-export function runAllowance({ dailyCap, todayCount, pending, manual = false, config = VIDEY_ANTREAN }) {
-  void todayCount;
+export function runAllowance({ dailyCap, manual = false, config = VIDEY_ANTREAN }) {
   const paused = !manual && Math.floor(Number(dailyCap) || 0) <= 0;
   if (paused) return { allowed: 0, reason: "paused" };
-  const waiting = Math.max(0, Math.floor(Number(pending) || 0));
-  if (waiting >= config.backlogPause) return { allowed: 0, reason: "backlog" };
-  return { allowed: config.backlogPause - waiting, reason: "" };
+  return { allowed: config.maxPerRun, reason: "" };
 }
 
 /** Clamp the owner's "Batas harian otomatis" value (0 = pause; any positive value = no daily limit). */

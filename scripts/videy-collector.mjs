@@ -220,6 +220,24 @@ async function readChannel(cfg, cursor) {
   } catch (err) {
     warn(`Channel ${name} backlog: ${String(err?.message || err)}`);
   }
+  // Backlog exhausted earlier (oldest at the channel start): re-read older pages from the newest side
+  // so links that were skipped before (old caps, check budget) and never recorded are found again.
+  // Already-seen ids are dropped later by bot-filter, so re-reading never creates duplicates.
+  if (oldest && oldest <= 1 && VIDEY_ANTREAN.pagesRescanPerChannel > 0) {
+    try {
+      let page = await telegramPage(name);
+      let before = page.length ? Math.min(...page.map((x) => x.post)) : 0;
+      for (let p = 0; p < VIDEY_ANTREAN.pagesRescanPerChannel && before > 1; p++) {
+        const older = (await telegramPage(name, before)).filter((x) => x.post < before);
+        if (!older.length) break;
+        res.back.push(...older.filter((x) => x.post <= newest).sort((a, b) => b.post - a.post));
+        before = Math.min(...older.map((x) => x.post));
+        await sleep(400);
+      }
+    } catch (err) {
+      warn(`Channel ${name} rescan: ${String(err?.message || err)}`);
+    }
+  }
   res.oldestStart = oldest;
   return res;
 }
@@ -770,7 +788,32 @@ async function main() {
     stats.queued = items.length;
     return finish(stats, state, items);
   }
-  const res = await api("bot-ingest", { items, dead, channels: channelOut, ...runRequest });
+  // Request batching only: send ingest in batches of ingestBatch items so no single Worker request
+  // grows without bound. Channel cursors go with the last batch; if any batch deferred items, the
+  // server keeps the cursors so those links are read again next run.
+  const size = Math.max(1, VIDEY_ANTREAN.ingestBatch || 250);
+  const batches = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  if (!batches.length) batches.push([]);
+  const res = { queued: 0, flagged: 0, blocked: 0, dead: 0, skipped: 0 };
+  let anyDeferred = false;
+  for (let b = 0; b < batches.length; b++) {
+    const last = b === batches.length - 1;
+    const r = await api("bot-ingest", {
+      items: batches[b],
+      dead: b === 0 ? dead : [],
+      channels: last && !anyDeferred ? channelOut : {},
+      ...(b > 0 ? { followUp: true } : {}),
+      ...runRequest,
+    });
+    res.queued += r.queued || 0;
+    res.flagged += r.flagged || 0;
+    res.blocked += r.blocked || 0;
+    res.dead += r.dead || 0;
+    res.skipped += r.skipped || 0;
+    if (r.deferred) anyDeferred = true;
+  }
+  if (batches.length > 1) console.log(`Ingest sent in ${batches.length} batches of up to ${size}.`);
   stats.queued = res.queued;
   stats.flagged = res.flagged;
   stats.blocked += res.blocked || 0;
@@ -783,7 +826,7 @@ function finish(stats, state, items = []) {
   const deadRate = checkedFiles ? Math.round(((stats.dead + stats.broken) / checkedFiles) * 100) : 0;
   const lines = [
     "## Antrean Videy",
-    `- Antrean menunggu (sebelum pengumpulan): ${state.pending}, hari ini sudah masuk: ${state.today} (tanpa batas harian; jeda saat ${VIDEY_ANTREAN.backlogPause} menunggu)`,
+    `- Antrean menunggu (sebelum pengumpulan): ${state.pending}, hari ini sudah masuk: ${state.today} (tanpa batas jumlah)`,
     `- Cek ulang antrean: ${stats.pendingChecked} dicek, ${stats.pendingDead} mati dibuang`,
     `- Rescue Mati: ${stats.rescued} dikembalikan ke antrean`,
     `- Post dibaca: ${stats.posts}, link videy: ${stats.links}, baru: ${stats.checked} dicek`,

@@ -826,7 +826,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
             Simpan
           </button>
         </div>
-        <p className="mt-1.5 text-[12px] text-zinc-500">Tanpa batas jumlah per hari sejak 19 Des 2026. Isi 0 untuk menjeda jadwal. Pengumpulan berhenti sementara bila 1000 video menunggu diperiksa.</p>
+        <p className="mt-1.5 text-[12px] text-zinc-500">Tanpa batas jumlah per hari sejak 19 Des 2026. Isi 0 untuk menjeda jadwal.</p>
         {data?.channels?.length ? (
           <details className="mt-2 text-[12px] text-zinc-500">
             <summary className="cursor-pointer text-zinc-400">Sumber ({data.channels.length})</summary>
