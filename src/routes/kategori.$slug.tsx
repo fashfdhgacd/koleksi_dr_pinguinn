@@ -208,12 +208,15 @@ export function CategoryExperience({ slug, page, periode, loaderData, onPage }: 
 function CategoryPage() {
   // Child /halaman/N keeps this parent mounted. Every hook below must run on every
   // render; returning before a hook is React error #300.
-  const matches = useMatches();
+  // Only whether a child /halaman/N page is showing. Selecting the boolean means a card tap
+  // (which changes the matches list) does not re-render this listing and all its cards
+  // before the watch page is ready, which slowed the tap response (INP).
+  const childPage = useMatches({ select: (ms) => ms.some((m) => String(m.routeId).includes("halaman")) });
   const { slug } = Route.useParams();
   const { page: pageSearch, periode } = Route.useSearch();
   const loaderData = Route.useLoaderData();
   const navigate = useNavigate({ from: "/kategori/$slug" });
-  if (matches.some((m) => String(m.routeId).includes("halaman"))) return <Outlet />;
+  if (childPage) return <Outlet />;
   const page = pageSearch || 1;
   return (
     <CategoryExperience
