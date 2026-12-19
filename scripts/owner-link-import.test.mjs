@@ -140,7 +140,7 @@ test("pasted page links use anchor labels and skip non-list scripts", () => {
   ]);
 });
 
-test("prepares separate URL upload batches using the three destination host lists", () => {
+test("prepares separate URL upload batches using the destination host lists", () => {
   const dood = "https://dood.to/d/Fixture01";
   const vidara = "https://vidara.so/v/Fixture02";
   const lulu = "https://lulustream.com/e/Fixture03";
@@ -162,19 +162,14 @@ test("prepares separate URL upload batches using the three destination host list
     "https://example.test/file.html?target=video.mp4",
   ].join("\n");
   assert.deepEqual(extractUploadLinks("byse", input).map((item) => item.url), [dood, vidara, tape, tapeAlias, wishAlias]);
-  assert.deepEqual(extractUploadLinks("vidara", input).map((item) => item.url), [lulu, tape, direct, drive]);
-  assert.deepEqual(extractUploadLinks("lulu", input).map((item) => item.url), [fixture.xvideos, tape]);
-  assert.deepEqual(LINK_UPLOAD_TARGETS.lulu.autoSources, ["xvideos", "bluesky", "lemmy"]);
+  assert.deepEqual(extractUploadLinks("vidara", input).map((item) => item.url), [tape, direct, drive]);
   assert.deepEqual(LINK_UPLOAD_TARGETS.byse.autoSources, ["bluesky", "lemmy"]);
   assert.deepEqual(LINK_UPLOAD_TARGETS.vidara.autoSources, ["bluesky", "lemmy"]);
   assert.equal(isLinkUploadTarget("__proto__"), false);
   assert.deepEqual(
     LINK_UPLOAD_TARGETS.byse.hosts.filter((host) => host.status !== "Berfungsi").map(({ label, status }) => [label, status]),
-    [["Gupload", "Tidak diketahui"], ["LuluVdo", "Mati"], ["VidHide", "Mati"]],
+    [["Gupload", "Tidak diketahui"], ["VidHide", "Mati"]],
   );
-  assert.deepEqual(uploadSearchDomains("lulu"), [
-    "youtube.com", "xvideos.com", "xhamster.com", "streamwish.com", "streamtape.com", "vidhidepro.com",
-  ]);
 });
 
 test("reads compatible URLs embedded in another website's copied markup", () => {
@@ -191,7 +186,6 @@ test("reads compatible URLs embedded in another website's copied markup", () => 
   const tape = "https://streamtape.com/e/FixtureClip";
   assert.deepEqual(extractUploadLinks("byse", markup).map((item) => item.url), [tape]);
   assert.deepEqual(extractUploadLinks("vidara", markup).map((item) => item.url), [tape, "https://media.example.test/Fixture.mp4"]);
-  assert.deepEqual(extractUploadLinks("lulu", markup).map((item) => item.url), [tape, "https://www.youtube.com/watch?v=FixtureYt01"]);
 });
 
 test("searches public posts in batches for each destination and keeps only its allowed URLs", async () => {
@@ -222,7 +216,7 @@ test("searches public posts in batches for each destination and keeps only its a
 
   calls.length = 0;
   const vidara = await importPublicUploadPage("bluesky", "vidara", 1, mockFetch);
-  assert.deepEqual(calls, ["drive.google.com", "streamtape.com", "lulustream.com"]);
+  assert.deepEqual(calls, ["drive.google.com", "streamtape.com"]);
   assert.deepEqual(vidara.items.map((item) => item.url), ["https://streamtape.com/v/Fixture03"]);
   assert.equal(vidara.hasMore, false);
   await assert.rejects(importPublicUploadPage("bluesky", "vidara", 1, async () => new Response(null, { status: 429 })), /HTTP 429/);
@@ -233,7 +227,7 @@ test("searches public posts in batches for each destination and keeps only its a
 test("reads compatible URLs from the text and link fields of public Lemmy posts", async () => {
   const archive = "https://vidhidepro.com/f/FixturePublic";
   const tape = "https://streamtape.com/e/FixturePublic";
-  const result = await importPublicUploadPage("lemmy", "lulu", 2, async (input, init) => {
+  const result = await importPublicUploadPage("lemmy", "byse", 12, async (input, init) => {
     const url = new URL(input);
     assert.equal(url.origin, "https://lemmy.world");
     assert.equal(url.pathname, "/api/v3/search");
@@ -248,7 +242,7 @@ test("reads compatible URLs from the text and link fields of public Lemmy posts"
       null,
     ] });
   });
-  assert.deepEqual(result.items.map((item) => item.url), [tape, archive]);
+  assert.deepEqual(result.items.map((item) => item.url), [tape, "https://streamta.pe/e/FixtureAlias"]);
   assert.equal(result.hasMore, false);
 });
 

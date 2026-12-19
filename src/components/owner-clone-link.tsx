@@ -33,7 +33,6 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
   const [note, setNote] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [detail, setDetail] = useState("");
-  const [luluNote, setLuluNote] = useState("");
   const [candidates, setCandidates] = useState<CloneCandidate[]>([]);
   const [history, setHistory] = useState<CloneHistory[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -48,21 +47,6 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
       body: JSON.stringify(body),
     });
     return { res, data: (await res.json()) as Record<string, unknown> };
-  }
-
-  async function checkLulu(quiet = false) {
-    try {
-      const { res, data } = await call({ action: "clone-lulu-check" });
-      if (!res.ok || !data.ok) {
-        if (!quiet) setLuluNote(data.error === "forbidden" ? "Kunci salah." : String(data.error || "Gagal cek LuluStream."));
-        return;
-      }
-      const counts = (data.counts || {}) as Record<string, number>;
-      if (quiet && !counts.pending && !counts.published && !counts.failed) return;
-      setLuluNote(String(data.text || ""));
-    } catch {
-      if (!quiet) setLuluNote("Koneksi bermasalah.");
-    }
   }
 
   async function loadCandidates(dismiss = false) {
@@ -104,7 +88,6 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
   }
 
   useEffect(() => {
-    void checkLulu(true);
     void loadCandidates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secret]);
@@ -150,7 +133,7 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
   return (
     <section className="rounded-xl border border-white/[0.07] border-t-[#2dd4bf]/35 bg-[#121215] p-4 min-w-0">
       <p className="text-[12px] text-zinc-400">
-        Satu link per baris, maks 50. Vidara, Byse, DoodStream di-clone ke akunmu tanpa upload. Xvideos dan Xhamster dikirim ke LuluStream. Pilih video dari channel/model terverifikasi.
+        Satu link per baris, maks 50. Vidara, Byse, DoodStream di-clone ke akunmu tanpa upload. Xvideos dan Xhamster tidak diterima (dulu dikirim ke LuluStream, akun LuluStream sudah dibanned). Pilih video dari channel/model terverifikasi.
       </p>
       <div className="mt-3 border-t border-white/[0.08] pt-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -247,9 +230,6 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
         <Button type="button" size="sm" disabled={busy || queueBusy} onClick={() => void submit()}>
           {busy ? "Memproses..." : "Clone"}
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void checkLulu(false)}>
-          Cek LuluStream
-        </Button>
       </div>
       {note ? <p className="mt-2 text-xs text-zinc-300">{note}</p> : null}
       {rows.length ? (
@@ -266,7 +246,6 @@ export function OwnerCloneLink({ secret }: { secret: string }) {
         </ul>
       ) : null}
       {detail ? <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap text-xs text-zinc-500">{detail}</pre> : null}
-      {luluNote ? <pre className="mt-2 whitespace-pre-wrap text-xs text-zinc-400">{luluNote}</pre> : null}
     </section>
   );
 }

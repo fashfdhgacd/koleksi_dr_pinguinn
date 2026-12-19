@@ -12,10 +12,7 @@ import {
   cloneOnHost,
   cloneSourceKey,
   cloneWarnReason,
-  fetchPageTitle,
   hostFileTitle,
-  luluUrlQueue,
-  luluUrlUpload,
   normalizeCloneCandidate,
   parseCloneInput,
   type CloneCandidate,
@@ -24,8 +21,8 @@ import { cleanTitle } from "@/lib/bot/parse.js";
 import type { D1DatabaseLike } from "@/lib/analytics-d1";
 import { CloneArtifactError, readCloneArtifact, recentCloneArtifacts } from "@/lib/clone-link-artifact";
 import {
-  addCloneCandidates, addLuluPending, claimCloneSource, cloneDb, importedCloneArtifacts,
-  listLuluPending, luluCounts, markSeen, releaseCloneSource, seenSources, setLuluStatus,
+  addCloneCandidates, claimCloneSource, cloneDb, importedCloneArtifacts,
+  markSeen, releaseCloneSource, seenSources,
 } from "@/lib/clone-link-store";
 
 export type CloneRow = { link: string; host: string; status: "berhasil" | "gagal" | "diblokir" | "dilewati" | "diproses"; note: string; title?: string; id?: string };
@@ -99,7 +96,6 @@ export async function runCloneLinks(text: string, upload: Upload) {
   const seen = await seenSources(db, srcKeys);
   const known = await catalogIdSet();
   const toPublish: { row: CloneRow; line: string }[] = [];
-  let luluSent = 0;
 
   const rows = await mapPool(classified, 5, async (c): Promise<CloneRow> => {
     const host = HOST_LABEL[c.kind] || "-";
@@ -121,24 +117,11 @@ export async function runCloneLinks(text: string, upload: Upload) {
       return { ...base, status: "gagal", note: result.error, title };
     };
 
+    // Owner order 2026-12-20: LuluStream account banned. Xvideos / Xhamster went to LuluStream remote
+    // upload, so they are refused now instead of being sent to the banned account.
     if (c.kind === "xvideos" || c.kind === "xhamster") {
-      const title = await fetchPageTitle(c.url);
-      if (!title) return { ...base, status: "gagal", note: "judul halaman tidak terbaca, jadi tidak dikirim (cek link)" };
-      const block = cloneBlockReason(title);
-      if (block) {
-        await claimCloneSource(db, src, "blocked");
-        return { ...base, status: "diblokir", note: block, title };
-      }
-      const warn = cloneWarnReason(title);
-      if (!(await claimCloneSource(db, src))) return skip();
-      const up = await luluUrlUpload(c.url, keys);
-      if (!up.ok) return failedTransfer(up, title);
-      const recorded = await addLuluPending(db, { code: up.code, src, url: c.url, title, warn }).then(() => true, () => false);
-      luluSent += 1;
-      const note = recorded ? "masuk katalog otomatis setelah upload selesai" : "status gagal disimpan, cek akun LuluStream";
-      return { ...base, status: "diproses", note: "dikirim ke LuluStream (lu-" + up.code + "), " + note + (warn ? " · ⚠️ " + warn : ""), title };
+      return { ...base, status: "gagal", note: "LuluStream sudah dibanned, link Xvideos/Xhamster tidak dikirim" };
     }
-
     // Vidara / Byse / DoodStream: the owner's own copy is already on the site?
     const srcId = cloneCatalogId(c.kind, c.code);
     if (known.has(srcId.toLowerCase())) {
@@ -180,52 +163,13 @@ export async function runCloneLinks(text: string, upload: Upload) {
   }
   const count = (s: CloneRow["status"]) => rows.filter((r) => r.status === s).length;
   const summary =
-    "Berhasil " + count("berhasil") + " · Diproses Lulu " + luluSent + " · Gagal " + count("gagal") + " · Diblokir " + count("diblokir") + " · Dilewati " + count("dilewati") +
+    "Berhasil " + count("berhasil") + " · Gagal " + count("gagal") + " · Diblokir " + count("diblokir") + " · Dilewati " + count("dilewati") +
     (dropped ? " · " + dropped + " link lebih dari 50 tidak diproses" : "");
   return { ok: true, summary, rows, uploadText };
 }
 
 /** Publish finished Lulu remote uploads. One queue call + at most 20 file-info calls per run. */
-export async function runLuluCheck(upload: Upload) {
-  const db = await cloneDb().catch(() => null);
-  if (!db) return { ok: false, error: "Database belum siap." };
-  const keys = cloneKeys(process.env as Record<string, string | undefined>);
-  const pending = await listLuluPending(db, 50);
-  if (!pending.length) return { ok: true, text: "Tidak ada upload LuluStream yang menunggu.", counts: await luluCounts(db) };
-  const queue = await luluUrlQueue(keys);
-  const ready: { code: string; title: string }[] = [];
-  let failed = 0;
-  let waiting = 0;
-  let infoCalls = 0;
-  for (const p of pending) {
-    const q = queue.get(p.code);
-    if (q && /error/i.test(q.status)) {
-      await setLuluStatus(db, p.code, "failed", "LuluStream gagal ambil video");
-      failed += 1;
-      continue;
-    }
-    if (q) {
-      waiting += 1;
-      continue;
-    }
-    if (infoCalls >= 20) {
-      waiting += 1;
-      continue;
-    }
-    infoCalls += 1;
-    const info = await hostFileTitle("lulu", p.code, keys).catch(() => ({ ok: false, title: "" }));
-    if (info.ok) {
-      ready.push({ code: p.code, title: p.title });
-    } else if (Date.now() - p.added_at > 2 * 86_400_000) {
-      await setLuluStatus(db, p.code, "failed", "tidak muncul di LuluStream setelah 2 hari");
-      failed += 1;
-    } else waiting += 1;
-  }
-  let uploadText = "";
-  if (ready.length) {
-    uploadText = await upload(ready.map((r) => lineFor(cloneEmbedUrl("lulu", r.code), r.title)).join("\n"));
-    for (const r of ready) await setLuluStatus(db, r.code, "published", "");
-  }
-  const text = "LuluStream: " + ready.length + " masuk katalog · " + waiting + " masih diproses · " + failed + " gagal." + (uploadText ? "\n\n" + uploadText : "");
-  return { ok: true, text, counts: await luluCounts(db) };
+export async function runLuluCheck(_upload: Upload) {
+  // Owner order 2026-12-20: LuluStream account banned; pending Lulu uploads are never published.
+  return { ok: true, text: "LuluStream sudah dibanned. Tidak ada upload LuluStream yang dimasukkan ke web." };
 }

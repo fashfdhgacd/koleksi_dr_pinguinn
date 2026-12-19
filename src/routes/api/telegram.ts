@@ -27,7 +27,7 @@ const MAIN_KEYBOARD = {
   keyboard: [
     [{ text: "Minta 10" }, { text: "Minta 25" }, { text: "Minta 100" }],
     [{ text: "Terbaru" }, { text: "Semua" }, { text: "Amatir" }, { text: "Videy" }],
-    [{ text: "Jav" }, { text: "AI Drama" }, { text: "Lulu" }],
+    [{ text: "Jav" }, { text: "AI Drama" }],
     [{ text: "Jilbab" }, { text: "Teen 18+" }, { text: "Streamtape" }],
     [{ text: "Lagi" }, { text: "Menu" }],
   ],
@@ -368,7 +368,7 @@ async function handlePost(request: Request): Promise<Response> {
         "Bot aktif.",
         "",
         "\ud83d\udce4 Upload: IndoAV / UserBokep / Puterin / Streamtape / Videy",
-        "\ud83d\udc27 Koleksi Dr. Pinguin Bokep: link LuluStream / DoodStream / Byse",
+        "\ud83d\udc27 Koleksi Dr. Pinguin Bokep: link DoodStream / Byse / Vidara / MXDrop (LuluStream dibanned)",
         "\ud83d\udce5 Minta: 10, 25, atau 100",
       ].join("\n"),
       { reply_markup: MAIN_KEYBOARD },

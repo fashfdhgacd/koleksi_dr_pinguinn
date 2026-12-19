@@ -454,6 +454,13 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
   for (let i = 0; i < queue.length; i++) {
     let video = queue[i];
     const meta = metas[i] || { title: `Video ${video.id}`, thumb: "" };
+    // Owner order 2026-12-20: the LuluStream account is banned; every LuluStream video was removed.
+    // LuluStream links (lplaygo / luluvdo / lulustream / luluvid / ...) are never stored again.
+    if (video.host === "lulu") {
+      rejectedTotal += 1;
+      lines.push(`⛔ ${video.id}: LuluStream sudah dibanned, link LuluStream tidak dimasukkan ke web.`);
+      continue;
+    }
     if (isDrpHost(video.host)) {
       // Byse on a domain not in drp-hosts.js: kept only when Byse's details endpoint knew the code.
       if (video.host === "byse-probe" && !meta.byseOk) {
