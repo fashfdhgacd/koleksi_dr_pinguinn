@@ -184,7 +184,7 @@ export function AlertStrip(props: {
               {noThumb == null ? "…" : noThumb ? `${fmt(noThumb)} video bokep` : "Semua video bokep"}
             </b>{" "}
             {noThumb ? "masih pakai logo" : noThumb === 0 ? "sudah punya thumbnail" : ""}
-            <span className="block text-[13px] leading-snug text-zinc-400">Byse / Lulu / Dood / Putarin: gambar belum ketemu</span>
+            <span className="block text-[13px] leading-snug text-zinc-400">Byse / Dood / Putarin: gambar belum ketemu</span>
           </span>
           {noThumb ? (
             <button type="button" className={btn} onClick={onShowThumbs}>
@@ -408,7 +408,7 @@ export function ThumbMissingCard({ secret, reloadKey }: { secret: string; reload
         </button>
       </div>
       <p className="mt-2 text-[13px] text-zinc-400">
-        Video bokep Byse / Lulu / Dood ini tampil pakai logo penguin dan ditaruh di belakang katalog. Tempel link gambar (https://…), lalu
+        Video bokep Byse / Dood ini tampil pakai logo penguin dan ditaruh di belakang katalog. Tempel link gambar (https://…), lalu
         simpan sekaligus: satu kali simpan = satu update, tampil setelah deploy berikutnya.
       </p>
       {total === 0 ? <p className="mt-3 text-[13px] text-zinc-400">Tidak ada. Semua sudah punya thumbnail.</p> : null}

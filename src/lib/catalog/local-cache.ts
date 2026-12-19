@@ -61,6 +61,7 @@ const latestPutarin: unknown[] = mergeChunks(
 );
 import { mergeChunks } from "@/lib/catalog/chunk-contract.js";
 import latestVideosIndex from "../../../data/videos-latest-index.json";
+import luluRemovedRedirects from "./lulu-removed-redirects.json";
 import latestPutarinIndex from "../../../data/putarin-latest-index.json";
 import latestPosters from "../../../data/latest-posters.json";
 // Owner's Byse / DoodStream / LuluStream library (/kategori/bokep), one-off import 2026-10-19.
@@ -907,7 +908,13 @@ export async function mergedMainOf(id: string): Promise<string | null> {
   const key = String(id || "").trim();
   if (!key) return null;
   const cache = await loadItemsRaw();
-  return multiServerOf(cache).mainOf.get(key) || null;
+  const main = multiServerOf(cache).mainOf.get(key);
+  if (main) return main;
+  // Owner order 2026-12-20: LuluStream videos removed. An old LuluStream /watch URL whose video still
+  // plays on another host (Byse, Vidara, DoodStream, ...) 301s to that surviving page.
+  const moved = (luluRemovedRedirects as Record<string, string>)[key];
+  if (moved && cache.byId.has(moved)) return multiServerOf(cache).mainOf.get(moved) || moved;
+  return null;
 }
 
 /**

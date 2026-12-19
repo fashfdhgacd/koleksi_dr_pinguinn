@@ -10,7 +10,7 @@ export const LINK_IMPORT_SOURCES = {
 export type LinkImportSource = keyof typeof LINK_IMPORT_SOURCES;
 export type ImportedLink = { key: string; url: string };
 
-export type LinkUploadTarget = "byse" | "vidara" | "lulu";
+export type LinkUploadTarget = "byse" | "vidara";
 export const PUBLIC_UPLOAD_SOURCE_LABELS = {
   bluesky: "Post publik Bluesky",
   lemmy: "Post publik Lemmy",
@@ -45,7 +45,6 @@ export const LINK_UPLOAD_TARGETS: Record<LinkUploadTarget, UploadTarget> = {
       { label: "Vidsonic", domains: ["vidsonic.net"], status: "Berfungsi" },
       { label: "VOE", domains: ["voe.sx"], status: "Berfungsi" },
       { label: "Gupload", domains: ["gupload.xyz"], status: "Tidak diketahui" },
-      { label: "LuluVdo", domains: ["luluvdo.com", "luluvdoo.com", "luluvid.com"], status: "Mati" },
       { label: "VidHide", domains: ["filelions.to", "vidhideplus.com", "dhtpre.com", "moflix-stream.click"], status: "Mati" },
     ],
   },
@@ -56,19 +55,6 @@ export const LINK_UPLOAD_TARGETS: Record<LinkUploadTarget, UploadTarget> = {
     hosts: [
       { label: "Google Drive publik", domains: ["drive.google.com"] },
       { label: "Streamtape", domains: ["streamtape.com"] },
-      { label: "LuluStream", domains: ["lulustream.com"] },
-    ],
-  },
-  lulu: {
-    label: "LuluStream",
-    autoSources: ["xvideos", "bluesky", "lemmy"],
-    hosts: [
-      { label: "YouTube", domains: ["youtube.com"] },
-      { label: "Xvideos", domains: ["xvideos.com"] },
-      { label: "Xhamster", domains: ["xhamster.com"] },
-      { label: "StreamWish", domains: ["streamwish.com"] },
-      { label: "Streamtape", domains: ["streamtape.com"] },
-      { label: "VidHidePro", domains: ["vidhidepro.com"] },
     ],
   },
 };
@@ -201,7 +187,7 @@ export function normalizeUploadLink(target: LinkUploadTarget, raw: unknown, capt
   let path: string;
   try {
     const input = decodeLinkText(raw).trim();
-    const base = target === "lulu" && /^\/video(?:\.|\d)/i.test(input) ? LINK_IMPORT_SOURCES.xvideos.origin : undefined;
+    const base = (target as string) === "lulu" && /^\/video(?:\.|\d)/i.test(input) ? LINK_IMPORT_SOURCES.xvideos.origin : undefined;
     url = new URL(input.startsWith("//") ? "https:" + input : input, base);
     path = decodeURIComponent(url.pathname);
   } catch {
@@ -217,14 +203,14 @@ export function normalizeUploadLink(target: LinkUploadTarget, raw: unknown, capt
   if (!direct && (!supportedHost || !isActiveUploadHost(supportedHost))) return null;
   if (cloneBlockReason((decodeLinkText(caption) + " " + path).normalize("NFKC").replace(/[-_]+/g, " "))) return null;
 
-  if (matchedHost === "youtube.com" && target === "lulu") {
+  if (matchedHost === "youtube.com" && (target as string) === "lulu") {
     const id = path === "/watch" && host === "youtube.com"
       ? url.searchParams.get("v")
       : (host === "youtu.be" ? /^\/([\w-]+)\/?$/ : /^\/(?:shorts|live|embed)\/([\w-]+)\/?$/).exec(path)?.[1];
     if (!id || !/^[a-z0-9_-]{11}$/i.test(id)) return null;
     return { key: "youtube:" + id, url: "https://www.youtube.com/watch?v=" + id };
   }
-  if (target === "lulu" && host === "xvideos.com") {
+  if ((target as string) === "lulu" && host === "xvideos.com") {
     return normalizeImportedLink("xvideos", url.href, caption);
   }
   if (host === "drive.google.com" && !/^\/file\/d\/[a-z0-9_-]+(?:\/|$)/i.test(path) &&
