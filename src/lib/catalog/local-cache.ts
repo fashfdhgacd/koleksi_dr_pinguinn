@@ -913,7 +913,12 @@ export async function mergedMainOf(id: string): Promise<string | null> {
   // Owner order 2026-12-20: LuluStream videos removed. An old LuluStream /watch URL whose video still
   // plays on another host (Byse, Vidara, DoodStream, ...) 301s to that surviving page.
   const moved = (luluRemovedRedirects as Record<string, string>)[key];
-  if (moved && cache.byId.has(moved)) return multiServerOf(cache).mainOf.get(moved) || moved;
+  if (moved) {
+    const ms = multiServerOf(cache);
+    // The surviving copy may itself be merged into another page (live owner merges differ from the
+    // build-time grouping), so accept it when it is a main page or a merged-away server.
+    if (cache.byId.has(moved) || ms.mainOf.has(moved) || ms.away.has(moved)) return ms.mainOf.get(moved) || moved;
+  }
   return null;
 }
 
