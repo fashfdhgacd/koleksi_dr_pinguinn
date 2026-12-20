@@ -74,7 +74,6 @@ import { isGenericTitle } from "./generic-title.js";
 // bundled so no request ever fetches it from raw.githubusercontent.com again (see BOT_FEEDS).
 import putarinFeedSnapshot from "./putarin-feed-20261007.json";
 import { restoreBuild, serializeBuild } from "./build-snapshot";
-import { PREBUILT_LIST_KEY, PREBUILT_SNAPSHOT } from "./prebuilt-snapshot.js";
 import { keepAlive, readSnapshot, snapshotKey, writeSnapshot } from "./build-snapshot-store";
 import {
   applyManualMerges,
@@ -1018,20 +1017,6 @@ function cacheFromSnapshot(text: string, key: string): BuiltCache | null {
   return cache;
 }
 
-/**
- * Catalog restored from the build-time snapshot, or null when there is none, it was built under
- * other owner lists (then the caller builds, so the current owner edits/hides/blocks apply), or it
- * cannot be read. Same result as cacheFromSnapshot for a Cache API snapshot of the same build.
- */
-function prebuiltSnapshot(listKey: string): BuiltCache | null {
-  try {
-    if (!PREBUILT_SNAPSHOT || PREBUILT_LIST_KEY !== listKey) return null;
-    return cacheFromSnapshot(PREBUILT_SNAPSHOT, listKey);
-  } catch {
-    return null;
-  }
-}
-
 /** Saves a fresh build as this data centre's snapshot, after the response (waitUntil; best effort). */
 function rememberBuild(cache: BuiltCache): void {
   if (BOT_FEEDS.length) return; // live feeds change between builds: never snapshot those
@@ -1067,14 +1052,6 @@ async function coldSeed(): Promise<CatalogCache> {
     }
   }
   if (runtime.cache) return runtime.cache;
-  // No snapshot in this data centre yet: use the snapshot built at build time
-  // (scripts/prebuild-catalog-snapshot.mjs) when it was built under the same owner lists.
-  const pre = prebuiltSnapshot(listKey);
-  if (pre) {
-    runtime.cache = pre;
-    rememberBuild(pre);
-    return pre;
-  }
   const built = seedLocalCache() as BuiltCache;
   runtime.cache = built;
   rememberBuild(built);
