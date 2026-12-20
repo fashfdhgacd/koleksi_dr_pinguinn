@@ -93,3 +93,45 @@ for (const p of paths) {
     j.compatibility_date,
   );
 }
+
+// Content key for the edge page cache and the catalog snapshot (CONTENT_KEY in
+// scripts/cf-worker-entry.mjs and src/lib/catalog/build-snapshot-store.ts). Hash of every built
+// server module, so it changes exactly when the worker's code or bundled data changes, and not on
+// deploys that only add static files (videy-thumbs) or touch files the worker does not bundle.
+// Left out: the list of static public files (names, etags, mtimes) that Nitro writes into
+// index.mjs, and mtime lines, which change on every build.
+async function stampContentKey() {
+  const { createHash } = await import("node:crypto");
+  const { readdirSync, statSync } = await import("node:fs");
+  const dir = join(root, ".output/server");
+  if (!existsSync(dir)) return;
+  const files = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const f = join(d, name);
+      if (statSync(f).isDirectory()) {
+        if (name !== ".wrangler" && name !== "node_modules") walk(f);
+      } else if (/\.(?:mjs|js|cjs|json|wasm)$/.test(name) && name !== "wrangler.json") files.push(f);
+    }
+  };
+  walk(dir);
+  const h = createHash("sha256");
+  const targets = [];
+  for (const f of files) {
+    let text = readFileSync(f, "utf8");
+    if (text.includes("__KDP_CONTENT_KEY__")) targets.push(f);
+    if (/\.(?:mjs|js|cjs|json)$/.test(f)) {
+      text = text.replace(/\/\/#region #nitro\/virtual\/public-assets-data[\s\S]*?\/\/#endregion/, "");
+      text = text.replace(/^\s*"mtime": "[^"]*",?\n/gm, "");
+      text = text.replaceAll("__KDP_CONTENT_KEY__", "");
+      // A previous stamp (patch run twice) must not change the hash.
+      for (const t of text.match(/\bCONTENT_KEY = "[a-f0-9]{16}"/g) || []) text = text.replace(t, 'CONTENT_KEY = ""');
+    }
+    h.update(f.slice(dir.length));
+    h.update(text);
+  }
+  const key = h.digest("hex").slice(0, 16);
+  for (const f of targets) writeFileSync(f, readFileSync(f, "utf8").replaceAll("__KDP_CONTENT_KEY__", key));
+  console.log("[cf-patch] content key", key, "stamped in", targets.length, "file(s)");
+}
+await stampContentKey();

@@ -80,7 +80,8 @@ const WATCH_FRESH_MAX = 21_600;
 const WATCH_STALE_MAX = 604_800;
 const CATEGORY_FRESH_MAX = 1_800;
 function htmlLimits(path) {
-  if (path.startsWith("/watch/")) return [WATCH_FRESH_MAX, WATCH_STALE_MAX];
+  // Locale watch pages (/ms/watch/, /en/watch/) are the same page in another language: same limits.
+  if (/^\/(?:(?:ms|en)\/)?watch\//.test(path)) return [WATCH_FRESH_MAX, WATCH_STALE_MAX];
   if (path === "/kategori" || path.startsWith("/kategori/")) return [CATEGORY_FRESH_MAX, HTML_STALE_MAX];
   return [HTML_FRESH_MAX, HTML_STALE_MAX];
 }
@@ -133,7 +134,19 @@ function cacheableRequest(request, url) {
 const VERSION_FREE =
   /^\/(?:assets\/|thumb\/|videy-thumbs\/|api\/(?:img-proxy|tape-thumb|embed-thumb|puterin-thumb|og|frame)\b)|\.(?:jpe?g|png|webp|gif|avif|svg|ico|woff2?|css|js|mp4)$/i;
 
+/**
+ * Content key (Dec 2026, CPU cost): hash of the built server code + bundled data, written by
+ * scripts/cf-patch-wrangler.mjs. The deploy version id changed on EVERY deploy, including the
+ * ~hourly commits that only add videy-thumb images or touch data/ files the worker never reads, so
+ * every such deploy threw away the edge page cache and the catalog snapshot in every data centre and
+ * the next visitor of each page paid a full render (and cold isolates a ~3 s catalog build). The
+ * content key only changes when the worker's code or bundled data changes. Hashed /assets names are
+ * part of the bundle, so a code change that changes client files still starts a new cache. Without
+ * the stamp (placeholder not replaced) the deploy version id is used as before.
+ */
+const CONTENT_KEY = "__KDP_CONTENT_KEY__";
 function deployVersion(env) {
+  if (/^[a-f0-9]{16,64}$/.test(CONTENT_KEY)) return CONTENT_KEY.slice(0, 16);
   const id = env?.CF_VERSION_METADATA?.id;
   return typeof id === "string" && id ? id.slice(0, 12) : "";
 }
@@ -155,7 +168,7 @@ function cacheKey(url, env) {
  */
 function lastDeployKey(url, env) {
   if (!deployVersion(env) || VERSION_FREE.test(url.pathname)) return null;
-  if (url.pathname.startsWith("/watch/") || url.pathname.startsWith("/v/")) return null;
+  if (/^\/(?:(?:ms|en|id)\/)?(?:watch|v)\//.test(url.pathname)) return null;
   if (url.pathname.startsWith("/api/") || /\.[a-z0-9]{2,5}$/i.test(url.pathname)) return null;
   const k = new URL(url.toString());
   k.searchParams.set("__edge_v", "last");
@@ -393,7 +406,7 @@ async function realThumb(env, url, response) {
 const PURGE_HOSTS = ["https://koleksidrpinguin.com", "https://www.koleksidrpinguin.com"];
 
 function purgeKeys(env, id, category, titles = []) {
-  const paths = [`/watch/${id}`, "/", "/kategori/videy"];
+  const paths = [`/watch/${id}`, "/ms/watch/" + id, "/en/watch/" + id, "/", "/kategori/videy"];
   // Keyword-slug watch URLs (src/lib/watch-slug.ts) for the new title (and the old one when the
   // response names it): the slugged page is the cached one, in every language.
   for (const t of titles) {
