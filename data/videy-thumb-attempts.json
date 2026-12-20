@@ -1,57 +1,12 @@
 {
   "36ptjDm91": {
-    "fails": 113,
+    "fails": 114,
     "gave_up": true,
-    "updated": 1797801091
-  },
-  "FwEd5krv1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
-  },
-  "LIIg0pZj1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
-  },
-  "Qt9AhOeQ1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801221
-  },
-  "U6Mxbk6D1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
-  },
-  "WVThUfoB1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
-  },
-  "cHmQwJQW1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
+    "updated": 1797805437
   },
   "dKiVnZnz1": {
     "fails": 3,
     "gave_up": true,
     "updated": 1797793856
-  },
-  "gInDxdLP1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801201
-  },
-  "qVGSaDsU1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
-  },
-  "vsNfrGGj1": {
-    "fails": 4,
-    "gave_up": true,
-    "updated": 1797801091
   }
 }
