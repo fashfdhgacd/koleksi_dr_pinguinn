@@ -63,8 +63,6 @@ export default async function cacheHeadersMiddleware(
     return response;
   }
   const path = event.url.pathname;
-  // Owner moderation purges the legacy watch URL. Locale variants must not outlive that purge.
-  if (/^\/(ms|en)\/(watch|v)\//.test(path)) return withHeaders(result, "private, no-store");
 
   const type = result.headers.get("content-type") || "";
 
@@ -91,7 +89,7 @@ export default async function cacheHeadersMiddleware(
   }
   // Watch pages: edge-fresh 6 h, stale up to 7 days (scripts/cf-worker-entry.mjs WATCH_*_MAX; a
   // deploy = new cache key, owner edit/hide purges). Category lists: 30 min / 1 day.
-  if (type.includes("text/html") && result.status === 200 && path.startsWith("/watch/")) {
+  if (type.includes("text/html") && result.status === 200 && /^\/(?:(?:ms|en)\/)?watch\//.test(path)) {
     return withHeaders(result, "public, max-age=60, s-maxage=21600, stale-while-revalidate=604800");
   }
   if (

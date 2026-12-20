@@ -11,6 +11,9 @@
  */
 import { SNAPSHOT_SCHEMA } from "./build-snapshot";
 
+/** See CONTENT_KEY in scripts/cf-worker-entry.mjs (replaced at build by scripts/cf-patch-wrangler.mjs). */
+const CONTENT_KEY = "__KDP_CONTENT_KEY__";
+
 const CACHE_NAME = "kdp-catalog-snapshot";
 /** Snapshot lives a week at most; a new deploy uses a new key anyway. */
 const MAX_AGE_S = 7 * 24 * 3600;
@@ -82,7 +85,9 @@ export async function snapshotKey(listKey: string): Promise<string | null> {
   try {
     if (!cacheStorage()) return null;
     const mod = await workersModule();
-    const version = mod?.env?.CF_VERSION_METADATA?.id;
+    // Content key (scripts/cf-patch-wrangler.mjs) so deploys that do not change the worker's code or
+    // bundled data keep the snapshot; the deploy version id only as a fallback.
+    const version = /^[a-f0-9]{16,64}$/.test(CONTENT_KEY) ? CONTENT_KEY.slice(0, 16) : mod?.env?.CF_VERSION_METADATA?.id;
     if (typeof version !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(version)) return null;
     const lists = (await sha256Hex(listKey)).slice(0, 32);
     return `https://koleksidrpinguin.com/__catalog-snapshot/s${SNAPSHOT_SCHEMA}/${version}/${lists}`;
