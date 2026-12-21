@@ -671,7 +671,7 @@ export function videoJsonLd(input: {
     "@context": "https://schema.org",
     "@type": "VideoObject",
     name: String(input.title || "Video").trim(),
-    description: (input.description || "").trim().slice(0, 800),
+    description: (input.description || "").trim().slice(0, 1200),
     thumbnailUrl: thumb,
     uploadDate: uploaded,
     inLanguage: input.language ?? "id",

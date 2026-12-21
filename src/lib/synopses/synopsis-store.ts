@@ -1,16 +1,16 @@
 /**
- * Offline-written unique synopses for priority watch pages.
+ * Offline-written unique synopses for public watch pages.
  *
  * Stored as static files public/synopses/<shard>.json (served by the ASSETS binding, NOT bundled
  * into the Worker script, so the Worker bundle size and startup CPU do not grow). Each shard is a
- * small JSON object { "<id>": "<Indonesian synopsis>" } (or { "<id>": { id, en } } for future
- * English text). The shard name is a stable hash of the id modulo SHARD_COUNT, two hex digits.
+ * small JSON object { "<id>": { id, en } }. Legacy strings remain readable.
+ * The shard name is a stable hash of the id modulo SHARD_COUNT, two hex digits.
  *
  * Cost: one ASSETS read per shard per isolate (then kept in a per-isolate Map); watch pages are
  * edge-cached, so most visits never reach the Worker. Any failure (no binding, missing shard,
  * bad JSON) returns "" and the page keeps its existing description.
  */
-export const SHARD_COUNT = 64;
+export const SHARD_COUNT = 256;
 
 export type SynopsisEntry = string | { id?: string; en?: string };
 type Shard = Record<string, SynopsisEntry>;

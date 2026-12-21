@@ -1,0 +1,42 @@
+name: Sync public synopses
+
+on:
+  schedule:
+    - cron: "37 1 * * *" # 08.37 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-public-synopses
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Update public catalogue assets
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/generate-synopses.mjs
+          git add -- 'public/synopses/??.json'
+          if git diff --cached --quiet; then
+            echo "No synopsis changes."
+            exit 0
+          fi
+          node --experimental-strip-types --test scripts/synopses.test.mjs
+          git commit -m "chore: sync public Indonesian and English synopses" -- public/synopses
+          git push origin HEAD:main
