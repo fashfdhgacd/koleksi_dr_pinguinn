@@ -68,6 +68,15 @@ export function decideWatchPlaceholder(
         cacheControl: GONE_CACHE,
       };
     }
+    // Old /v/<id> links (share front door, old links) → straight to the canonical watch URL
+    // (slugged when the title gives a slug), in one hop. The locale prefix is kept by the middleware.
+    if (!isWatch && pathname.startsWith("/v/") && typeof info.slug === "string") {
+      return {
+        type: "redirect",
+        status: 301,
+        location: watchTarget(id, info.slug) + search,
+      };
+    }
     // Old bare /watch/<id> links and stale slugs (title renamed) → the canonical slugged URL.
     if (isWatch && typeof info.slug === "string") {
       const asked = slugged ? slugged[2] : "";
