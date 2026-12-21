@@ -221,12 +221,6 @@ export function HomeExperience({
           </SafeBoundary>
         ) : null}
 
-        {!ms && mode === "home" && page === 1 ? (
-          <SafeBoundary>
-            <RecentlyWatched />
-          </SafeBoundary>
-        ) : null}
-
         <section>
           <div className="mb-3">
             <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{listed?.heading ?? title}</h1>
@@ -300,8 +294,8 @@ export function HomeExperience({
         </section>
 
         {/* Local history is loaded after mount. Keep it below the catalog so its
-            insertion cannot move the catalog down on the Malay homepage. */}
-        {ms && mode === "home" && page === 1 ? (
+            insertion cannot move the catalog down in any locale. */}
+        {mode === "home" && page === 1 ? (
           <SafeBoundary>
             <RecentlyWatched />
           </SafeBoundary>

@@ -16,3 +16,11 @@ test("no click interception on public links (popunder behaviour unchanged)", () 
   assert.doesNotMatch(read("src/routes/__root.tsx"), /DeferredNavigation/);
   assert.match(read("src/components/video/video-card.tsx"), /preload = false,/);
 });
+
+test("local watch history mounts once after the pager on every first homepage", () => {
+  const home = read("src/routes/index.tsx");
+  const pager = home.indexOf("<CatalogPager");
+  assert.ok(pager >= 0);
+  assert.equal(home.match(/<RecentlyWatched\b/g)?.length, 1);
+  assert.match(home.slice(pager), /\{mode === "home" && page === 1 \? \(\s*<SafeBoundary>\s*<RecentlyWatched \/>/);
+});
