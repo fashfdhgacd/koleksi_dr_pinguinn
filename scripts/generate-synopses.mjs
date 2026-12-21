@@ -1,39 +1,15 @@
 #!/usr/bin/env node
-/**
- * Offline generator for unique watch-page synopses (public/synopses/<shard>.json).
- *
- * Picks the top priority videos from the same public list the watch sitemap uses
- * (listSitemapWatchEntries: hidden / blocked / gone / thin Videy pages are already out), ordered by
- * views, and writes one Indonesian synopsis per video. Every sentence only restates facts that are in
- * the catalog (title, category, source host, duration, tags); nothing about the content is invented.
- *
- * Safety: a video is skipped when its title trips the minor-content checks (minor detector, minor
- * lock, school), and a synopsis is only written when isSafeManualDescription() accepts it and the
- * minor detector finds nothing in it.
- *
- * Output is a static asset (ASSETS binding), never imported by Worker code, so the Worker bundle
- * does not grow. Shard name = FNV-1a hash of the id mod 64, two hex digits (src/lib/synopses/synopsis-store.ts).
- *
- * Usage: node scripts/generate-synopses.mjs [--count 1000] [--dry]
- */
+// Offline only. Run with Node 24, optionally --dry to audit without writing.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { SHARD_COUNT, synopsisShardName } from "../src/lib/synopses/synopsis-store.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "public", "synopses");
-const SHARD_COUNT = 64;
-const args = process.argv.slice(2);
-const COUNT = args.includes("--count") ? Number(args[args.indexOf("--count") + 1]) : 1000;
-const DRY = args.includes("--dry");
 
-export function synopsisShardName(id) {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return ((h >>> 0) % SHARD_COUNT).toString(16).padStart(2, "0");
-}
-
+const DRY = process.argv.includes("--dry");
 function hash(seed) {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
@@ -42,12 +18,18 @@ function hash(seed) {
 const pick = (seed, list) => list[hash(seed) % list.length];
 
 function cleanTitle(raw) {
-  let t = String(raw || "").replace(/_+/g, " ").trim();
+  let t = String(raw || "")
+    .replace(/_+/g, " ")
+    .trim();
   t = t.replace(/\s*[([]\s*(koleksi\s+)?dr\.?\s*pinguin[^)\]]*[)\]]\s*/gi, " ");
-  for (let i = 0; i < 3; i++) t = t.replace(/[\s\-–—|:·,]*\b(koleksi\s+)?dr\.?\s*pinguin(\.com)?\s*$/i, "");
+  for (let i = 0; i < 3; i++)
+    t = t.replace(/[\s\-–—|:·,]*\b(koleksi\s+)?dr\.?\s*pinguin(\.com)?\s*$/i, "");
   t = t.replace(/\s*[-–|]\s*koleksidrpinguin\.com\s*$/i, "");
   t = t.replace(/\s*[-–|]*\s*(?:collection|koleksi)\s+dr\.?\s*(?:p(?:i|e)nguin|harimau)\b.*$/i, "");
-  return t.replace(/\s+/g, " ").replace(/^[\s\-–|]+|[\s\-–|]+$/g, "").trim();
+  return t
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–|]+|[\s\-–|]+$/g, "")
+    .trim();
 }
 
 function durationWords(seconds) {
@@ -56,262 +38,1039 @@ function durationWords(seconds) {
     [Math.floor(seconds / 60) % 60, "menit"],
     [seconds % 60, "detik"],
   ];
-  return units.filter(([value]) => value).map(([value, unit]) => `${value} ${unit}`).join(" ");
+  return units
+    .filter(([value]) => value)
+    .map(([value, unit]) => `${value} ${unit}`)
+    .join(" ");
 }
 
-// A cue describes the wording of the title, not an observation about the footage.
-// The short notes distinguish a label, a setting and a narrative premise.
-const NOTES = [
-  [/\b(?:liburan|berlibur)\b/i, "Waktu liburan menjadi latar bagi kegiatan yang diceritakan di sini."],
-  [/\b(?:nginep|menginap)\b/i, "Ada pula rencana bermalam yang tersirat lewat penyebutan kegiatan menginap."],
-  [/\b(?:jalan jalan|jalan-jalan)\b/i, "Acara jalan-jalan menjadi titik berangkat untuk cerita ini."],
-  [/\b(?:servis|service) komputer\b/i, "Urusan servis komputer menjadi bagian dari keseharian yang diangkat dalam cerita."],
-  [/\b(?:jaga toko)\b/i, "Tugas menjaga toko menjadi titik awal dari situasi yang digambarkan di sini."],
-  [/\b(?:masak|memasak)\b/i, "Salah satu kegiatan sehari-hari yang disinggung dalam cerita ini adalah memasak."],
-  [/\b(?:baru bangun|bangun tidur)\b/i, "Waktu yang disorot adalah sesaat setelah terbangun."],
-  [/\bcurhat\b/i, "Sebuah curhat memberi titik berangkat yang personal pada cerita ini."],
-  [/\bcheck[ -]?in\b/i, "Ajakan untuk check-in menjadi pokok cerita yang diperkenalkan sejak judul."],
-  [/\bkenalan\b/i, "Perkenalan menjadi awal dari situasi yang digambarkan di sini."],
-  [/\bkompilasi\b/i, "Sebutan kompilasi menandakan kumpulan cuplikan yang disatukan dalam satu judul."],
-  [/\bprank\b/i, "Kata “prank” memberi petunjuk tentang unsur keisengan dalam premisnya."],
-  [/\b(?:challenge|tantangan)\b/i, "Konsep tantangan menjadi benang merah yang diangkat lewat judulnya."],
-  [/\b(?:joget|tarian|dance)\b/i, "Gerak tari menjadi salah satu hal yang disorot lewat judulnya."],
-  [/\b(?:pijat|pijit|massage)\b/i, "Pijat menjadi bagian dari situasi yang diperkenalkan dalam judul."],
-  [/\b(?:selingkuh|perselingkuhan)\b/i, "Perselingkuhan menjadi pokok persoalan yang menghubungkan para tokoh dalam cerita ini."],
-  [/\b(?:percakapan|ngobrol|obrolan)\b/i, "Obrolan di antara para tokoh mendapat perhatian khusus, sampai disebut langsung dalam judul."],
-  [/\b(?:video call|vcs)\b/i, "Panggilan video menjadi penghubung bagi orang-orang yang disebut dalam judul."],
-  [/\b(?:telepon|telpon|nelpon)\b/i, "Sebuah panggilan telepon ikut mewarnai situasi yang digambarkan dalam judul."],
-  [/\b(?:tiktok|tiktokers?)\b/i, [
-    "Nama TikTok muncul sebagai rujukan media sosial dalam judulnya.",
-    "Kaitan dengan media sosial tampak lewat penyebutan TikTok dalam judul.",
-    "TikTok menjadi salah satu rujukan yang menyertai nama video ini.",
-  ]],
-  [/\b(?:selebgram|instagram)\b/i, "Ada kaitan dengan dunia Instagram yang disebut langsung dalam judul."],
-  [/\b(?:live|livestream|siaran langsung)\b/i, [
-    "Istilah “live” di sini merujuk pada format siaran langsung.",
-    "Sebutan siaran langsung memberi petunjuk tentang format yang diangkat dalam rekaman ini.",
-    "Siaran langsung menjadi salah satu unsur yang ditonjolkan lewat penamaan video.",
-  ]],
-  [/\b(?:ojol|ojek online)\b/i, "Dunia ojek online menjadi bagian dari latar keseharian yang diangkat dalam judul."],
-  [/\b(?:outdoor|luar ruangan)\b/i, "Latar di ruang terbuka menjadi salah satu ciri yang ditonjolkan."],
-  [/\b(?:kaca ?mata)\b/i, "Kacamata menjadi aksesori yang secara khusus disebut untuk menggambarkan penampilan."],
-  [/\b(?:pasutri|suami istri)\b/i, "Hubungan sepasang suami istri menjadi inti dari premis yang diperkenalkan."],
-  [/\b(?:teman|temen|sahabat)\b/i, [
-    "Hubungan pertemanan memberi konteks pada situasi yang diceritakan di sini.",
-    "Lingkaran pertemanan turut menjadi bagian dari kisah dalam rekaman ini.",
-    "Cerita ini menyinggung seorang teman, salah satu petunjuk mengenai hubungan antartokohnya.",
-  ]],
-  [/\b(?:pacar|pacarnya|pacaran)\b/i, [
-    "Hubungan pacaran menjadi latar bagi situasi yang diangkat di sini.",
-    "Cerita ini berkisar pada sepasang kekasih dan hubungan di antara keduanya.",
-    "Penyebutan pacar memberi petunjuk tentang hubungan dua orang dalam cerita ini.",
-    "Salah satu tokoh yang mendapat sorotan dalam judul ini adalah sang pacar.",
-    "Yang menghubungkan keduanya dalam cerita ini adalah status mereka sebagai pasangan kekasih.",
-  ]],
-  [/\bmantan\b/i, "Sosok mantan membawa unsur hubungan masa lalu ke dalam cerita."],
-  [/\b(?:tetangga|tetangganya)\b/i, "Kedekatan tempat tinggal tersirat lewat penyebutan tetangga dalam judulnya."],
-  [/\b(?:melayu|malay)\b/i, "Sebutan Melayu menjadi penanda yang dipakai dalam judul video ini."],
-  [/\b(?:AI|artificial intelligence)\b/i, "Judulnya secara khusus menyertakan label AI, singkatan dari kecerdasan buatan."],
-  [/\b(?:pertama kali|pertamakali)\b/i, "Pengalaman pertama menjadi sudut pandang yang ditawarkan oleh judulnya."],
-  [/\b(?:aku|saya|gue|gua|gw)\b/i, "Pilihan kata ganti orang pertama membuat judulnya terdengar seperti pengakuan langsung."],
-  [/\b(?:kamu|lu|elo|kau)\b/i, "Sapaan orang kedua memberi kesan bahwa kalimat ini ditujukan langsung kepada seseorang."],
-  [/\b(?:eh|malah|ternyata|justru)\b/i, "Susunan kalimatnya mempertemukan kesan awal dengan sesuatu yang tak terduga."],
-  [/\b(?:pengen|ingin|mau|minta)\b/i, [
-    "Ada keinginan yang diutarakan secara langsung dalam pilihan kata pada judulnya.",
-    "Judul ini memakai bahasa sehari-hari untuk menyampaikan sebuah keinginan.",
-    "Ungkapan keinginan menjadi bagian dari kalimat yang dipilih sebagai judul.",
-  ]],
-  [/\b(?:sambil|sembari)\b/i, "Dua kegiatan dihubungkan dalam satu kalimat sebagai hal yang berlangsung bersamaan."],
-  [/\b(?:sampai|sampe|hingga)\b/i, [
-    "Pilihan katanya memberi petunjuk tentang sejauh mana kejadian itu berlangsung.",
-    "Dalam satu kalimat, judul ini merangkai awal kejadian dengan kelanjutannya.",
-    "Ada penekanan pada bagaimana sebuah kejadian berlanjut dalam penggalan cerita ini.",
-  ]],
-  [/\b(?:janda|duda)\b/i, "Status hubungan menjadi salah satu petunjuk tentang tokoh yang diperkenalkan di sini."],
-  [/\b(?:istri|isteri|suami)\b/i, [
-    "Ikatan pernikahan menjadi salah satu unsur yang memberi konteks pada cerita.",
-    "Kisah ini menyinggung kehidupan berumah tangga lewat penyebutan pasangan yang sudah menikah.",
-    "Hubungan dalam pernikahan ikut membentuk latar cerita yang diperkenalkan di sini.",
-  ]],
-  [/\b(?:malam minggu|malam pertama|bulan madu)\b/i, "Waktu kejadian menjadi bagian dari cara judul ini memperkenalkan ceritanya."],
-  [/\b(?:kangen|rindu)\b/i, "Rasa rindu memberi warna pada cara cerita ini diperkenalkan."],
-  [/\b(?:ditinggal|tinggalin)\b/i, "Situasi ketika seseorang ditinggalkan menjadi bagian dari pokok cerita."],
-  [/\b(?:tante)\b/i, [
-    "Sapaan “tante” dipakai untuk memperkenalkan tokoh perempuan dalam judul ini.",
-    "Perempuan yang menjadi sorotan diperkenalkan lewat sapaan sehari-hari “tante”.",
-    "Salah satu ciri bahasa dalam judulnya adalah pemakaian kata sapaan “tante”.",
-    "Sosok perempuan di sini digambarkan dengan sebutan informal “tante”.",
-    "Judul ini menggunakan panggilan “tante” untuk menyebut salah satu tokohnya.",
-  ]],
-  [/\b(?:berdua|duaan)\b/i, "Kata yang merujuk pada kebersamaan dua orang memberi gambaran tentang situasinya."],
-  [/\b(?:bareng|bersama)\b/i, "Pilihan kata yang akrab menekankan kegiatan yang dilakukan bersama orang lain."],
-  [/\b(?:viral)\b/i, [
-    "Kata “viral” ikut melekat pada judul yang digunakan dalam katalog.",
-    "Salah satu penanda yang langsung terlihat dalam judulnya adalah sebutan “viral”.",
-    "Judulnya juga memuat label “viral” yang menyertai nama rekaman ini.",
-    "Sebutan “viral” muncul di judul sebagai penanda tambahan untuk video ini.",
-  ]],
-];
-
-const GENERIC = new Set(["telegram", "bokep", "indo", "videy", "byse", "doodstream", "lulustream",
-  "streamtape", "putarin", "vidara", "mxdrop", "indoav", "userbokep", "viral", "cantik", "lainnya", "umum"]);
+const GENERIC = new Set([
+  "telegram",
+  "bokep",
+  "indo",
+  "videy",
+  "byse",
+  "doodstream",
+  "lulustream",
+  "streamtape",
+  "putarin",
+  "vidara",
+  "mxdrop",
+  "indoav",
+  "userbokep",
+  "viral",
+  "cantik",
+  "lainnya",
+  "umum",
+  "folder",
+  "series",
+  "dood",
+]);
 const list = new Intl.ListFormat("id", { type: "conjunction" });
-const words = (s) => s.trim().split(/\s+/).length;
 
 function tagWords(tags, title, category) {
   const names = tags.map((tag) => tag.trim().toLowerCase().replaceAll("-", " "));
-  return [...new Set(names)].filter((tag) =>
-    /^[a-z][a-z ]{1,30}$/.test(tag) && !GENERIC.has(tag) &&
-    !title.toLowerCase().includes(tag) && category.toLowerCase() !== tag,
-  ).slice(0, 3);
-}
-
-function notesFor(title) {
-  const notes = [];
-  const part = title.match(/\b(episode|part|bagian)\s*#?\s*(\d+)\b/i);
-  if (part) {
-    const unit = part[1].toLowerCase() === "episode" ? "episode" : "bagian";
-    notes.push(`Penanda “${part[0]}” menunjukkan posisi video ini sebagai ${unit} ke-${Number(part[2])} dalam rangkaian tersebut.`);
-  }
-  const marker = title.match(/\((360|480|720|1080|2160)p?\)$/i);
-  const place = title.match(/\bdi\s*(mobil|hotel|dapur|kamar mandi|pantai|kantor|kebun|belakang rumah|lapangan|kosan|kamar|rumah|jalan|kolam renang|hutan|sawah|taman|kasur|sofa)\b/i);
-  if (place) {
-    const location = place[1].toLowerCase();
-    notes.push(pick(title, [
-      `Keterangan tempat dalam judul membawa kita ke satu latar yang spesifik, yakni di ${location}.`,
-      `Judulnya menempatkan kejadian tersebut di ${location}, satu detail yang memberi konteks pada ceritanya.`,
-      `Tempatnya disebut secara langsung dalam penggalan “${place[0]}”, yang memberi gambaran tentang latar rekaman ini.`,
-    ]));
-  }
-  const clothing = title.match(/\b(?:jilbab|hijab|tudung|(?:baju )?kebaya|baju|dress|kaos|rok|lingerie)(?:\s+(?:hitam|merah|coklat|putih|biru|kuning|ungu|hijau|pink|abu abu|panjang|pendek))?\b/i);
-  if (clothing) {
-    const garment = clothing[0].toLowerCase();
-    notes.push(pick(title + "|outfit", [
-      `Penampilan tokohnya digambarkan lewat satu detail busana, yakni ${garment}.`,
-      `Dari segi penampilan, ${garment} menjadi ciri yang paling jelas disebutkan.`,
-      `Kata “${clothing[0]}” memberi gambaran singkat tentang busana yang dikenakan.`,
-      `Soal busana, perhatian langsung tertuju pada ${garment} yang disebut dalam judul.`,
-      `Ada pula petunjuk visual lewat penyebutan ${garment} sebagai bagian dari penampilan.`,
-    ]));
-  }
-  if (title.endsWith("?")) notes.push("Kalimat tanya itu membiarkan jawabannya terbuka dan memberi judul ini nada percakapan.");
-  for (const [pattern, note] of NOTES) {
-    const hit = title.match(pattern);
-    if (hit) notes.push(Array.isArray(note) ? pick(title + hit[0], note) : note);
-    if (notes.length >= 3) break;
-  }
-  if (marker) notes.push(pick(title + "|label", [
-    `Judul lengkap rekaman ini diakhiri dengan angka ${marker[1]} dalam tanda kurung.`,
-    `Tepat di belakang nama videonya tercantum penanda ${marker[0]}.`,
-    `Ada satu penanda tambahan pada nama video, yakni angka ${marker[1]} di bagian akhir.`,
-    `Angka ${marker[1]} dalam tanda kurung melengkapi judul yang tercatat di katalog.`,
-  ]));
-  return notes;
+  return [...new Set(names)]
+    .filter(
+      (tag) =>
+        /^[a-z][a-z ]{1,30}$/.test(tag) &&
+        !GENERIC.has(tag) &&
+        !title.toLowerCase().includes(tag) &&
+        category.toLowerCase() !== tag,
+    )
+    .slice(0, 3);
 }
 
 // Specific readings are keyed by the exact cleaned title. An owner rename
 // invalidates the line automatically. Durations and hosts always come from data.
 const PREMISES = new Map([
-  ["jilbab selingkuh", "Dua kata merangkum pokok cerita ini. Yang pertama menggambarkan penampilan, sementara yang kedua mengungkap konflik dalam sebuah hubungan, yaitu perselingkuhan."],
-  ["Brother musang challenge (480)", "Apa tantangan yang dimaksud dengan “musang”? Judul berbahasa campuran ini menyandingkan kata itu dengan “Brother” dan “challenge”, lalu ditutup dengan angka 480 dalam tanda kurung."],
-  ["Lena - Masa Liburan Enaknya Buat Adu Mekanik", "Apa yang enak dilakukan saat liburan? Dalam judul yang menyebut nama Lena ini, jawabannya datang lewat ungkapan santai “adu mekanik”. Dua kata itu menjadi inti permainan bahasa dalam judulnya."],
-  ["Kenalan di Tiktok Langsung Main Ke OYO", "Dari perkenalan di TikTok, ceritanya langsung beralih ke kunjungan ke OYO. Kata “langsung” merangkum jarak antara perkenalan lewat media sosial dan pertemuan yang jadi pokok cerita."],
-  ["Ajak Pacar Baru Check-in Dihotel", "Hubungan yang masih baru dan ajakan untuk check-in menjadi dua unsur utama ceritanya. Hotel dipilih sebagai tempat tujuan pasangan itu, sementara siapa yang mengajukan ide tersebut dibiarkan terbuka."],
-  ["Awalnya Curhat Dibelakang Rumah Eh Kok Lama Lama Dibuka", "Mulanya hanya curhat di belakang rumah. Di tengah kalimat, seruan “eh kok” mengubah nada cerita. Ada kesan heran pada apa yang terjadi pelan-pelan sesudah obrolan itu dimulai."],
-  ["Baby Suji - Baju Kebaya Coklat (720)", "Kebaya berwarna cokelat menjadi ciri yang paling mudah dikenali dari judul ini. Nama Baby Suji muncul di depan, disusul deskripsi singkat busananya dan angka 720 dalam tanda kurung."],
-  ["Main di Hotel 3", "Hotel menjadi satu-satunya tempat yang disebut. Kata “main” membiarkan kegiatannya terbuka untuk ditafsirkan, sementara angka tiga di akhir memberi penanda khusus pada judul yang hanya terdiri dari empat kata itu."],
-  ["MIA TIKTOK 2", "Nama Mia ditulis berdampingan dengan TikTok, lalu diikuti angka dua. Ketiga unsur itu menjadi penanda untuk membedakan rekaman ini saat menelusuri koleksi yang berkaitan dengan media sosial."],
-  ["Salma Timezone Blunder Viral", "Ada dua nama yang langsung menarik perhatian, Salma dan Timezone. Kata “blunder” menyiratkan adanya sebuah kekeliruan, tetapi judul singkat ini membiarkan bentuk kekeliruan itu menjadi pertanyaan terbuka."],
-  ["di oyo sama pacar percakapan", "Obrolan sepasang kekasih menjadi titik perhatian dalam rekaman ini. OYO memberi petunjuk tentang tempatnya, sedangkan penyebutan pacar menjelaskan hubungan antara orang yang terlibat dalam percakapan tersebut."],
+  [
+    "jilbab selingkuh",
+    "Dua kata merangkum pokok cerita ini. Yang pertama menggambarkan penampilan, sementara yang kedua mengungkap konflik dalam sebuah hubungan, yaitu perselingkuhan.",
+  ],
+  [
+    "Brother musang challenge (480)",
+    "Apa tantangan yang dimaksud dengan “musang”? Judul berbahasa campuran ini menyandingkan kata itu dengan “Brother” dan “challenge”, lalu ditutup dengan angka 480 dalam tanda kurung.",
+  ],
+  [
+    "Lena - Masa Liburan Enaknya Buat Adu Mekanik",
+    "Apa yang enak dilakukan saat liburan? Dalam judul yang menyebut nama Lena ini, jawabannya datang lewat ungkapan santai “adu mekanik”. Dua kata itu menjadi inti permainan bahasa dalam judulnya.",
+  ],
+  [
+    "Kenalan di Tiktok Langsung Main Ke OYO",
+    "Dari perkenalan di TikTok, ceritanya langsung beralih ke kunjungan ke OYO. Kata “langsung” merangkum jarak antara perkenalan lewat media sosial dan pertemuan yang jadi pokok cerita.",
+  ],
+  [
+    "Ajak Pacar Baru Check-in Dihotel",
+    "Hubungan yang masih baru dan ajakan untuk check-in menjadi dua unsur utama ceritanya. Hotel dipilih sebagai tempat tujuan pasangan itu, sementara siapa yang mengajukan ide tersebut dibiarkan terbuka.",
+  ],
+  [
+    "Awalnya Curhat Dibelakang Rumah Eh Kok Lama Lama Dibuka",
+    "Mulanya hanya curhat di belakang rumah. Di tengah kalimat, seruan “eh kok” mengubah nada cerita. Ada kesan heran pada apa yang terjadi pelan-pelan sesudah obrolan itu dimulai.",
+  ],
+  [
+    "Baby Suji - Baju Kebaya Coklat (720)",
+    "Kebaya berwarna cokelat menjadi ciri yang paling mudah dikenali dari judul ini. Nama Baby Suji muncul di depan, disusul deskripsi singkat busananya dan angka 720 dalam tanda kurung.",
+  ],
+  [
+    "Main di Hotel 3",
+    "Hotel menjadi satu-satunya tempat yang disebut. Kata “main” membiarkan kegiatannya terbuka untuk ditafsirkan, sementara angka tiga di akhir memberi penanda khusus pada judul yang hanya terdiri dari empat kata itu.",
+  ],
+  [
+    "MIA TIKTOK 2",
+    "Nama Mia ditulis berdampingan dengan TikTok, lalu diikuti angka dua. Ketiga unsur itu menjadi penanda untuk membedakan rekaman ini saat menelusuri koleksi yang berkaitan dengan media sosial.",
+  ],
+  [
+    "Salma Timezone Blunder Viral",
+    "Ada dua nama yang langsung menarik perhatian, Salma dan Timezone. Kata “blunder” menyiratkan adanya sebuah kekeliruan, tetapi judul singkat ini membiarkan bentuk kekeliruan itu menjadi pertanyaan terbuka.",
+  ],
+  [
+    "di oyo sama pacar percakapan",
+    "Obrolan sepasang kekasih menjadi titik perhatian dalam rekaman ini. OYO memberi petunjuk tentang tempatnya, sedangkan penyebutan pacar menjelaskan hubungan antara orang yang terlibat dalam percakapan tersebut.",
+  ],
 ]);
 
-const STYLE_COUNT = 12;
+// Read cues as wording, never as a claim about identity or events in the footage.
+const englishPremises = new Map([
+  [
+    "Sa Kwarto Ni Gf Nangyare",
+    "The phrase “Sa Kwarto Ni Gf” places this account in a girlfriend’s room. The title gives away the location while leaving the event itself open.",
+  ],
+  [
+    "Kenalan di Tiktok Langsung Main Ke OYO",
+    "An introduction on TikTok leads straight to a visit to OYO. One Indonesian word, “langsung”, captures the quick change from an online acquaintance to a meeting in person.",
+  ],
+  [
+    "Lena - Masa Liburan Enaknya Buat Adu Mekanik",
+    "What would Lena do with time off? The title offers a playful answer in the Indonesian phrase “adu mekanik”, a challenge to put skills to the test.",
+  ],
+  [
+    "Ajak Pacar Baru Check-in Dihotel",
+    "The relationship is new, and so is the invitation to check into a hotel. The title leaves it open which partner suggested the visit.",
+  ],
+  [
+    "Awalnya Curhat Dibelakang Rumah Eh Kok Lama Lama Dibuka",
+    "It starts with a heart-to-heart behind the house. Then comes “eh kok”, an Indonesian expression of surprise that shifts the tone as the conversation unfolds.",
+  ],
+  [
+    "Baby Suji - Baju Kebaya Coklat (720)",
+    "A brown kebaya is the distinguishing detail in this portrait of Baby Suji. The original title pairs the name with a brief description of the outfit and the number 720.",
+  ],
+]);
+PREMISES.set(
+  "Sa Kwarto Ni Gf Nangyare",
+  "Kamar sang pacar menjadi latar cerita ini. Ungkapan “Sa Kwarto Ni Gf” langsung memberi tahu tempatnya, sementara hal yang terjadi di sana masih menjadi pertanyaan.",
+);
+const cues = [
+  [
+    /\b(?:cosplayer|cosplay)\b/i,
+    "Penampilan yang terinspirasi oleh tokoh fiksi menjadi pokok tema cosplay dalam judul ini.",
+    "The cosplay reference draws attention to an appearance inspired by a fictional character.",
+  ],
+  [
+    /\b(?:rame[- ]rame|ramai[- ]ramai)\b/i,
+    "Ungkapan “$” mengisyaratkan suasana berkelompok tanpa merinci jumlah orang yang terlibat.",
+    "The expression “$” suggests a group setting without specifying the number of people involved.",
+  ],
+  [
+    /\b(?:kompilasi|compilation|kumpulan)\b/i,
+    "Beberapa cuplikan dihimpun dalam satu tayangan. Sebutan “$” pada judul memperkenalkan format kumpulan ini.",
+    "The term “$” presents the item as a collection of clips grouped together in one recording.",
+  ],
+  [
+    /\b(?:homemade|buatan sendiri|rekam sendiri)\b/i,
+    "Pembuatnya memakai istilah “$” untuk menggambarkan gaya rekaman yang dekat dengan video rumahan.",
+    "The description “$” suggests a home recording style, a specific detail about the way the title presents the video.",
+  ],
+  [
+    /\b(?:AI|kecerdasan buatan)\b/i,
+    "Penanda “$” menghubungkan judul ini dengan karya yang memakai teknologi kecerdasan buatan.",
+    "The label “$” connects this entry with work described as using artificial intelligence.",
+  ],
+  [
+    /\b(?:bersama|bareng|berdua|duaan|berduaan)\b/i,
+    "Yang ditekankan adalah momen bersama. Pilihan kata “$” memberi kesan bahwa pengalaman itu dibagi dengan orang lain.",
+    "The expression “$” puts an emphasis on company and suggests an experience shared with someone else.",
+  ],
+  [
+    /\b(?:masak|memasak|jaga toko|jualan|pulang kerja|kerja lembur|lembur|workout|olahraga|joget|berenang|mandi)\b/i,
+    "Kisahnya berangkat dari kegiatan sehari-hari yang disebut secara khusus dalam judul, yaitu “$”.",
+    "An everyday activity gives the premise its point of departure, captured in the original expression “$”.",
+  ],
+  [
+    /\b(?:today|tonight|yesterday|morning|pagi hari|hari ini|semalam)\b/i,
+    "Ungkapan waktu “$” memberi kesan seperti sebuah catatan singkat tentang satu momen tertentu.",
+    "The time reference “$” gives this title the feel of a brief diary entry about a particular moment.",
+  ],
+  [
+    /\b(?:you|your|kamu|anda|lu|kau|elo)\b/i,
+    "Lewat sapaan “$”, kalimatnya terasa seperti potongan percakapan yang ditujukan langsung kepada lawan bicara.",
+    "The direct address “$” gives the title the sound of a line spoken to someone in conversation.",
+  ],
+  [
+    /\b(?:want|mau|ingin|pengen|minta)\b/i,
+    "Ada keinginan yang diutarakan secara langsung. Ungkapan “$” membuat permintaan itu terasa seperti bagian dari obrolan.",
+    "The word “$” puts a wish or request at the centre of the premise, in the language of everyday conversation.",
+  ],
+  [
+    /\b(?:cantik|ganteng|pretty|beautiful|beautifully)\b/i,
+    "Kesan pertama yang disampaikan lewat kata “$” berkaitan dengan daya tarik penampilan seseorang.",
+    "The description “$” puts a first impression of someone’s appearance at the centre of the title.",
+  ],
+  [
+    /\b(?:suka|sukanya|senang|favorit|favourite|favorite)\b/i,
+    "Soal selera pribadi ikut diangkat di sini lewat ungkapan “$” yang menandai sesuatu yang disukai.",
+    "The expression “$” draws attention to a personal preference, giving the description a subjective point of view.",
+  ],
+  [
+    /\b(?:season|musim)\s*\d+\b/i,
+    "Nomor musim juga disebutkan. Penanda “$” membedakan rangkaian ini dari bagian cerita dengan nama seri yang sama.",
+    "The season is specified as “$”, distinguishing this run of episodes within the larger series.",
+  ],
+  [
+    /\b(?:the animation|animasi|animation)\b/i,
+    "Keterangan “$” melengkapi nama karya dan memperkenalkan format animasi yang dipakai dalam penamaan versi ini.",
+    "The words “$” identify this as the animated version in the original naming of the work.",
+  ],
+  [
+    /\b(?:subtitle indonesia|sub indo|sub indonesia|sub indo(nesia)?|indo sub)\b/i,
+    "Keterangan “$” menandai versi yang diberi label takarir bahasa Indonesia dalam koleksi ini.",
+    "The label “$” identifies the edition listed with Indonesian subtitles.",
+  ],
 
-function render(video, notes, extra, style) {
-  const { title, source, category, duration } = video;
-  const time = durationWords(duration);
-  const name = `“${title}”`;
-  const sections = list.format([category, ...video.related.slice(0, 3)]);
-  const angle = notes.join(" ");
-  const credits = [
-    [`${name} masuk dalam pilihan video ${category} dari ${source}.`, `Dari awal sampai akhir, rekaman ini berlangsung selama ${time}.`],
-    [`Di ${source}, video ${name} berdurasi ${time}.`, `Dalam katalog, judul ini berada di bawah kategori ${category}.`],
-    [`${name} merupakan salah satu judul dalam koleksi ${category}.`, `Versi yang tersedia di sini bersumber dari ${source} dengan durasi ${time}.`],
-    [`Dengan durasi ${time}, ${name} termasuk dalam koleksi video ${source}.`, `Kategori utama untuk rekaman ini adalah ${category}.`],
-    [`Di antara judul dalam kategori ${category} ada ${name}.`, `Video dari ${source} ini memiliki waktu putar keseluruhan ${time}.`],
-    [`${source} menjadi sumber untuk video berjudul ${name}.`, `Video sepanjang ${time} tersebut dikelompokkan bersama judul lain dalam kategori ${category}.`],
-    [`Salah satu rekaman ${source} yang masuk dalam kategori ${category} adalah ${name}.`, `Waktu putar keseluruhannya mencapai ${time}.`],
-    [`${name} berdurasi ${time} dari awal sampai akhir.`, `Judul ini bersumber dari ${source} dan menjadi bagian dari koleksi video dalam kategori ${category}.`],
-  ];
-  if (style < credits.length) {
-    const [intro, closing] = credits[style];
-    return [intro, angle, closing, extra].filter(Boolean).join(" ");
-  }
-  const tag = video.tags.length ? ` Tag yang menyertai rekaman ini meliputi ${list.format(video.tags)}.` : "";
-  const classification = video.related.length
-    ? `Dengan ${category} sebagai kategori utama, video ini juga tercantum dalam koleksi ${list.format(video.related.slice(0, 3))}.`
-    : `Video ini menjadi bagian dari koleksi ${category}.`;
-  return [
-    `${angle} Itulah gambaran singkat dari ${name}, video berdurasi ${time} yang bersumber dari ${source}. ${classification}`,
-    `${name} adalah rekaman ${source} sepanjang ${time}. ${angle} ${classification}`,
-    `${angle} Dalam katalog, judul lengkapnya adalah ${name}. Rekaman dari ${source} ini berdurasi ${time} dan tercantum di bagian ${sections}.`,
-    `${name} berasal dari ${source} dengan waktu putar ${time}. ${angle} ${classification}`,
-  ][style - credits.length] + tag;
-}
+  [
+    /\b(?:curhat|curahan hati)\b/i,
+    "Ada sesuatu yang ingin diceritakan secara pribadi. Kata “curhat” menjadi titik awal obrolan itu.",
+    "The Indonesian word “curhat” sets a personal tone. It means opening up to someone about a private concern.",
+  ],
+  [
+    /\b(?:kenalan|berkenalan)\b/i,
+    "Semuanya berawal dari perkenalan, saat dua orang baru mulai saling mengenal.",
+    "An introduction gives the story its starting point, just as two people are getting to know one another.",
+  ],
+  [
+    /\b(?:percakapan|ngobrol|obrolan)\b/i,
+    "Apa yang dibicarakan? Obrolan menjadi bagian penting dari premisnya, meski isi percakapan itu sendiri masih terbuka.",
+    "Conversation takes a central place here. The title draws attention to an exchange without quoting the full conversation.",
+  ],
+  [
+    /\b(?:mantan)\b/i,
+    "Satu hubungan sudah berakhir, tetapi sosok dari masa lalu itu kembali menjadi pokok cerita.",
+    "A past relationship gives the premise its starting point, with a former partner back in focus.",
+  ],
+  [
+    /\b(?:pacar|pacarnya|pacaran|kekasih|ayang)\b/i,
+    "Hubungan sepasang kekasih menjadi benang merahnya. Sebutan yang dipakai untuk pasangan itu adalah “$”.",
+    "The story centres on a romantic relationship. The original wording uses “$” to bring that relationship into focus.",
+  ],
+  [
+    /\b(?:teman|temen|sahabat|temennya|temannya)\b/i,
+    "Hubungan pertemanan memberi konteks pada kisah ini. Sosok yang ikut disebut sejak awal adalah seorang teman.",
+    "Friendship is part of the setup. The word “$” introduces someone from a familiar social circle.",
+  ],
+  [
+    /\b(?:tetangga|tetangganya)\b/i,
+    "Ada sosok dari lingkungan rumah yang ikut disebut dalam cerita ini, yaitu seorang tetangga.",
+    "The premise stays close to home, bringing a neighbour into the picture through the word “$”.",
+  ],
+  [
+    /\b(?:liburan|berlibur|jalan[- ]jalan)\b/i,
+    "Waktu luang di luar rutinitas sehari-hari menjadi latarnya, lewat ungkapan “$”.",
+    "A break from the daily routine frames the premise. The phrase “$” introduces the idea of time away.",
+  ],
+  [
+    /\b(?:pertama kali|pertamakali)\b/i,
+    "Bagaimana rasanya mencoba sesuatu untuk pertama kali? Rasa penasaran itu muncul lewat kata “$”.",
+    "What happens the first time? The phrase “$” puts the emphasis on an unfamiliar experience.",
+  ],
+  [
+    /\b(?:selingkuh|perselingkuhan)\b/i,
+    "Perselingkuhan menjadi sumber konflik dalam kisah ini. Pertanyaan tentang kesetiaan pasangan muncul sejak awal.",
+    "Infidelity drives the conflict in the premise, raising a question of trust between partners from the outset.",
+  ],
+  [
+    /\b(?:video call|vcs|telepon|nelpon)\b/i,
+    "Ada percakapan yang berlangsung lewat sambungan jarak jauh, seperti tersirat dari istilah “$”.",
+    "The reference to “$” adds distance to the exchange, suggesting a call rather than a face-to-face conversation.",
+  ],
+  [
+    /\b(?:tiktok|instagram|hot51|tevi|mango live|bigo|selebgram)\b/i,
+    "Dunia media sosial ikut masuk ke dalam cerita lewat penyebutan “$”.",
+    "The reference to “$” places the title in the world of social media and online personalities.",
+  ],
+  [
+    /\b(?:live|livestream|siaran langsung)\b/i,
+    "Sebutan “$” mengaitkan rekaman ini dengan siaran langsung. Di sini, siaran itu tercatat sebagai video yang bisa diputar kembali.",
+    "The label “$” connects this entry with live broadcasting. The catalogue presents it as a recording available for replay.",
+  ],
+  [
+    /\b(?:malay|melayu|malaysia|china|indo|indonesia|jepang|japanese|korea|bali|bandung|jakarta|surabaya)\b/i,
+    "Sebutan “$” memberi konteks pada judul asli, tanpa memastikan di mana rekaman itu dibuat.",
+    "The reference to “$” provides a regional cue without establishing where the recording was made.",
+  ],
+  [
+    /\b(?:tantangan|challenge|prank)\b/i,
+    "Istilah “$” membuat orang bertanya-tanya bagaimana tanggapan mereka yang terlibat. Hasil akhirnya masih menjadi pertanyaan.",
+    "The word “$” sets up a question about the response it will draw, leaving the outcome open.",
+  ],
+  [
+    /\b(?:ojol|ojek online)\b/i,
+    "Layanan ojek daring ikut menjadi bagian dari keseharian yang diceritakan di sini.",
+    "The Indonesian expression “$” refers to app-based motorcycle taxis, giving the premise an everyday transport connection.",
+  ],
+  [
+    /\b(?:baru bangun|pagi|siang|sore|malam minggu|tengah malam|malam|bulan madu)\b/i,
+    "Kapan kisah ini berlangsung? Ungkapan “$” menjadi petunjuk waktu yang menyertai cerita.",
+    "There is a time reference in the original phrasing. The expression “$” helps frame when the story takes place.",
+  ],
+  [
+    /\b(?:pov|aku|saya|gue|gua|gw|ku)\b/i,
+    "Penggunaan “$” memberi kesan cerita yang disampaikan langsung dari sudut pandang pribadi.",
+    "The expression “$” gives the premise a personal perspective and a more conversational voice.",
+  ],
+  [
+    /\b(?:ternyata|malah|eh kok|justru)\b/i,
+    "Ada yang meleset dari dugaan awal. Ungkapan “$” menandai perubahan arah cerita itu.",
+    "The expression “$” signals a change of direction, introducing a contrast with what was initially expected.",
+  ],
+  [
+    /\b(?:sambil|sembari)\b/i,
+    "Kata “$” menghubungkan dua kegiatan yang diceritakan berlangsung pada waktu yang sama.",
+    "The word “$” connects two activities, suggesting that one takes place while the other is underway.",
+  ],
+  [
+    /\b(?:rindu|kangen)\b/i,
+    "Rasa rindu menjadi inti ungkapan “$” yang memberi nada personal pada cerita.",
+    "The word “$” conveys the feeling of missing someone, adding a personal note to the premise.",
+  ],
+  [
+    /\b(?:tante|janda|duda|istri|suami|pasutri)\b/i,
+    "Sosok yang menjadi perhatian di sini diperkenalkan dengan sebutan “$”.",
+    "The original title introduces a character through the term “$”, a clue to how the story frames that person.",
+  ],
+  [
+    /\b(?:viral|trending)\b/i,
+    "Kata “$” melekat pada nama video ini sebagai bagian dari judul aslinya, terlepas dari jumlah penayangan saat ini.",
+    "The term “$” belongs to the original title and does not describe the current viewing figures.",
+  ],
+];
+const english = new Intl.ListFormat("en");
+const dates = ["id-ID", "en-GB"].map(
+  (locale) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Asia/Jakarta" }),
+);
+const places = {
+  mobil: "a car",
+  hotel: "a hotel",
+  dapur: "a kitchen",
+  "kamar mandi": "a bathroom",
+  pantai: "a beach",
+  kantor: "an office",
+  kebun: "a garden",
+  "belakang rumah": "the back of a house",
+  kosan: "a rented room",
+  kamar: "a room",
+  rumah: "a house",
+  jalan: "a street",
+  "kolam renang": "a swimming pool",
+  hutan: "a forest",
+  sawah: "a rice field",
+  taman: "a park",
+  sofa: "a sofa",
+  lift: "a lift",
+  bali: "Bali",
+};
+const locationPattern = new RegExp("\\bdi\\s*(" + Object.keys(places).join("|") + ")\\b", "i");
+const garment =
+  /\b(?:daster|batik|blus|jilbab|hijab|tudung|(?:baju )?kebaya|baju|dress|kaos|rok|lingerie|kacamata|kaca mata)(?:\s+(?:hitam|merah|coklat|putih|biru|kuning|ungu|hijau|pink|abu abu|panjang|pendek))?\b/i;
 
-function context(video) {
-  const { related, tags, title, id } = video;
-  const extra = list.format(related.slice(0, 3));
-  if (extra && tags.length) {
-    const labels = list.format(tags);
-    return pick(id + "both", [
-      `Video ini juga masuk dalam koleksi ${extra} dan memiliki tag ${labels}.`,
-      `Selain tampil di bagian ${extra}, judul ini juga diberi penanda ${labels}.`,
-      `Tag ${labels} melengkapi keterangan video yang juga tercantum dalam koleksi ${extra}.`,
+function clues(title) {
+  const lines = [];
+  const place = title.match(locationPattern)?.[1]?.toLowerCase();
+  if (place)
+    lines.push([
+      pick(title, [
+        "Di mana kisahnya berlangsung? Judulnya langsung menyebut satu tempat, yaitu di " +
+          place +
+          ".",
+        "Cerita ini mengambil latar di " + place + ", salah satu detail yang disebut sejak awal.",
+        "Keterangan tempatnya cukup spesifik. Kisah ini berlatar di " + place + ".",
+      ]),
+      "The setting is " +
+        places[place] +
+        ", identified in the original Indonesian wording as “" +
+        place +
+        "”.",
     ]);
+  const outfit = title.match(garment)?.[0];
+  if (outfit)
+    lines.push([
+      pick(title, [
+        "Dari segi penampilan, yang paling ditonjolkan adalah " + outfit.toLowerCase() + ".",
+        "Satu detail penampilan yang langsung disebut dalam judulnya adalah " +
+          outfit.toLowerCase() +
+          ".",
+        "Ada satu petunjuk tentang penampilan tokohnya, yakni " + outfit.toLowerCase() + ".",
+      ]),
+      "A detail of the look stands out in the original wording, which specifically mentions “" +
+        outfit +
+        "”.",
+    ]);
+  for (const [pattern, id, en] of cues) {
+    const hit = title.match(pattern)?.[0];
+    if (hit) lines.push([id.replace("$", hit), en.replace("$", hit)]);
   }
-  if (extra) return pick(title + "sections", [
-    `Koleksi ${extra} juga memuat rekaman yang sama.`,
-    `Judul ini juga muncul di bagian ${extra}, berdampingan dengan video lain dalam koleksi tersebut.`,
-    `Di luar kategori utamanya, video ini turut masuk dalam pilihan ${extra}.`,
-    `Selain di ${video.category}, rekaman ini dapat ditemukan dalam koleksi ${extra}.`,
-    `Rekaman yang sama tercantum pula dalam daftar video ${extra}.`,
-  ]);
-  if (!tags.length) return "";
-  return `Dalam katalog, judul ini juga bisa dikenali lewat penanda ${list.format(tags)}.`;
+  return lines;
 }
 
-const firstSentence = (text) => text.split(/[.!?]\s+/u, 1)[0];
+function clock(s) {
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+    .map((n, i) => (n ? n + " " + ["hour", "minute", "second"][i] + (n === 1 ? "" : "s") : ""))
+    .filter(Boolean)
+    .join(" ");
+}
 
-function buildSynopsis(video, openings) {
-  const premise = PREMISES.get(video.title);
-  const notes = premise ? [premise] : notesFor(video.title);
-  if (!notes.length) return "";
-  const extra = context(video);
-  const start = hash(video.id + "|style") % STYLE_COUNT;
-  for (let size = Math.min(2, notes.length); size <= Math.min(3, notes.length); size++) {
-    for (let offset = 0; offset < STYLE_COUNT; offset++) {
-      const style = (start + offset) % STYLE_COUNT;
-      const text = render(video, notes.slice(0, size), extra, style);
-      if (words(text) < 50 || words(text) > 110) continue;
-      if (openings.has(firstSentence(text))) continue;
-      return text;
+const partRe = /\b(episod(?:es?)?|eps?|part|bagian|vol(?:ume)?)\.?\s*#?\s*(\d{1,4})\b/i;
+const phrases = (t) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+function signature(t) {
+  return t.replace(partRe, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// Use only eligible peers. No other video's name or ID enters the paragraph.
+function indexContext(videos) {
+  const groups = new Map(),
+    series = new Map(),
+    sources = new Map();
+  for (const v of videos) {
+    const g = groups.get(v.category) ?? { times: [], terms: new Map() };
+    if (v.duration) g.times.push(v.duration);
+    for (const key of new Set(phrases(v.title))) g.terms.set(key, (g.terms.get(key) || 0) + 1);
+    groups.set(v.category, g);
+    if (v.duration) {
+      const key = v.source + "|" + v.category;
+      const times = sources.get(key) ?? [];
+      times.push(v.duration);
+      sources.set(key, times);
+      v.times = times;
+    }
+    const part = v.title.match(partRe);
+    if (part) {
+      const key = v.category + "|" + part[1].toLowerCase() + "|" + signature(v.title);
+      const numbers = series.get(key) ?? new Set();
+      numbers.add(+part[2]);
+      series.set(key, numbers);
+      v.numbers = numbers;
     }
   }
-  return "";
+  for (const g of groups.values()) g.times.sort((a, b) => a - b);
+  for (const times of sources.values()) times.sort((a, b) => a - b);
+  return groups;
+}
+
+function contextLines(v, g) {
+  const { id, title, source, category, duration, related, tags, published } = v;
+  const part = title.match(partRe);
+  const lines = [];
+  if (part) {
+    const n = +part[2],
+      label = /^ep/i.test(part[1]) ? "episode" : "bagian";
+    const others = [...v.numbers]
+      .filter((x) => x !== n)
+      .sort((a, b) => Math.abs(a - n) - Math.abs(b - n) || a - b)
+      .slice(0, 4)
+      .sort((a, b) => a - b)
+      .map(String);
+    lines.push([
+      "Penanda “" +
+        part[0] +
+        "” menempatkan judul ini pada " +
+        label +
+        " ke-" +
+        n +
+        " dalam rangkaiannya.",
+      "The original numbering, “" +
+        part[0] +
+        "”, identifies this as " +
+        (label === "episode" ? "episode" : "part") +
+        " " +
+        n +
+        " in the sequence.",
+    ]);
+    if (others.length)
+      lines.push([
+        "Dalam rangkaian dengan nama yang sama di " +
+          category +
+          ", ada pula " +
+          label +
+          " bernomor " +
+          list.format(others) +
+          ".",
+        "The same series is also listed in " +
+          category +
+          " under the numbers " +
+          english.format(others) +
+          ".",
+      ]);
+  }
+  const code = title.match(/\b[A-Z]{2,8}[-_]\d{2,6}\b/i)?.[0] || title.match(/^\d{3,6}(?= )/)?.[0];
+  if (code)
+    lines.push([
+      "Kode “" +
+        code +
+        "” turut tercantum dalam nama rekaman, penanda yang membedakannya dari judul lain dengan tema serupa.",
+      "The code “" +
+        code +
+        "” forms part of the listing and distinguishes this entry from similarly named videos.",
+    ]);
+  if (related.length)
+    lines.push(
+      pick(id + "related", [
+        [
+          "Selain di " +
+            category +
+            ", video ini juga masuk dalam koleksi " +
+            list.format(related) +
+            ".",
+          "The video also appears in the " +
+            english.format(related) +
+            " section" +
+            (related.length > 1 ? "s" : "") +
+            " of the catalogue.",
+        ],
+        [
+          "Ada kaitan dengan koleksi lain juga. Judul yang sama tercantum di bagian " +
+            list.format(related) +
+            ".",
+          "The catalogue cross-lists the same recording under " + english.format(related) + ".",
+        ],
+        [
+          "Di luar kategori utamanya, rekaman ini juga tercatat di bawah label " +
+            list.format(related) +
+            ".",
+          "Beyond its main category, the same entry carries the additional labels " +
+            english.format(related) +
+            ".",
+        ],
+      ]),
+    );
+  if (tags.length)
+    lines.push([
+      "Petunjuk lain tentang tema rekaman ini datang dari tag " + list.format(tags) + ".",
+      "The additional tags " +
+        english.format(tags) +
+        " give a little more context to the subject of this recording.",
+    ]);
+  if (published) {
+    const d = dates.map((f) => f.format(new Date(published)));
+    lines.push(
+      pick(id + "date", [
+        [
+          "Judul ini masuk ke katalog Koleksi Dr. Pinguin pada " + d[0] + ".",
+          "Koleksi Dr. Pinguin lists " + d[1] + " as the publication date on this site.",
+        ],
+        [
+          "Di Koleksi Dr. Pinguin, tanggal publikasi yang tercatat untuk video ini adalah " +
+            d[0] +
+            ".",
+          "The entry joined the Koleksi Dr. Pinguin catalogue on " + d[1] + ".",
+        ],
+        [
+          "Dalam arsip Koleksi Dr. Pinguin, video tersebut termasuk dalam terbitan tanggal " +
+            d[0] +
+            ".",
+          "In the archive at Koleksi Dr. Pinguin, this title appears among the entries dated " +
+            d[1] +
+            ".",
+        ],
+      ]),
+    );
+  }
+  if (duration && g.times.length >= 8) {
+    const mid = g.times[Math.floor(g.times.length / 2)];
+    const longer = duration > mid;
+    const rel = longer ? "lebih panjang" : "lebih pendek",
+      compare = longer ? "longer" : "shorter";
+    if (duration !== mid)
+      lines.push(
+        pick(id + "range", [
+          [
+            "Dalam pilihan " +
+              category +
+              " ini, durasinya " +
+              rel +
+              " dari setidaknya separuh video yang waktu putarnya tercatat.",
+            "It runs " +
+              compare +
+              " than at least half of the timed videos in this " +
+              category +
+              " selection.",
+          ],
+          [
+            "Jika diurutkan menurut lama pemutaran, rekaman ini masuk ke separuh " +
+              (longer ? "atas" : "bawah") +
+              " daftar " +
+              category +
+              " yang memiliki data durasi.",
+            "Ranked by length, it falls in the " +
+              (longer ? "upper" : "lower") +
+              " half of the timed recordings in this " +
+              category +
+              " selection.",
+          ],
+          [
+            "Untuk ukuran rekaman di bagian " +
+              category +
+              ", durasi itu termasuk " +
+              (longer ? "panjang" : "singkat") +
+              ". Setidaknya separuh video dengan durasi tercatat punya waktu putar yang " +
+              (longer ? "lebih pendek" : "lebih panjang") +
+              ".",
+            "By the standards of the timed " +
+              category +
+              " entries here, this is one of the " +
+              compare +
+              " recordings. Its length falls " +
+              (longer ? "above" : "below") +
+              " the midpoint of the ordered list.",
+          ],
+          [
+            "Dari pilihan " +
+              category +
+              " yang diketahui durasinya, sedikitnya separuh " +
+              (longer ? "selesai lebih cepat" : "berlangsung lebih lama") +
+              " daripada rekaman ini.",
+            "At least half of the timed titles selected for " +
+              category +
+              " run " +
+              (longer ? "shorter" : "longer") +
+              " than this one.",
+          ],
+          [
+            "Kalau dibandingkan dengan judul lain di " +
+              category +
+              " yang memiliki catatan waktu putar, video ini berada di kelompok dengan durasi " +
+              rel +
+              ".",
+            "Compared with the other timed entries in this " +
+              category +
+              " collection, the video sits on the " +
+              compare +
+              " side.",
+          ],
+        ]),
+      );
+  }
+  const rare = phrases(title).filter(
+    (w) => w.length >= 5 && /\p{L}/u.test(w) && g.terms.get(w) === 1,
+  );
+  if (rare.length && g.terms.size > 30 && !duration && !part) {
+    const word = rare.sort((a, b) => b.length - a.length)[0];
+    lines.push([
+      "Di antara judul " +
+        category +
+        " dalam pilihan ini, hanya rekaman ini yang menyebut kata “" +
+        word +
+        "”.",
+      "Among the " +
+        category +
+        " titles in this selection, this is the only one to use the word “" +
+        word +
+        "”.",
+    ]);
+  }
+  if (!published && !duration)
+    lines.push([
+      "Panjang rekaman untuk edisi ini belum dicantumkan di katalog.",
+      "No running time has been listed for this version of the recording.",
+    ]);
+  return lines;
+}
+
+// Supply context from matching catalogue fields when a short title has few cues.
+const categoryNotes = {
+  "AI Drama": [
+    "Di sini, penanda AI menjelaskan jenis drama yang dipilih untuk koleksi ini. Penomoran pada masing-masing seri mengikuti judul aslinya.",
+    "The AI label identifies the type of drama collected in this section. Individual series retain the numbering of their original titles.",
+  ],
+  Hentai: [
+    "Di bagian ini, rekaman dikelompokkan berdasarkan genre animasi dewasa. Nama karya dipertahankan sesuai ejaan pada daftar aslinya.",
+    "This section groups titles in the adult animation genre, keeping the original spelling of the work in the catalogue.",
+  ],
+  Jav: [
+    "Pilihan JAV di Koleksi Dr. Pinguin menghimpun video dewasa Jepang. Nama tiap edisi mengikuti judul yang tercantum pada daftar video.",
+    "The JAV selection at Koleksi Dr. Pinguin brings together Japanese adult titles, with each entry filed under the name of its listed edition.",
+  ],
+  Amatir: [
+    "Koleksi Amatir menyatukan rekaman dengan beragam tema berdasarkan gaya video rumahan. Sebutan itu merujuk pada kategori tayangan, terlepas dari siapa yang membuatnya.",
+    "The Amatir collection groups recordings by their amateur or home video style. The label describes a catalogue category without identifying the people behind the camera.",
+  ],
+  Jilbab: [
+    "Jilbab menjadi penghubung dengan rekaman lain di bagian ini. Pengelompokan tersebut menyoroti busana tokoh, sementara judul masing-masing mengenalkan situasi yang berbeda.",
+    "This collection groups entries by a detail of dress, the headscarf known in Indonesian as a jilbab. Each title supplies its own setting or subject.",
+  ],
+  Live: [
+    "Di sini, Live adalah nama koleksi untuk rekaman siaran. Tanggal yang menyertai video di katalog merujuk pada publikasinya di situs ini.",
+    "Live is the name of the collection for recorded broadcasts. A catalogue date refers to publication on this site.",
+  ],
+  Percakapan: [
+    "Dalam pilihan Percakapan, unsur yang menghubungkan berbagai judul adalah obrolan antartokoh. Rekaman ini berada di antara tayangan dengan fokus tersebut.",
+    "The Percakapan selection draws together videos where conversation is a point of interest, placing the exchange between people in focus.",
+  ],
+};
+// A short title can share vocabulary with other parts of the public catalogue.
+// Report only actual matches. Never infer a plot, performer or a shared series from a keyword.
+function topicIndex(videos) {
+  const index = new Map();
+  for (const { title, category } of videos) {
+    for (const token of new Set(phrases(title))) {
+      if (
+        token.length < 4 ||
+        GENERIC.has(token) ||
+        !/^\p{L}+$/u.test(token) ||
+        /^(?:dengan|yang|sama|episode|episodes|part|untuk|this|with|have|just|that|from|lagi|video|dari|banget|bikin|jadi|sampai|sampe|terbaru|full|dalam|karena|while|sudah|seperti|koleksi|sendiri|baru|buat|lebih|terus|langsung|pake|rame)$/.test(
+          token,
+        )
+      )
+        continue;
+      const set = index.get(token) ?? new Set();
+      set.add(category);
+      index.set(token, set);
+    }
+  }
+  return index;
+}
+
+function linksFor(v, index) {
+  const lines = [];
+  const tokens = phrases(v.title).filter((t) => index.get(t)?.size > 1);
+  const key = tokens.sort(
+    (a, b) => index.get(a).size - index.get(b).size || b.length - a.length,
+  )[0];
+  if (key) {
+    const other = [...index.get(key)]
+      .filter((c) => c !== v.category)
+      .sort()
+      .slice(0, 2);
+    lines.push(
+      pick(v.id + "match", [
+        [
+          "Ada benang merah dengan koleksi " +
+            list.format(other) +
+            ". Kata “" +
+            key +
+            "” juga muncul dalam judul video di bagian tersebut.",
+          "The word “" +
+            key +
+            "” also occurs in titles filed under " +
+            english.format(other) +
+            ", connecting the wording here with other parts of the collection.",
+        ],
+        [
+          "Sebutan “" +
+            key +
+            "” menghubungkan judul ini dengan pilihan di bagian lain. Di katalog, kata itu juga muncul pada judul dalam kategori " +
+            list.format(other) +
+            ".",
+          "The phrase “" +
+            key +
+            "” links this entry to the " +
+            english.format(other) +
+            " selection, where it also appears in the wording of other titles.",
+        ],
+        [
+          "Tema di bagian " +
+            v.category +
+            " terkadang bersinggungan dengan koleksi lain. Misalnya, kata “" +
+            key +
+            "” di sini juga dipakai dalam judul di bagian " +
+            list.format(other) +
+            ".",
+          "There is a small overlap with " +
+            english.format(other) +
+            " in the wording of the title. Both this entry and others there use the term “" +
+            key +
+            "”.",
+        ],
+      ]),
+    );
+  }
+  if (v.source === "Videy")
+    lines.push([
+      "Nama Videy di sini merujuk pada layanan pemutaran. Kumpulan ini mempertemukan klip dari sumber yang sama dengan berbagai gaya penamaan, termasuk penggalan kalimat seperti judul di atas.",
+      "The Videy collection groups clips by playback service. Entries from the same source keep a variety of original names, including short captions like the one used here.",
+    ]);
+  return lines;
+}
+
+function supplement(v, lang, index) {
+  const { title, source, category, duration, published } = v;
+  const lines = [];
+  const cut = title.match(/\((360|480|720|1080|2160)p?\)$/i);
+  if (cut)
+    lines.push([
+      "Angka " +
+        cut[1] +
+        " dalam tanda kurung menandai versi yang tercantum di katalog. Resolusi pemutaran bergantung pada berkas yang tersedia dari " +
+        source +
+        ".",
+      "The number " +
+        cut[1] +
+        " in parentheses identifies the listed edition. The actual playback resolution depends on the file available from " +
+        source +
+        ".",
+    ]);
+  lines.push(...linksFor(v, index));
+  if (categoryNotes[category]) lines.push(categoryNotes[category]);
+  if (!duration && published)
+    lines.push([
+      "Tanggal tersebut menandai kapan video masuk ke koleksi, terpisah dari waktu pembuatannya. Durasi untuk versi ini belum dicantumkan oleh katalog.",
+      "That date marks publication in this collection, independently of when the recording was made. The listing gives no running time for this version.",
+    ]);
+  const suffix = title.match(/\((\d{1,2})\)$/)?.[1];
+  if (suffix)
+    lines.unshift([
+      "Angka " +
+        suffix +
+        " dalam tanda kurung menjadi bagian dari nama rekaman ini. Dalam daftar video dari " +
+        source +
+        ", penomoran tersebut membedakan edisi yang tercatat di sini, tanpa keterangan lebih lanjut tentang urutan ceritanya.",
+      "The number " +
+        suffix +
+        " in parentheses is part of the original name. It identifies this particular listing without establishing a sequence of events.",
+    ]);
+  if (duration) {
+    const min = v.times[0],
+      max = v.times.at(-1);
+    if (min !== max)
+      lines.push([
+        "Sebagai pembanding, di antara rekaman " +
+          source +
+          " yang dipilih untuk bagian " +
+          category +
+          " ini, durasi terpendek yang tercatat adalah " +
+          durationWords(min) +
+          " dan yang terpanjang mencapai " +
+          durationWords(max) +
+          ".",
+        "For comparison, the timed recordings from " +
+          source +
+          " in this selection of " +
+          category +
+          " entries range from " +
+          clock(min) +
+          " to " +
+          clock(max) +
+          " in length.",
+      ]);
+  } else if (published) {
+    const day = new Date(published);
+    const weekday = (locale) =>
+      new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "Asia/Jakarta" }).format(day);
+    lines.push([
+      "Dalam kalender publikasi Koleksi Dr. Pinguin, rekaman dari " +
+        source +
+        " ini berada di antara judul yang masuk pada hari " +
+        weekday("id-ID") +
+        " waktu Indonesia bagian barat.",
+      "In the publication calendar, this entry from " +
+        source +
+        " falls among the " +
+        weekday("en-GB") +
+        " listings for " +
+        category +
+        ".",
+    ]);
+  }
+  return lines.map((p) => p[lang]);
+}
+
+const count = (s) => s.trim().split(/\s+/u).length;
+function write(v, lang, details, context, index) {
+  const { title, category, source, duration, id } = v;
+  const t = "“" + title + "”";
+  const time = duration ? (lang ? clock(duration) : durationWords(duration)) : "";
+  const intro = pick(id + "style" + lang, [
+    [
+      t + " menjadi bagian dari koleksi " + category + " di Koleksi Dr. Pinguin.",
+      t + " is part of the " + category + " collection at Koleksi Dr. Pinguin.",
+    ],
+    [
+      "Di antara pilihan video dalam kategori " +
+        category +
+        ", ada satu judul dari " +
+        source +
+        " yang bernama " +
+        t +
+        ".",
+      "One of the " +
+        source +
+        " recordings in the " +
+        category +
+        " collection is listed under the original title " +
+        t +
+        ".",
+    ],
+    [
+      "Koleksi Dr. Pinguin menempatkan " + t + " dalam kategori " + category + ".",
+      "Koleksi Dr. Pinguin files " + t + " under the heading " + category + ".",
+    ],
+    [
+      "Dalam koleksi " + category + ", rekaman ini dikenal dengan judul " + t + ".",
+      "In the " +
+        category +
+        " collection, this recording appears under its original name, " +
+        t +
+        ".",
+    ],
+    [
+      "Salah satu judul yang berasal dari " +
+        source +
+        " di bagian " +
+        category +
+        " adalah " +
+        t +
+        ".",
+      "From the " +
+        category +
+        " section comes " +
+        t +
+        ", a recording listed with " +
+        source +
+        " as its source.",
+    ],
+  ])[lang];
+  const hasSource = intro.replace(t, "").includes(source);
+  let main = [intro];
+  const premise = (lang ? englishPremises : PREMISES).get(title);
+  const observations = premise ? [premise] : details.slice(0, 3).map((pair) => pair[lang]);
+  if (observations.length && hash(id + "order") % 2) main.unshift(observations.shift());
+  main.push(...observations);
+  let tail = [];
+  if (time)
+    tail.push(
+      pick(id + "run", [
+        [
+          "Durasi " +
+            (hasSource ? "rekaman ini" : "rekaman dari " + source) +
+            " adalah " +
+            time +
+            ".",
+          "The recording" + (hasSource ? "" : " from " + source) + " runs for " + time + ".",
+        ],
+        [
+          "Dari awal hingga akhir, video " +
+            (hasSource ? "ini" : "dari " + source + " ini") +
+            " berlangsung selama " +
+            time +
+            ".",
+          "From start to finish, the video" +
+            (hasSource ? "" : " on " + source) +
+            " lasts " +
+            time +
+            ".",
+        ],
+        [
+          "Waktu putar yang tercatat untuk " +
+            (hasSource ? "video ini" : "versi dari " + source) +
+            " mencapai " +
+            time +
+            ".",
+          "The listed running time for " +
+            (hasSource ? "this video" : "the version on " + source) +
+            " is " +
+            time +
+            ".",
+        ],
+      ])[lang],
+    );
+  else if (!hasSource)
+    tail.push(
+      lang
+        ? "The version available here comes from " + source + "."
+        : "Versi yang tersedia di halaman tonton ini berasal dari " + source + ".",
+    );
+  const min = lang ? 70 : 80,
+    max = lang ? 120 : 130;
+  for (const pair of context) {
+    if (count([...main, ...tail].join(" ")) >= min) break;
+    if (count([...main, ...tail, pair[lang]].join(" ")) <= max) tail.push(pair[lang]);
+  }
+  for (const text of supplement(v, lang, index)) {
+    if (count([...main, ...tail].join(" ")) >= min) break;
+    tail.push(text);
+  }
+  while (count([...main, ...tail].join(" ")) > max && main.length > 1 && main.at(-1) !== intro)
+    main.pop();
+  const body =
+    main.join(" ") + (tail.length ? (main.length > 1 ? "\n\n" : " ") + tail.join(" ") : "");
+  return body.trim();
+}
+
+export function informative(title) {
+  if (
+    !title ||
+    /\b(?=[a-z0-9]{12,}\b)(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]+/i.test(title) ||
+    /^(?:video viral videy terbaru|video videy lagi rame|videy viral hari ini|videy indo lagi rame|videy lagi rame|link videy viral hari ini|video viral videy hari ini|koleksi videy|bokep videy indo)\s*#?\d+$/i.test(
+      title,
+    ) ||
+    /https?:|www\.|[<>]|\.com\b|\*\*|collection dr|\b(?:penguin|pinguin)\b|\.(mp4|mov|mkv|webm)\b|@\w/i.test(
+      title,
+    )
+  )
+    return false;
+  const relevant = phrases(title).filter(
+    (w) =>
+      /\p{L}/u.test(w) &&
+      !GENERIC.has(w) &&
+      !/^(?:video|link|terbaru|full|hd|part|episode|eps?|baru|the|and|dari|yang|dan|di|ke|ini|nya|a|of|for|to)$/.test(
+        w,
+      ),
+  );
+  return (
+    relevant.length >= 2 || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{4}/u.test(title)
+  );
+}
+
+export function syncShards(rows, dir = OUT_DIR, dry = false) {
+  const buckets = Array.from({ length: SHARD_COUNT }, () => new Map());
+  for (const [id, value] of rows) buckets[parseInt(synopsisShardName(id), 16)].set(id, value);
+  if (!dry) fs.mkdirSync(dir, { recursive: true });
+  let changed = 0;
+  for (const [i, bucket] of buckets.entries()) {
+    const file = path.join(dir, i.toString(16).padStart(2, "0") + ".json");
+    const next =
+      JSON.stringify(
+        Object.fromEntries([...bucket].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+        null,
+        1,
+      ) + "\n";
+    if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === next) continue;
+    changed++;
+    if (!dry) fs.writeFileSync(file, next);
+  }
+  return changed;
 }
 
 async function main() {
-  if (!Number.isSafeInteger(COUNT) || COUNT < 1) throw new Error("Invalid --count");
-  const server = await createServer({ root: ROOT, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+  const server = await createServer({
+    root: ROOT,
+    optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "error",
+  });
   try {
-    const { listSitemapWatchEntries } = await server.ssrLoadModule("/src/lib/catalog/sitemap-entries.ts");
+    const { listSitemapWatchEntries } = await server.ssrLoadModule(
+      "/src/lib/catalog/sitemap-entries.ts",
+    );
     const { isSafeManualDescription } = await server.ssrLoadModule("/src/lib/seo.ts");
     const { minorContentReason } = await server.ssrLoadModule("/src/lib/catalog/minor-detector.js");
     const lock = await server.ssrLoadModule("/src/lib/catalog/minor-lock.js");
-    const { isPublicHidden, isCatalogBlocked, isLockedMinor, loadItems } = await server.ssrLoadModule("/src/lib/catalog/local-cache.ts");
+    const { isPublicHidden, isCatalogBlocked, isLockedMinor, loadItems } =
+      await server.ssrLoadModule("/src/lib/catalog/local-cache.ts");
     const { findCategory } = await server.ssrLoadModule("/src/lib/catalog/categories.ts");
-    const { excludedFromOverview } = await server.ssrLoadModule("/src/lib/catalog/overview-exclusions.ts");
+    const { excludedFromOverview } = await server.ssrLoadModule(
+      "/src/lib/catalog/overview-exclusions.ts",
+    );
     const entries = await listSitemapWatchEntries();
     const { byId, bySlug } = await loadItems();
     // Use the actual public category memberships, including owner-assigned extras.
@@ -325,60 +1084,101 @@ async function main() {
       }
     }
     // Additional editorial exclusions apply only to offline candidates.
-    const sensitive = /\b(?:college|ponakan|keponakan|bocil|siswi|siswa|mahasisw[ai]|sekolah|murid|pelajar|seragam|kampus|paksa|dipaksa|pingsan|tidur|bocor|kesebar|tersebar|kesakitan|mabuk|perkosa|diperkosa|brondong|berondong|anak|incest|tiri|kakak|kaka|dedek|dede|adik|adek|sd|muda belia|gadis kecil|hijab kecil|smp|sma|smk|abg|bocah|remaja|cilik|bawah umur|belia|teens?)(?:nya|ku|mu)?\b/i;
+    const sensitive =
+      /\b(?:santri(?:wati)?|pesantren|pramuka|smu|smpn?|sman?|smkn?|sekolahan|student|students|pupil|schoolgirls?|schoolboys?|college|ponakan|keponakan|bocil|siswi|siswa|mahasisw[ai]|sekolah|murid|pelajar|seragam|kampus|paksa|dipaksa|pingsan|tidur|bocor|kesebar|tersebar|kesakitan|mabuk|perkosa|diperkosa|brondong|berondong|anak|incest|tiri|kakak|kaka|dedek|dede|adik|adek|sd|muda belia|gadis kecil|hijab kecil|smp|sma|smk|abg|bocah|remaja|cilik|bawah umur|belia|teens?|school|schoolgirl|schoolboy|teenage|teenager|underage|child|kids?|loli|shota|rape|forced|leaked|hidden cam|spycam)(?:nya|ku|mu)?\b/i;
     function safe(text) {
-      return isSafeManualDescription(text) && !minorContentReason(text) && !lock.lockedMinorReason(text)
-        && !lock.schoolReason(text) && !lock.isHardMinorWording(text)
-        && !sensitive.test(text);
+      return (
+        isSafeManualDescription(text) &&
+        !minorContentReason(text) &&
+        !lock.lockedMinorReason(text) &&
+        !lock.schoolReason(text) &&
+        !lock.isHardMinorWording(text) &&
+        !sensitive.test(text)
+      );
     }
-
-    const out = new Map();
-    const openings = new Set();
-    let scanned = 0;
-    const seen = new Set();
-    // listSitemapWatchEntries already breaks equal view counts by lastmod and ID.
+    const videos = [];
     for (const item of entries) {
-      scanned++;
       const { id, duration, source } = item;
       const raw = byId.get(id);
-      if (!raw || isLockedMinor(raw) || raw.hidden || item.description || !duration || !source || !item.category ||
-          !/^[a-zA-Z0-9_-]{3,64}$/.test(id) || lock.isLockedMinorId(id) || isCatalogBlocked(id) ||
-          excludedFromOverview(id, item.title) || await isPublicHidden(id)) continue;
+      if (
+        !raw ||
+        isLockedMinor(raw) ||
+        raw.hidden ||
+        item.description ||
+        !source ||
+        !item.category ||
+        !/^[a-zA-Z0-9_-]{3,64}$/.test(id) ||
+        lock.isLockedMinorId(id) ||
+        isCatalogBlocked(id) ||
+        excludedFromOverview(id, item.title) ||
+        (await isPublicHidden(id))
+      )
+        continue;
       const title = cleanTitle(item.title);
       const category = findCategory(item.category)?.label;
       const tags = Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === "string") : [];
-      if (!category || !title || /https?:|www\.|[<>]|\.com\b|\*\*|collection dr|\b(?:penguin|pinguin)\b/i.test(title)) continue;
-      if (![item.title, title, category, source, ...tags].every(safe) || !safe([title, category, ...tags].join(" "))) continue;
-      const related = [...(sections.get(id) || [])].filter((label) => label !== category);
+      if (!category || !informative(title)) continue;
+      if (
+        ![item.title, raw.title || item.title, title, category, source, ...tags].every(safe) ||
+        !safe([title, category, ...tags].join(" "))
+      )
+        continue;
+      const related = [...(sections.get(id) || [])].filter((label) => label !== category).sort();
       if (!related.every(safe)) continue;
-      const key = title.toLowerCase();
-      if (seen.has(key)) continue;
       const labels = related.map((label) => label.toLowerCase());
       const uniqueTags = tagWords(tags, title, category).filter((tag) => !labels.includes(tag));
-      const text = buildSynopsis({ id, duration, source, title, category, related, tags: uniqueTags }, openings);
-      if (!text || !safe(text)) continue;
-      openings.add(firstSentence(text));
-      seen.add(key);
-      out.set(id, text);
-      if (out.size === COUNT) break;
+
+      const published = raw.date || raw.createdAt ? item.published : undefined;
+      videos.push({
+        id,
+        title,
+        category,
+        source,
+        duration,
+        published,
+        related: related.slice(0, 3),
+        tags: uniqueTags,
+      });
     }
-    const counts = [...out.values()].map(words);
-    console.log({ written: out.size, scanned, minWords: Math.min(...counts), maxWords: Math.max(...counts) });
-    if (out.size !== COUNT) throw new Error("Insufficient eligible entries. Existing shards preserved.");
-    if (DRY) return;
-    const shards = Array.from({length: SHARD_COUNT}, () => new Map());
-    for (const [id, text] of out) shards[parseInt(synopsisShardName(id), 16)].set(id, text);
-    fs.mkdirSync(OUT_DIR, { recursive: true });
-    for (const [index, shard] of shards.entries()) {
-      const name = index.toString(16).padStart(2, "0") + ".json";
-      const sorted = Object.fromEntries([...shard].sort(([a], [b]) => a.localeCompare(b)));
-      fs.writeFileSync(path.join(OUT_DIR, name), JSON.stringify(sorted, null, 1) + "\n");
+    const groups = indexContext(videos),
+      index = topicIndex(videos);
+    const rows = new Map();
+    let noDuration = 0;
+    for (const v of videos) {
+      const details = clues(v.title),
+        context = contextLines(v, groups.get(v.category));
+      const id = write(v, 0, details, context, index),
+        en = write(v, 1, details, context, index);
+      if (
+        !safe(id) ||
+        !safe(en) ||
+        id.length > 1200 ||
+        en.length > 1200 ||
+        count(id) < 80 ||
+        count(en) < 70 ||
+        count(id) > 130 ||
+        count(en) > 120
+      )
+        continue;
+      if (!v.duration) noDuration++;
+      rows.set(v.id, { id, en });
     }
+    if (!rows.size) throw new Error("No eligible entries. Check catalogue before deleting assets.");
+    console.log({
+      entries: entries.length,
+      eligible: videos.length,
+      written: rows.size,
+      noDuration,
+      changed: syncShards(rows, OUT_DIR, DRY),
+    });
   } finally {
     await server.close();
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((e) => { console.error(e); process.exit(1); });
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }
