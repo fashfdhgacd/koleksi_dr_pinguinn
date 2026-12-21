@@ -74,6 +74,8 @@ function ServerButtons({ item, current }: { item: VideoDetail; current: string }
             key={sv.id}
             {...watchLink(item.id, item.title)}
             search={sv.id === item.id ? {} : { s: sv.id }}
+            // ?s= copies are canonical to the clean URL; keep crawlers off these alternate URLs.
+            rel="nofollow"
             replace
             resetScroll={false}
             // Exact search match: the main copy's link (no ?s) is not "active" while ?s=<copy> plays.

@@ -150,6 +150,51 @@ export function structuredVideoName(raw?: string | null): string {
   return t || base;
 }
 
+/**
+ * English watch pages: the category tail of the <title> becomes English (" – Bokep Amatir" →
+ * " – Amateur videos", " – Bokep" → " – Indonesian videos", " – Jilbab" → " – Hijab videos"). Only a
+ * tail that videoSeoTitle itself appends is changed; the video's own title text is untouched.
+ * Malay and Indonesian titles are returned unchanged.
+ */
+const EN_TITLE_TAIL: Record<string, string> = {
+  "": "Indonesian videos",
+  indo: "Indonesian videos",
+  videy: "Indonesian Videy videos",
+  amatir: "amateur videos",
+  jilbab: "hijab videos",
+  jav: "JAV",
+  hentai: "hentai",
+  "kelas bintang": "Kelas Bintang videos",
+  tante: "mature videos",
+  viral: "viral videos",
+  malaysia: "Malay videos",
+  istri: "wife videos",
+  ojol: "ride-hailing videos",
+  "ai drama": "AI drama",
+  "open bo": "open BO videos",
+  selingkuh: "affair videos",
+  kosan: "boarding house videos",
+  colmek: "solo videos",
+  percakapan: "conversation videos",
+  chindo: "Chinese-Indonesian videos",
+};
+
+export function localizedWatchTitle(title: string, language: PublicLanguage, category?: string | null): string {
+  if (language !== "en") return title;
+  const m = /^(.*\S)(\s+[–-]\s+)([^–|]+?)(\s+\|\s+[^|]+)?$/.exec(title);
+  if (!m) return title;
+  const tail = m[3].trim();
+  const label = videoTextLabel(category);
+  const bokep = /^Bokep(?:\s+(.+))?$/i.exec(tail);
+  let key: string | null = null;
+  if (bokep) key = (bokep[1] || "").trim().toLowerCase();
+  else if (tail.toLowerCase() === label.toLowerCase()) key = tail.toLowerCase();
+  if (key === null) return title;
+  const known = EN_TITLE_TAIL[key];
+  const en = known ?? (bokep ? `${bokep[1]!.trim()} videos` : `${tail} videos`);
+  return `${m[1]}${m[2]}${en}${m[4] || ""}`;
+}
+
 export function videoSeoTitle(title: string, category?: string | null): string {
   const base = seoBaseTitle(title);
   const label = videoTextLabel(category);
@@ -611,6 +656,8 @@ export function videoJsonLd(input: {
   views?: number | null;
   /** Tanggal unggah asli (createdAt/date katalog). Bukti originalitas: tanggal kita lebih awal dari situs penyalin. */
   uploadDate?: string | number | null;
+  /** Page language (/ms, /watch = id, /en); VideoObject.inLanguage. Default "id". */
+  language?: PublicLanguage;
 }) {
   const embed = (input.embedUrl || "").trim();
   const content = (input.contentUrl || "").trim();
@@ -624,10 +671,10 @@ export function videoJsonLd(input: {
     "@context": "https://schema.org",
     "@type": "VideoObject",
     name: String(input.title || "Video").trim(),
-    description: (input.description || "").trim().slice(0, 300),
+    description: (input.description || "").trim().slice(0, 800),
     thumbnailUrl: thumb,
     uploadDate: uploaded,
-    inLanguage: "id",
+    inLanguage: input.language ?? "id",
     isPartOf: { "@id": `${HOME_CANONICAL}#website` },
     copyrightHolder: { "@id": `${HOME_CANONICAL}#organization` },
     publisher: {

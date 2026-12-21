@@ -16,6 +16,7 @@
 import { SITE_ORIGIN } from "@/lib/seo";
 import { isBlockedId } from "@/lib/catalog/catalog-block.js";
 import { pingWebSub } from "@/lib/bot/websub";
+import { watchPath } from "@/lib/watch-slug";
 
 /** Key file served from /public (already verified by Bing). Not a secret: IndexNow keys are public. */
 export const INDEXNOW_KEY = "73356680884e9de90f845b0907eb4053";
@@ -68,7 +69,7 @@ function parsePending(raw: string | null, now: number): Pending[] {
 
 /** Pure part: decide which URLs to send and what stays queued. */
 export function buildIndexNow(
-  live: Map<string, { category?: string }>,
+  live: Map<string, { category?: string; title?: string }>,
   pendingIn: Pending[],
   created: Created[],
   now: number,
@@ -103,7 +104,8 @@ export function buildIndexNow(
   if (submittedIds.length) {
     urls.push(`${SITE_ORIGIN}/`);
     for (const c of cats) urls.push(`${SITE_ORIGIN}/kategori/${encodeURIComponent(c)}`);
-    for (const id of submittedIds) urls.push(`${SITE_ORIGIN}/watch/${encodeURIComponent(id)}`);
+    // Canonical keyword-slug URL (/watch/<id>/<slug>), so IndexNow does not announce a 301.
+    for (const id of submittedIds) urls.push(SITE_ORIGIN + watchPath(id, live.get(id)?.title));
   }
   return { urls: urls.slice(0, MAX_URLS), submittedIds, pending: pending.slice(-MAX_PENDING) };
 }
@@ -116,8 +118,8 @@ export async function indexNowAfterBatch(created: Created[]): Promise<string> {
       import("@/lib/catalog/sitemap-entries"),
       import("@/lib/owner-analytics-shared"),
     ]);
-    const live = new Map<string, { category?: string }>();
-    for (const e of await listSitemapWatchEntries()) live.set(e.id, { category: e.category });
+    const live = new Map<string, { category?: string; title?: string }>();
+    for (const e of await listSitemapWatchEntries()) live.set(e.id, { category: e.category, title: e.title });
     const pendingIn = parsePending(await kv.optionalKvGet(PENDING_KEY), now);
     const { seoBlockedIdSet } = await import("@/lib/catalog/seo-block");
     const plan = buildIndexNow(live, pendingIn, created, now, seoBlockedIdSet());

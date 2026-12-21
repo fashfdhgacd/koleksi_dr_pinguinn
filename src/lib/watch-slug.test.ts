@@ -89,8 +89,18 @@ test("merged copy → main page at its canonical slug", () => {
   assert.equal(d.type === "redirect" && d.location, "https://koleksidrpinguin.com/watch/main12/judul-utama");
 });
 
-test("/v/<id> is untouched by slug logic", () => {
-  assert.deepEqual(decideWatchPlaceholder("/v/abc123", "GET", "", live("jilbab-cantik")), { type: "next" });
+test("/v/<id> 301s straight to the canonical slugged watch URL", () => {
+  assert.deepEqual(decideWatchPlaceholder("/v/abc123", "GET", "", live("jilbab-cantik")), {
+    type: "redirect",
+    status: 301,
+    location: "https://koleksidrpinguin.com/watch/abc123/jilbab-cantik",
+  });
+  // Placeholder titles keep the bare /watch/<id> URL, still one hop.
+  assert.deepEqual(decideWatchPlaceholder("/v/abc123", "GET", "", live("")), {
+    type: "redirect",
+    status: 301,
+    location: "https://koleksidrpinguin.com/watch/abc123",
+  });
 });
 
 test("Telegram batch: titled videos only, slug links, access note, split by 10", () => {

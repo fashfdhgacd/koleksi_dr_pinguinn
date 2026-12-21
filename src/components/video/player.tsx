@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { VideoDetail } from "@/lib/catalog/types";
+import { watchLink } from "@/lib/watch-slug";
 import { hostPriority, resolveSource, type ResolvedSource } from "@/lib/catalog/embed";
 import deadSources from "@/lib/catalog/dead-sources.json";
 import { VideoThumb } from "./thumb";
@@ -671,7 +672,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
               ) : null}
               {alt ? (
                 <Button size="sm" variant="outline" asChild>
-                  <Link to="/watch/$id" params={{ id: alt.id }} onClick={() => acted("alt2")}>
+                  <Link {...watchLink(alt.id, alt.title)} onClick={() => acted("alt2")}>
                     {localText("Coba server lain")}
                   </Link>
                 </Button>
@@ -712,8 +713,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
             </button>
             {alt ? (
               <Link
-                to="/watch/$id"
-                params={{ id: alt.id }}
+                {...watchLink(alt.id, alt.title)}
                 className={hintBtn}
                 onClick={() => acted("alt2")}
               >
@@ -738,7 +738,7 @@ export function VideoPlayer({ item }: { item: VideoDetail }) {
           {alt ? (
             <>
               <span aria-hidden="true">·</span>
-              <Link to="/watch/$id" params={{ id: alt.id }} className={linkBtn} onClick={() => acted("alt2")}>
+              <Link {...watchLink(alt.id, alt.title)} className={linkBtn} onClick={() => acted("alt2")}>
                 {localText("Coba server lain")}
               </Link>
             </>

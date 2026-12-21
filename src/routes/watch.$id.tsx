@@ -24,6 +24,9 @@ import { isGoneVideo } from "@/lib/catalog/dead-ids";
 import { WatchPage } from "@/lib/watch/watch-page";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 import { watchPath } from "@/lib/watch-slug";
+import { loadSynopsis } from "@/lib/synopses/synopsis-store";
+import { isSafeManualDescription, manualDescription, localizedWatchTitle } from "@/lib/seo";
+import type { PublicLanguage } from "@/lib/public-locale";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
 function ogImageType(url: string): string {
@@ -37,11 +40,27 @@ function ogImageType(url: string): string {
 }
 
 /** BreadcrumbList (Beranda > Kategori > Video) so Google can show the path in the result. */
-function watchBreadcrumb(category: string | null | undefined, title: string, url: string) {
+const BREADCRUMB_HOME: Record<PublicLanguage, string> = { ms: "Laman utama", id: "Beranda", en: "Home" };
+
+function watchBreadcrumb(
+  category: string | null | undefined,
+  title: string,
+  url: string,
+  language: PublicLanguage,
+) {
   const slug = categorySlugFor(category);
-  const crumbs: Array<{ name: string; url: string }> = [{ name: "Beranda", url: SITE_ORIGIN }];
+  // Every crumb stays on the page's own language (/ms, /id, /en/home; /ms/kategori, /en/kategori).
+  const crumbs: Array<{ name: string; url: string }> = [
+    { name: BREADCRUMB_HOME[language], url: SITE_ORIGIN + localizedPath("/", language) },
+  ];
   // Category label as on the category page ("Jilbab", not the raw slug "jilbab").
-  if (slug && category) crumbs.push({ name: findCategory(slug)?.label || String(category), url: `${SITE_ORIGIN}/kategori/${slug}` });
+  if (slug && category) {
+    const label = findCategory(slug)?.label || String(category);
+    crumbs.push({
+      name: language === "en" && /^kelas bintang$/i.test(label) ? "Kelas Bintang videos" : label,
+      url: SITE_ORIGIN + localizedPath(`/kategori/${slug}`, language),
+    });
+  }
   crumbs.push({ name: title, url });
   return {
     "@context": "https://schema.org",
@@ -60,7 +79,7 @@ export const Route = createFileRoute("/watch/$id")({
     s: typeof search.s === "string" && /^[A-Za-z0-9_-]{3,64}$/.test(search.s) ? search.s : undefined,
   }),
   beforeLoad: ({ location }) => ({ watchLanguage: decodePublicPath(location.publicHref.split(/[?#]/)[0]).language }),
-  loader: async ({ params }) => {
+  loader: async ({ params, context }) => {
     const id = (params.id || "").trim();
     if (!id) return { ok: false as const, error: "ID kosong", code: "bad_request" as const };
     const res = await queryCatalog({ type: "detail", id });
@@ -80,6 +99,16 @@ export const Route = createFileRoute("/watch/$id")({
         replace: true,
       });
     }
+    if (res.ok && res.type === "detail" && !res.item.noindex) {
+      // Offline unique synopsis (public/synopses shard via ASSETS). Owner-written text keeps
+      // priority; English pages only use an English synopsis (Indonesian ones are not shown there).
+      const language = context.watchLanguage;
+      const owner = manualDescription(res.item);
+      if (!owner) {
+        const synopsis = await loadSynopsis(res.item.id, language);
+        if (synopsis && isSafeManualDescription(synopsis)) return { ...res, item: { ...res.item, synopsis } };
+      }
+    }
     return res;
   },
   head: ({ loaderData, match }) => {
@@ -88,15 +117,21 @@ export const Route = createFileRoute("/watch/$id")({
     // Placeholder titles get a search-friendly generated title (head only; H1 unchanged).
     const gen = item ? generatedVideoSeo(item) : null;
     const curatedTitle = item ? curatedSeoTitle(item.id) : "";
-    const title = curatedTitle
+    const rawTitle = curatedTitle
       ? curatedTitle
       : gen
       ? gen.title
       : item
         ? videoSeoTitle(item.title, item.category)
         : "Video tidak ditemukan | koleksidrpinguin.com";
+    const title = localizedWatchTitle(rawTitle, match.context.watchLanguage, item?.category);
     const ogTitle = gen ? gen.ogTitle : item ? cleanDisplayTitle(item.title) : title;
-    const description = item
+    const synopsis = item && !item.noindex ? (item.synopsis || "").trim() : "";
+    const description = synopsis
+      ? synopsis.length > 160
+        ? synopsis.slice(0, 159).replace(/\s+\S*$/, "").replace(/[,.;:·—-]+$/, "") + "…"
+        : synopsis
+      : item
       ? publicWatchDescription(
           {
             id: item.id,
@@ -141,12 +176,13 @@ export const Route = createFileRoute("/watch/$id")({
           id: item.id,
           pageUrl,
           title: structuredVideoName(item.title),
-          description,
+          description: synopsis || description,
           thumbnail: item.thumbnail,
           category: item.category,
           embedUrl: contentUrl ? null : mediaUrl,
           contentUrl,
           durationSec: item.duration,
+          language: match.context.watchLanguage,
           views: item.views,
           uploadDate: item.uploadDate,
         })
@@ -188,7 +224,7 @@ export const Route = createFileRoute("/watch/$id")({
             ...(jsonLd ? [{ type: "application/ld+json", children: jsonLdString(jsonLd) }] : []),
             {
               type: "application/ld+json",
-              children: jsonLdString(watchBreadcrumb(item.category, structuredVideoName(item.title), url)),
+              children: jsonLdString(watchBreadcrumb(item.category, structuredVideoName(item.title), pageUrl, match.context.watchLanguage)),
             },
             // Remembers a player tap made before hydration (early-play-tap.ts); no data inside.
             { children: EARLY_TAP_SCRIPT },

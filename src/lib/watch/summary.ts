@@ -1,9 +1,16 @@
-import { cleanDisplayTitle, editorialWatchDescription, numberedVideyDescription, withoutDomainSuffix } from "@/lib/seo";
+import { cleanDisplayTitle, editorialWatchDescription, manualDescription, numberedVideyDescription, withoutDomainSuffix } from "@/lib/seo";
 import type { VideoDetail } from "@/lib/catalog/types";
 import type { PublicLanguage } from "@/lib/public-locale";
 
 export function watchSummary(item: VideoDetail, language: PublicLanguage, translate: (text: string) => string): string {
-  const authored = editorialWatchDescription(item) || numberedVideyDescription(item, language);
+  // Owner-written text (/pemilik) always wins. Owner text is Indonesian: shown on id/ms, never on
+  // English pages (same rule as publicWatchDescription in seo.ts).
+  const owner = language === "en" ? "" : manualDescription(item);
+  if (owner) return owner;
+  // Offline unique synopsis (public/synopses shard), attached by the watch loader when present.
+  const synopsis = (item.synopsis || "").trim();
+  if (synopsis) return synopsis;
+  const authored = (language === "en" ? "" : editorialWatchDescription(item)) || numberedVideyDescription(item, language);
   if (authored) return authored;
 
   const title = cleanDisplayTitle(withoutDomainSuffix(item.title));
