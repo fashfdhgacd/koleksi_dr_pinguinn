@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { episodeLabel, hasEpisodeMarker, parseSeries, seriesIndex } from "./series.ts";
+import { episodeIds, episodeLabel, hasEpisodeMarker, parseSeries, seriesIndex } from "./series.ts";
 
 const key = (t: string) => parseSeries(t)?.key;
 const ep = (t: string) => parseSeries(t)?.ep;
@@ -137,4 +137,18 @@ describe("hasEpisodeMarker", () => {
       assert.equal(hasEpisodeMarker(t), false, t);
     }
   });
+});
+
+it("skips the cold catalog scan for standalone titles and reuses the episode index", () => {
+  let reads = 0;
+  const single = { id: "a", title: "Senja di Kota" };
+  const first = { id: "b", title: "Jalan Pulang Episode 1" };
+  const second = { id: "c", get title() { reads++; return "Jalan Pulang Episode 2"; } };
+  const items = [single, second, first];
+  assert.deepEqual(episodeIds(items, single), []);
+  assert.equal(reads, 0);
+  assert.deepEqual(episodeIds(items, first), ["b", "c"]);
+  assert.deepEqual(episodeIds(items, second), ["b", "c"]);
+  assert.equal(reads, 1);
+  assert.deepEqual(episodeIds([first], first), []);
 });
