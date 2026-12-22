@@ -27,6 +27,7 @@ import {
   parseIndexNowOriginState,
   parseIndexNowState,
   planIndexNowSync,
+  removalBudget,
   prioritizeIndexNow,
   seedIndexNowPaths,
 } from "./lib/indexnow-sync-lib.mjs";
@@ -186,10 +187,9 @@ async function planOne(site, contents) {
   const prevOrNull = prev.size ? prev : null;
   console.log(`== ${origin} ==`);
   console.log(`sitemap live: ${live.size} URL; state: ${prevOrNull ? prev.size : "belum ada"}`);
-  if (prevOrNull && prev.size > 100 && live.size < prev.size * 0.5) {
-    throw new Error(
-      `${origin} sitemap live cuma ${live.size} URL (state ${prev.size}); dibatalkan, state tidak diubah`,
-    );
+  const maxRemoved = removalBudget(live, prev, MAX_REMOVED);
+  if (maxRemoved === 0) {
+    console.warn(`::warning::${origin} sitemap menyusut (${live.size}/${prev.size}). URL hilang ditahan, sinkronisasi URL aktif tetap berjalan.`);
   }
 
   let sendPlan;
@@ -205,7 +205,7 @@ async function planOne(site, contents) {
     sendPlan = { send: [], next: new Map(live) };
     console.log("state belum ada: dicatat saja, tidak ada yang dikirim");
   } else {
-    sendPlan = planIndexNowSync(live, prevOrNull, { all: ALL, maxRemoved: MAX_REMOVED });
+    sendPlan = planIndexNowSync(live, prevOrNull, { all: ALL, maxRemoved });
   }
   const { send, next } = sendPlan;
   if (prevOrNull && !ALL) {
