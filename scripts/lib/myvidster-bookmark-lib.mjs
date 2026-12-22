@@ -150,8 +150,14 @@ const RISK_RE = new RegExp(
 /** Under-18 age numbers in the title ("17yo", "16 tahun"). */
 const UNDER_AGE_RE = /\b(?:[1-9]|1[0-7])\s?(?:yo|y\.?o\.?|years?\s?old|tahun|thn)\b/i;
 
+export function isTerminalBookmarkConflict(status, code) {
+  return status === 409 && (code === "BOOKMARK_ALREADY_EXISTS" || code === "BOOKMARK_RESTORE_UNAVAILABLE");
+}
+
 export function bookmarkedIdsFromState(state) {
-  return new Set((state?.bookmarked || []).map((b) => String(b.id || b)).filter(Boolean));
+  const ids = new Set((state?.bookmarked || []).map((b) => String(b.id || b)).filter(Boolean));
+  for (const id of state?.conflictIds || []) ids.add(String(id));
+  return ids;
 }
 
 /** Watch ids already on MyVidster, from user_videos type_url values. */

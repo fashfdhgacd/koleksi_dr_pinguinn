@@ -20,7 +20,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { watchIdsFromSitemap } from "./lib/watch-slugs.mjs";
 import {
   CONTENT_META_HETERO, DEFAULT_CHANNEL_ID, DEFAULT_USER_ID, GAP_MS, MAX_PER_RUN,
-  MYVIDSTER_USERNAME, ORIGIN, PRIVATE_ADULT, bookmarkedIdsFromState, bookmarkedIdsFromVideos,
+  MYVIDSTER_USERNAME, ORIGIN, PRIVATE_ADULT, isTerminalBookmarkConflict, bookmarkedIdsFromState, bookmarkedIdsFromVideos,
   buildBookmark, pickNext, resolveChannelId, resolveUserId, watchUrl,
 } from "./lib/myvidster-bookmark-lib.mjs";
 
@@ -162,9 +162,10 @@ async function bookmarkVideo(body) {
   }
   if (!res.ok || data?.ok === false) {
     const err = data?.error || {};
+    if (isTerminalBookmarkConflict(res.status, err.code)) return { conflict: err.code };
     throw new Error(redact(`bookmark_video: HTTP ${res.status} ${err.code || ""} ${err.message || text.slice(0, 200)}`.trim(), token));
   }
-  return data;
+  return { data };
 }
 
 function sleep(ms) {
@@ -224,22 +225,29 @@ async function main() {
   }
 
   let wrote = 0;
+  const conflicts = new Set(state.conflictIds || []);
+  const before = conflicts.size;
   let authFailed = false;
   for (let i = 0; i < picked.items.length; i++) {
     const item = picked.items[i];
     const body = buildBookmark(item, { userId, token, channelId, posters });
     try {
       const res = await bookmarkVideo(body);
-      const videoId = res.video_id ?? res.videoId ?? null;
-      state.bookmarked.push({
-        id: String(item.id),
-        title: item.title || "",
-        video_id: videoId,
-        url: watchUrl(item.id),
-        at: new Date().toISOString(),
-      });
-      wrote += 1;
-      console.log(`Ter-bookmark: ${item.id}${videoId ? ` (myvidster ${videoId})` : ""}`);
+      if (res.conflict) {
+        conflicts.add(String(item.id));
+        console.log(`Lewati ${item.id}: ${res.conflict}`);
+      } else {
+        const videoId = res.data.video_id ?? res.data.videoId ?? null;
+        state.bookmarked.push({
+          id: String(item.id),
+          title: item.title || "",
+          video_id: videoId,
+          url: watchUrl(item.id),
+          at: new Date().toISOString(),
+        });
+        wrote += 1;
+        console.log(`Ter-bookmark: ${item.id}${videoId ? ` (myvidster ${videoId})` : ""}`);
+      }
     } catch (e) {
       const msg = redact(e.message, token);
       console.warn(`Gagal bookmark ${item.id}: ${msg}`);
@@ -251,7 +259,9 @@ async function main() {
     }
     if (i < picked.items.length - 1) await sleep(GAP_MS);
   }
-  if (wrote) {
+  if (wrote || conflicts.size > before) {
+    state.conflictIds = [...conflicts];
+    console.log(`Konflik baru yang tidak akan diulang: ${conflicts.size - before}`);
     state.bookmarked = state.bookmarked.slice(-5000);
     if (picked.nextStartCategory) state.nextStartCategory = picked.nextStartCategory;
     await writeFile(STATE, `${JSON.stringify(state, null, 2)}\n`);
