@@ -12,6 +12,12 @@ export function parseIndexNowState(contents) {
   return map;
 }
 
+// Partial sitemaps can prove presence, never absence. Retain missing entries
+// until the live count recovers, including during a manual full sync.
+export function removalBudget(live, previous, limit) {
+  return previous.size > 100 && live.size < previous.size * 0.5 ? 0 : limit;
+}
+
 export function planIndexNowSync(live, previous, { all = false, maxRemoved = 2000 } = {}) {
   const next = new Map(live);
   if (!previous) return { send: all ? [...live.keys()] : [], next };

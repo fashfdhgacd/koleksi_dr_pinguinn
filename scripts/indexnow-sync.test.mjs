@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseIndexNowState, planIndexNowSync, prioritizeIndexNow } from "./lib/indexnow-sync-lib.mjs";
+import { removalBudget, parseIndexNowState, planIndexNowSync, prioritizeIndexNow } from "./lib/indexnow-sync-lib.mjs";
 
 test("state parsing normalizes CRLF so unchanged URLs do not look changed", () => {
   assert.deepEqual(
@@ -114,4 +114,19 @@ test("seedIndexNowPaths puts sitemap and home first, then newest watch pages", (
   ]);
   assert.deepEqual(seedIndexNowPaths(live, { max: 3 }), ["/sitemap.xml", "/", "/watch/new"]);
   assert.equal(seedIndexNowPaths(live, { max: 10 }).length, 5);
+});
+
+test("a shrunken sitemap still sends live updates without inferring deletions", () => {
+  const prev = new Map(Array.from({ length: 200 }, (_, i) => [`/watch/${i}`, "old"]));
+  const live = new Map([["/watch/1", "old"], ["/watch/2", "today"], ["/watch/new", "today"]]);
+  const maxRemoved = removalBudget(live, prev, 2000);
+  for (const all of [false, true]) {
+    const { send, next } = planIndexNowSync(live, prev, { all, maxRemoved });
+    assert.deepEqual(send, all ? [...live.keys()] : ["/watch/2", "/watch/new"]);
+    assert.equal(next.size, 201);
+    assert.equal(next.get("/watch/199"), "old");
+    assert.equal(next.get("/watch/2"), "today");
+    assert.deepEqual(planIndexNowSync(live, next, { maxRemoved }).send, []);
+  }
+  assert.equal(removalBudget(new Map([...prev].slice(0, 100)), prev, 2000), 2000);
 });
