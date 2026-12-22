@@ -1,7 +1,12 @@
 {
   "version": 1,
   "enabled": true,
-  "block": null,
+  "block": {
+    "kind": "validation",
+    "reason": "justpaste menolak isi catatan (title:article.title.maxLength)",
+    "at": "2026-12-22T17:32:37.988Z",
+    "until": "2026-12-22T23:32:37.988Z"
+  },
   "laneCursor": 22,
   "posts": [
     {
