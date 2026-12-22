@@ -1,3 +1,4 @@
+import { cachedPartition, samplePrefix } from "./related-pool";
 import { excludedFromOverview } from "./overview-exclusions";
 import { watchPath } from "@/lib/watch-slug";
 import { DEFAULT_PAGE_SIZE } from "./types";
@@ -73,19 +74,7 @@ function shuffleSlot<T>(arr: T[], seed: number): T[] {
  * on every /watch render.
  */
 function pickShuffled(arr: RawItem[], seed: number, k: number, excludeId = ""): RawItem[] {
-  const out: RawItem[] = [];
-  if (k <= 0 || !arr.length) return out;
-  const pool = arr.slice();
-  const rnd = mulberry32(seed >>> 0);
-  const n = pool.length;
-  for (let i = 0; i < n && out.length < k; i++) {
-    const j = i + Math.floor(rnd() * (n - i));
-    const tmp = pool[i]!;
-    pool[i] = pool[j]!;
-    pool[j] = tmp;
-    if (pool[i]!.id !== excludeId) out.push(pool[i]!);
-  }
-  return out;
+  return samplePrefix(arr, mulberry32(seed >>> 0), k, excludeId);
 }
 
 type MixPools = { indo: RawItem[]; user: RawItem[]; plain: RawItem[] };
@@ -451,6 +440,7 @@ function videoCategories(cache: CatalogCache, item: RawItem): CategoryInfo[] {
 
 /** "Tonton juga": at least half the grid comes from the watched video's own category. */
 const RELATED_SAME_CATEGORY_SHARE = 0.5;
+const relatedPools = cachedPartition<RawItem>(isIndoAv);
 /** Mixed/hidden buckets where "same category" says nothing about the video. */
 const RELATED_NO_CATEGORY_MATCH = new Set(["lainnya", "bokep", ...NOINDEX_CATEGORY_SLUGS]);
 
@@ -463,8 +453,7 @@ function sameCategoryPicks(cache: CatalogCache, id: string, k: number, seed: num
   const slug = self ? slugOf(self) : "";
   if (!slug || RELATED_NO_CATEGORY_MATCH.has(slug) || !cache.bySlug.get(slug)?.length) return [];
   const members = categoryPool(cache, slug);
-  const indo = members.filter((x) => isIndoAv(x));
-  const rest = members.filter((x) => !isIndoAv(x));
+  const [indo, rest] = relatedPools(members);
   const picked = pickShuffled(indo, seed + 101, k, id);
   if (picked.length < k) picked.push(...pickShuffled(rest, seed + 103, k - picked.length, id));
   return picked;
