@@ -1,41 +1,44 @@
 {
   "date": "2026-12-22",
   "counts": {
-    "Videy": 6312,
+    "Videy": 6715,
+    "Byse": 1226,
+    "Vidara": 580,
+    "IndoAV": 6195,
     "DoodStream": 474,
-    "Vidara": 520,
     "MXDrop": 377,
-    "Byse": 1165,
     "Userbokep": 895,
-    "IndoAV": 6172,
     "Streamtape": 1062,
     "Putarin": 1856
   },
   "recent3d": {
-    "Videy": 350
+    "Videy": 753,
+    "Byse": 61,
+    "Vidara": 60,
+    "IndoAV": 23
   },
   "topHosts": {
     "Videy": [
       "videy.co",
       "cdn2.aceimg.com"
     ],
-    "DoodStream": [
-      "playmogo.com"
+    "Byse": [
+      "bysejikuar.com"
     ],
     "Vidara": [
       "vidara.to"
     ],
+    "IndoAV": [
+      "tv1.indoav.app"
+    ],
+    "DoodStream": [
+      "playmogo.com"
+    ],
     "MXDrop": [
       "mxdrop.sx"
     ],
-    "Byse": [
-      "bysejikuar.com"
-    ],
     "Userbokep": [
       "tv1.userbokep.com"
-    ],
-    "IndoAV": [
-      "tv1.indoav.app"
     ],
     "Streamtape": [
       "streamtape.com"
