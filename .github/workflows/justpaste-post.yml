@@ -1,7 +1,8 @@
 # justpaste.it auto-post: 5 catatan publik per hari, tiap catatan 50 video (kebanyakan terbaru yang
 # belum pernah diposting + sekitar 12 populer), semua pakai gambar, maksimal 6 tag, link pakai UTM
 # utm_source=justpaste&utm_medium=paste&utm_campaign=organic&utm_content=sHH-tNN.
-# Jadwal WIB 07, 12, 17, 20, 23 = cron 00, 05, 10, 13, 16 UTC, ditambah jitter acak 0-20 menit.
+# Slot WIB 07, 12, 17, 20, 23. Coba menit 11 dan cek cadangan menit 49.
+# Skrip mengecek slot yang sudah terisi, jeda 120 menit, dan batas 5 post per 24 jam sebelum login.
 # Naik ke 8/hari nanti: tambah cron 02, 08, 18 UTC (09.00, 15.00, 01.00 WIB) + SLOTS_WIB dan
 # POSTS_PER_DAY di scripts/lib/justpaste-post-lib.mjs. Jangan diubah sekarang.
 # justpaste.it tidak punya API resmi: scripts/lib/justpaste-client.mjs meniru panggilan JSON situsnya
@@ -14,7 +15,7 @@ name: Justpaste post
 
 on:
   schedule:
-    - cron: "0 0,5,10,13,16 * * *"
+    - cron: "11,49 0,5,10,13,16 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -48,17 +49,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A scheduled run may have waited behind the previous state commit.
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Jitter acak 0-20 menit (hanya jadwal otomatis)
-        if: ${{ github.event_name == 'schedule' }}
-        run: |
-          s=$((RANDOM % 1201))
-          echo "Tunggu ${s} detik sebelum posting."
-          sleep "$s"
 
       - name: Post to justpaste.it
         env:
