@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTENT_META_HETERO, DEFAULT_CHANNEL_ID, DEFAULT_USER_ID, MAX_PER_RUN, PRIVATE_ADULT,
-  bookmarkedIdsFromState, bookmarkedIdsFromVideos, buildBookmark, catalogWatchId, categoryOf,
+  isTerminalBookmarkConflict, bookmarkedIdsFromState, bookmarkedIdsFromVideos, buildBookmark, catalogWatchId, categoryOf,
   compareWithinCategory, isIndoAv, pickNext, resolveChannelId, resolveUserId, skipReason,
   startIndexFor, tagsOf, thumbnailOf, watchUrl, cleanTitle, discoveryTags,
 } from "./lib/myvidster-bookmark-lib.mjs";
@@ -188,3 +188,15 @@ test("pickNext rotates the starting category and fills shortfall from categories
   assert.equal(startIndexFor(["jav", "ai-plus", "bokep"], "lainnya"), 2);
 });
 
+
+test("only permanent bookmark conflicts are excluded on later runs", () => {
+  for (const code of ["BOOKMARK_ALREADY_EXISTS", "BOOKMARK_RESTORE_UNAVAILABLE"]) {
+    assert.equal(isTerminalBookmarkConflict(409, code), true);
+    for (const status of [401, 403, 429, 503]) assert.equal(isTerminalBookmarkConflict(status, code), false);
+  }
+  assert.equal(isTerminalBookmarkConflict(409, "TEMPORARY"), false);
+  const saved = JSON.stringify({ bookmarked: [], conflictIds: ["abc123"] });
+  const ids = bookmarkedIdsFromState(JSON.parse(saved));
+  assert.deepEqual(pickNext([ok()], new Set(["abc123"]), ids, { limit: 10 }).items, []);
+  assert.equal(pickNext([ok()], new Set(["abc123"]), new Set(), { limit: 10 }).items.length, 1);
+});
