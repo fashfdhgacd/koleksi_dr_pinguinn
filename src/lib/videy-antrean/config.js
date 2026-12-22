@@ -56,7 +56,7 @@ export const VIDEY_ANTREAN = {
   /** Retain a check budget of up to three candidates for each slot in the daily batch. */
   checksPerRunMax: 1500,
   /** Panel batch size. */
-  batchSize: 50,
+  batchSize: 100,
 };
 
 /**

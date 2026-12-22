@@ -4,7 +4,7 @@ import { isRepoActionsRequest } from "@/lib/actions-auth";
 import { VIDEY_ANTREAN, runAllowance, sourceGroup } from "@/lib/videy-antrean/config.js";
 import { fallbackTitle, isVideyId, videyFileUrl, videyWatchUrl } from "@/lib/videy-antrean/core.js";
 import {
-  APPROVE_CHUNK,
+  APPROVE_CHUNK, REVIEW_SIZES,
   approveDecision,
   approveReasonId,
   displayTitle,
@@ -111,7 +111,7 @@ function contentDropOf(it: FilterFields) {
  *   bot-rescue  { items }                        -> { restored }  (false-dead ids put back in the queue)
  * Owner (/pemilik, header x-online-key):
  *   start      -> schedule one manual collection batch
- *   list        { batch }                        -> batch of 50 + counts + settings + channel status
+ *   list        { batch, batchSize }             -> review page + counts + settings + channel status
  *   approve     { items: [{ id, title }], aliveIds } -> per id: ok | mati | retry | gagal
  *   frame       { id, ok, how }                  -> browser decode is proof of life; may restore or mark Mati
  *   reject      { ids }                          -> removed, remembered forever
@@ -578,7 +578,8 @@ async function botRescue(body: Record<string, unknown>) {
 async function ownerList(body: Record<string, unknown>) {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
-  const size = VIDEY_ANTREAN.batchSize;
+  const requested = Number(body.batchSize);
+  const size = REVIEW_SIZES.includes(requested) ? requested : VIDEY_ANTREAN.batchSize;
   const [c, cap, channels] = await Promise.all([counts(db), getDailyCap(db), channelRows(db)]);
   const batches = Math.max(1, Math.ceil(c.pending / size));
   const batch = Math.min(batches, Math.max(1, Math.floor(Number(body.batch) || 1)));
@@ -698,6 +699,7 @@ async function ownerApprove(body: Record<string, unknown>) {
     const { processUploadBatch } = await import("@/lib/bot/upload-handler.js");
     const result = (await processUploadBatch({
       token: "panel",
+      groupVideyQueue: true,
       chatId: 0,
       text,
       env: process.env,

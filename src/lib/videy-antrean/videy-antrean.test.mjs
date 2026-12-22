@@ -1,3 +1,4 @@
+import { enqueuePanelGroup, readFlushGroups } from "../bot/videy-queue.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
@@ -276,24 +277,44 @@ test("Worker-only 404 or timeout is never enough to mark Mati (false-dead)", () 
   assert.equal(shouldMarkMati({ browser: "fail" }), true);
 });
 
-test("bulk approve of 50 is sent in chunks of 5, with reasons and retry", () => {
-  assert.equal(APPROVE_CHUNK, 5);
-  const ids = Array.from({ length: 50 }, (_, i) => `id${i}`);
-  const chunks = chunkItems(ids, APPROVE_CHUNK);
-  assert.equal(chunks.length, 10);
-  assert.equal(chunks[0].length, 5);
-  assert.equal(chunks[9].length, 5);
-  assert.deepEqual(chunks.flat(), ids);
+test("bulk approval keeps selections in order across bounded requests", () => {
+  assert.equal(APPROVE_CHUNK, 25);
+  for (const count of [50, 53, 100, 250, 350, 500]) {
+    const ids = Array.from({ length: count }, (_, i) => `id${i}`);
+    const chunks = chunkItems(ids);
+    assert.equal(chunks.length, Math.ceil(count / 25));
+    assert.deepEqual(chunks.flat(), ids);
+    assert.ok(chunks.every(chunk => chunk.length <= 25));
+  }
   // A timed-out or unverified chunk is a retry, not a hard fail / not Mati.
   assert.equal(approveReasonId("retry"), "Belum bisa dipastikan, coba lagi");
   assert.equal(approveReasonId("mati"), "Mati");
   assert.equal(approveReasonId("exists"), "Sudah ada di katalog");
   assert.equal(approveReasonId("ok"), "Masuk katalog");
-  // Partial failure: first 3 chunks ok, later timeout -> retry those 25 without losing the first 25.
-  const failed = chunks.slice(5).flat();
-  assert.equal(failed.length, 25);
-  const retried = chunkItems(failed, APPROVE_CHUNK);
-  assert.equal(retried.length, 5);
+  const failed = chunkItems(Array.from({length: 53}, (_, i) => i)).slice(1).flat();
+  assert.equal(failed.length, 28);
+  assert.equal(chunkItems(failed).length, 2);
+});
+
+test("350 panel approvals take 14 queue writes and flush alongside older keys", async () => {
+  const store = new Map();
+  /** @type {import("../bot/videy-queue.js").Writer & {get:(k:string) => Promise<string|null>}} */
+  const kv = {
+    optionalKvPut: async (k, v) => store.set(k, v),
+    optionalKvGet: async k => store.get(k),
+    get: async k => store.get(k),
+  };
+  const items = Array.from({length: 350}, (_, i) => ({ record: { id: String(i), hidden: i === 0 }, title: String(i) }));
+  for (const chunk of chunkItems(items)) assert.ok(await enqueuePanelGroup(kv, "feed", chunk, 0));
+  assert.equal(store.size, 14);
+  store.set("legacy", JSON.stringify({fileName: "feed", record: {id: "old"}, chatId: 12}));
+  store.set("bad", JSON.stringify({items: [items[0], {}]}));
+  const { count, byFile } = await readFlushGroups(kv, store.keys(), 500);
+  assert.equal(count, 351);
+  assert.deepEqual(byFile.get("feed").slice(0, 350).map(/** @param {{record:unknown}} x */ x => x.record), items.map(x => x.record));
+  assert.equal(byFile.get("feed").at(-1).chatId, 12);
+  assert.equal((await readFlushGroups(kv, store.keys(), 49)).count, 25);
+  assert.equal(await enqueuePanelGroup({...kv, optionalKvGet: async () => null}, "feed", items.slice(0, 2), 0), false);
 });
 
 test("approve is idempotent: already in the catalog or a second click does not duplicate", () => {

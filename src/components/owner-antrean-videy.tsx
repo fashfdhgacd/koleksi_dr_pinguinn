@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmt, ownerToast, wibDateTime } from "@/components/owner-dashboard-shared";
-import { APPROVE_CHUNK } from "@/lib/videy-antrean/decide.js";
+import { APPROVE_CHUNK, REVIEW_SIZES } from "@/lib/videy-antrean/decide.js";
 
 /**
  * /pemilik tab "Antrean Videy": links the collector bot found on public Telegram channels.
@@ -415,6 +415,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [data, setData] = useState<ListData | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [batch, setBatch] = useState(1);
+  const [progress, setProgress] = useState(0);
+  const pageSize = useRef<number | undefined>(undefined);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -454,15 +456,18 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   );
 
   const load = useCallback(
-    async (b: number) => {
+    async (b: number, batchSize = pageSize.current) => {
       setError("");
-      const d = await call<ListData>(secret, { action: "list", batch: b });
+      setBusy("list");
+      const d = await call<ListData>(secret, { action: "list", batch: b, batchSize });
+      setBusy("");
       if (!d?.ok) {
         setError("Gagal memuat antrean.");
         return;
       }
       setData(d);
       setItems(d.items);
+      pageSize.current = d.batchSize;
       setBatch(d.batch);
       setCapDraft(String(d.dailyCap));
       setTitles(Object.fromEntries(d.items.map((i) => [i.id, i.title])));
@@ -501,6 +506,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
 
   async function approve() {
     if (!selected.length) return;
+    setProgress(0);
     setBusy("approve");
     setNote("");
     let ok = 0;
@@ -516,6 +522,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         items: chunk.map((it) => ({ id: it.id, title: (titles[it.id] ?? it.title).trim() || it.title })),
         aliveIds: chunk.map((it) => it.id).filter((id) => aliveIds.current.has(id)),
       });
+      setProgress(i + chunk.length);
       const results = d?.results || [];
       if (!results.length) {
         // Timeout / empty body: not a failure, and the items stay in the queue for a retry.
@@ -558,8 +565,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     setBusy("reject");
     const ids = selected.map((i) => i.id);
     let removed = 0;
-    for (let i = 0; i < ids.length; i += 200) {
-      const d = await call<{ ok?: boolean; removed?: number }>(secret, { action: "reject", ids: ids.slice(i, i + 200) });
+    for (let i = 0; i < ids.length; i += 80) {
+      const d = await call<{ ok?: boolean; removed?: number }>(secret, { action: "reject", ids: ids.slice(i, i + 80) });
       if (!d?.ok) {
         setBusy("");
         setError("Gagal menolak.");
@@ -607,7 +614,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     }
   }
 
-  const size = data?.batchSize || 50;
+  const size = data?.batchSize || 100;
   const lastBatch = data ? data.pending - (data.batches - 1) * size : 0;
 
   return (
@@ -620,7 +627,16 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
           </p>
         </div>
         {view === "antrean" ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Jumlah video per batch"
+              disabled={busy !== "" || !data}
+              value={size}
+              onChange={(e) => void load(1, Number(e.target.value))}
+              className={`rounded-lg border border-white/10 bg-[#1a1a1e] px-2 py-1.5 text-[13px] text-zinc-200 ${focusRing}`}
+            >
+              {REVIEW_SIZES.map((n) => <option key={n} value={n}>{n} per batch</option>)}
+            </select>
             <button
               type="button"
               onClick={() => void load(batch)}
@@ -686,7 +702,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
             onClick={() => void approve()}
             className={`min-h-10 flex-1 rounded-lg border border-[#2dd4bf] bg-[#2dd4bf] px-3.5 text-[13px] font-semibold text-zinc-950 disabled:opacity-50 sm:flex-none ${focusRing}`}
           >
-            {busy === "approve" ? "Memproses…" : "Setujui terpilih"}
+            {busy === "approve" ? `Diproses ${progress}/${selected.length}` : "Setujui terpilih"}
           </button>
           <button
             type="button"

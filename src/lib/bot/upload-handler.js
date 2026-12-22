@@ -1,3 +1,4 @@
+import { enqueuePanelGroup } from "./videy-queue.js";
 import { parseMessage, detectCategory, cleanTitle, brandTitle } from "@/lib/bot/parse.js";
 import { coverageLines, reconcileLine } from "./upload-coverage.js";
 import { toRecord } from "@/lib/bot/store.js";
@@ -286,7 +287,7 @@ async function mapPool(items, limit, fn) {
  * When API returns thumb, save poster/thumbnail on record + merge data/latest-posters.json.
  * GitHub: one upsertVideosBatch per feed file.
  */
-export async function processUploadBatch({ token, chatId, text, env, tgSend, tgSendChunks, MAIN_KEYBOARD }) {
+export async function processUploadBatch({ token, chatId, text, env, tgSend, tgSendChunks, MAIN_KEYBOARD, groupVideyQueue = false }) {
   const parsedMsg = parseMessage(text);
   if (!parsedMsg.videos.length) {
     await tgSend(
@@ -624,24 +625,33 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
     if (mode === "1" || mode === "dry") {
       const kv = await import("@/lib/owner-analytics-shared");
       for (const [fileName, items] of byFile) {
-        // KV writes run 10 at a time: a few hundred queued links must not serialize into minutes.
-        const settled = await mapPool(items, 10, async (it) => {
-          // Held drafts take the direct path so the owner gets the hold reply right away.
-          if (String(it.record?.category || "") !== "videy" || it.record?.hidden_reason === HOLD_REASON) {
-            return { it, queued: false };
-          }
-          const prefix = mode === "1" ? "bot:q:" : "bot:qdry:";
-          const key = `${prefix}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-          const value = JSON.stringify({ fileName, record: it.record, title: it.title, chatId });
-          let ok = false;
-          try {
-            await kv.optionalKvPut(key, value, 7 * 86400);
-            ok = mode !== "1" || (await kv.optionalKvGet(key)) === value;
-          } catch {
-            ok = false;
-          }
-          return { it, queued: mode === "1" && ok };
-        });
+        /** @param {import("./videy-queue.js").QueueItem} it */
+        const eligible = (it) => it.record?.category === "videy" && it.record.hidden_reason !== HOLD_REASON;
+        const group = groupVideyQueue && mode === "1" && items.length > 1 && items.every(eligible);
+        let settled;
+        if (group) {
+          const queued = await enqueuePanelGroup(kv, fileName, items, chatId);
+          settled = Array.from(items, it => ({ it, queued }));
+        } else {
+          // KV writes run 10 at a time: a few hundred queued links must not serialize into minutes.
+          settled = await mapPool(items, 10, async (it) => {
+            // Held drafts take the direct path so the owner gets the hold reply right away.
+            if (!eligible(it)) {
+              return { it, queued: false };
+            }
+            const prefix = mode === "1" ? "bot:q:" : "bot:qdry:";
+            const key = `${prefix}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const value = JSON.stringify({ fileName, record: it.record, title: it.title, chatId });
+            let ok = false;
+            try {
+              await kv.optionalKvPut(key, value, 7 * 86400);
+              ok = mode !== "1" || (await kv.optionalKvGet(key)) === value;
+            } catch {
+              ok = false;
+            }
+            return { it, queued: mode === "1" && ok };
+          });
+        }
         const keep = [];
         for (const { it, queued } of settled) {
           if (!queued) {
