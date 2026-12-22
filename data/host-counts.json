@@ -1,7 +1,7 @@
 {
-  "date": "2026-12-20",
+  "date": "2026-12-22",
   "counts": {
-    "Videy": 6076,
+    "Videy": 6312,
     "DoodStream": 474,
     "Vidara": 520,
     "MXDrop": 377,
@@ -12,9 +12,7 @@
     "Putarin": 1856
   },
   "recent3d": {
-    "Videy": 747,
-    "DoodStream": 64,
-    "Putarin": 150
+    "Videy": 350
   },
   "topHosts": {
     "Videy": [
