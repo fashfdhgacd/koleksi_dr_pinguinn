@@ -84,7 +84,10 @@ function baseWords(s: string): string {
 
 /** Series key + episode number for one title, or null when the title has no episode number. */
 export function parseSeries(rawTitle: string): SeriesInfo | null {
-  const t = stripTail(String(rawTitle || ""));
+  return parseStripped(stripTail(String(rawTitle || "")));
+}
+
+function parseStripped(t: string): SeriesInfo | null {
   if (!t) return null;
   let rest = t;
   let ep = 0;
@@ -142,9 +145,8 @@ const BEFORE_MARKER = new RegExp(String.raw`(?<![\p{L}\p{N}])\d{1,2}\s+(?:${WORD
 const EP_THEN_CJK = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${WORDS})(?=\s*[\u3400-\u9fff])`, "iu");
 
 export function hasEpisodeMarker(title: string | undefined): boolean {
-  const parsed = parseSeries(String(title || ""));
-  if (parsed && parsed.key.startsWith("m:")) return true;
   const t = stripTail(String(title || ""));
+  if (parseStripped(t)?.key.startsWith("m:")) return true;
   if (!t) return false;
   return BARE_MARKER.test(t) || BEFORE_MARKER.test(t) || EP_THEN_CJK.test(t);
 }
@@ -226,4 +228,14 @@ export function seriesIndex(items: readonly Item[]): { byId: Map<string, string>
   const out = { byId, groups };
   memo.set(items, out);
   return out;
+}
+
+/** Watch lookup for a catalog item. Only parseable titles can enter seriesIndex.
+ * Defer the full scan until a possible episode actually needs it. */
+export function episodeIds(items: readonly Item[], item: Item): readonly string[] {
+  const hit = memo.get(items);
+  if (!hit && !parseSeries(String(item.title || ""))) return [];
+  const index = hit ?? seriesIndex(items);
+  const key = index.byId.get(String(item.id));
+  return key ? index.groups.get(key) ?? [] : [];
 }
