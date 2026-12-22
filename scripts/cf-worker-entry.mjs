@@ -43,6 +43,7 @@
  * nitro moves it, `vite build` fails loudly instead of deploying something broken.
  */
 import nitroHandler from "../node_modules/nitro/dist/presets/cloudflare/runtime/cloudflare-module.mjs";
+import { readFlushGroups } from "../src/lib/bot/videy-queue.js";
 import { brandUploadTitle } from "../src/lib/bot/title-brand.js";
 import { watchSlug } from "../src/lib/watch-slug.ts";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
@@ -603,17 +604,7 @@ async function realFlush(env) {
     await kv.put(FLUSH_LAST_KEY, JSON.stringify({ at: new Date().toISOString(), mode: "1", entries: 0 }));
     return;
   }
-  const byFile = new Map();
-  for (const name of keys) {
-    try {
-      const v = JSON.parse((await kv.get(name)) || "null");
-      if (!v?.record?.id) continue;
-      const f = String(v.fileName || "videos.json");
-      byFile.set(f, [...(byFile.get(f) || []), { name, ...v }]);
-    } catch {
-      /* unreadable entry: leave it */
-    }
-  }
+  const { byFile, count } = await readFlushGroups(kv, keys, 500);
   // Videy only: re-check each queued file right before it goes live; dead (404 on 3 tries) -> stored hidden.
   // 8 at a time: a few hundred queued links must not serialize into minutes inside the cron budget.
   const deadCheck = [];
@@ -660,13 +651,13 @@ async function realFlush(env) {
     }
     if (result?.ok) {
       committed += result.created || 0;
-      for (const x of entries) await kv.delete(x.name).catch(() => undefined);
+      for (const name of new Set(entries.map(x => x.name))) await kv.delete(name).catch(() => undefined);
     }
   }
   const thumbs = committed > 0 ? await triggerThumbs(env) : "skip";
   await kv.put(
     FLUSH_LAST_KEY,
-    JSON.stringify({ at: new Date().toISOString(), mode: "1", entries: keys.length, committed, thumbs, files }),
+    JSON.stringify({ at: new Date().toISOString(), mode: "1", entries: count, committed, thumbs, files }),
   );
   for (const [chat, lines] of perChat) {
     await tgText(env, chat, [`Flush antrean selesai: ${lines.filter((l) => l.startsWith("✅")).length} tayang setelah deploy (±3 menit).`, "", ...lines].join("\n"));

@@ -5,7 +5,8 @@ import { fallbackTitle, fallbackTitleNumber, isUsableTitle } from "./core.js";
 import { cleanAntreanTitle } from "./title-links.js";
 
 /** Client and server approve at most this many items per HTTP call so a Worker request stays short. */
-export const APPROVE_CHUNK = 5;
+export const APPROVE_CHUNK = 25;
+export const REVIEW_SIZES = [50, 100, 250, 500];
 
 /** @param {unknown} title */
 export function isFallbackTitle(title) {
