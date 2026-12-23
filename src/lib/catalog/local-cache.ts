@@ -74,7 +74,8 @@ import { isGenericTitle } from "./generic-title.js";
 // bundled so no request ever fetches it from raw.githubusercontent.com again (see BOT_FEEDS).
 import putarinFeedSnapshot from "./putarin-feed-20261007.json";
 import { restoreBuild, serializeBuild } from "./build-snapshot";
-import { keepAlive, readSnapshot, snapshotKey, writeSnapshot } from "./build-snapshot-store";
+import { decodeHints, possibleCopies, suggestedSlugs, type CatalogHints } from "./catalog-hints";
+import { keepAlive, readCatalogHints, readSnapshot, snapshotKey, writeSnapshot } from "./build-snapshot-store";
 import {
   applyManualMerges,
   borrowedPosters,
@@ -587,7 +588,7 @@ async function syncUnhidden(force = false): Promise<void> {
  *  - manual overrides (src/lib/catalog/overrides.json: title / category / poster per id)
  *  - light title guard that strips minor-implying wording from display titles
  */
-function withStats(it: RawItem): RawItem {
+export function withStats(it: RawItem): RawItem {
   let out = it;
   const st = STATS[it.id];
   if (st) {
@@ -735,6 +736,7 @@ export function buildIndexes(
   posters: Record<string, string>,
   videyNo: Map<string, number>,
   at: number,
+  hints?: CatalogHints | null,
 ): BuiltCache {
   // Removed ids leave the raw list too, so owner search and a later Unhide cannot surface them.
   const raw = withoutBlocked(items, BLOCKED);
@@ -765,7 +767,10 @@ export function buildIndexes(
   // Multi-server: copies of one video on other hosts fold into its main page (multi-server.ts).
   // Built from the published items only, so a hidden copy is never a server. Nothing is deleted.
   // Owner "Gabung jadi satu" / "Pisahkan" (MERGES) apply on top of the automatic groups.
-  const groups = applyManualMerges(items, mergeServers(items).groups, MERGES);
+  // Owner edits can change both aliases and category membership. The map belongs to this cold seed.
+  if (hints) for (const id of Object.keys(EDITS)) hints.delete(id);
+  const candidates = hints ? possibleCopies(items, hints) : items;
+  const groups = applyManualMerges(items, mergeServers(candidates).groups, MERGES);
   const multi = multiServerFrom(items, groups);
   if (multi.mainOf.size) {
     // A main page with no poster of its own shows the best poster of its other copies.
@@ -786,7 +791,9 @@ export function buildIndexes(
   }
   const popular = popularIds(items);
   for (const it of items) {
-    const slugs = catalogSlugs(it, popular, multi);
+    // Groups may have borrowed titles and always inherit categories from their current copies.
+    const cached = hints && !multi.servers.has(it.id) ? suggestedSlugs(hints.get(it.id), popular.has(it.id)) : undefined;
+    const slugs = cached ?? catalogSlugs(it, popular, multi);
     for (const slug of slugs) {
       const bucket = bySlug.get(slug);
       if (bucket) bucket.push(it);
@@ -1032,7 +1039,7 @@ function rememberBuild(cache: BuiltCache): void {
 
 /**
  * Cold isolate: read this data centre's snapshot for the current deploy + owner lists, else build
- * (seedLocalCache, exactly as before) and save the build for the next cold isolate.
+ * using optional build-time hints and save the build for the next cold isolate.
  * Each request does its own snapshot read (Cache API, no billing) instead of awaiting one shared
  * promise: a shared read whose request was canceled never settles and hung every cold request
  * behind it. The CPU work stays once per isolate: whoever finishes first sets runtime.cache
@@ -1052,7 +1059,12 @@ async function coldSeed(): Promise<CatalogCache> {
     }
   }
   if (runtime.cache) return runtime.cache;
-  const built = seedLocalCache() as BuiltCache;
+  const asset = await readCatalogHints();
+  if (runtime.cache) return runtime.cache;
+  const local = assembleLocal();
+  const hints = asset ? await decodeHints(local.items, asset.text, asset.digest) : null;
+  if (runtime.cache) return runtime.cache;
+  const built = buildIndexes(local.items, local.posters, buildVideyNo(local.items), Date.now(), hints);
   runtime.cache = built;
   rememberBuild(built);
   return built;

@@ -117,9 +117,11 @@ async function stampContentKey() {
   walk(dir);
   const h = createHash("sha256");
   const targets = [];
+  const hintTargets = [];
   for (const f of files) {
     let text = readFileSync(f, "utf8");
     if (text.includes("__KDP_CONTENT_KEY__")) targets.push(f);
+    if (text.includes("__KDP_CATALOG_HINTS__")) hintTargets.push(f);
     if (/\.(?:mjs|js|cjs|json)$/.test(f)) {
       text = text.replace(/\/\/#region #nitro\/virtual\/public-assets-data[\s\S]*?\/\/#endregion/, "");
       text = text.replace(/^\s*"mtime": "[^"]*",?\n/gm, "");
@@ -129,6 +131,12 @@ async function stampContentKey() {
     }
     h.update(f.slice(dir.length));
     h.update(text);
+  }
+  if (hintTargets.length) {
+    const { buildCatalogHints } = await import("./build-catalog-hints.mjs");
+    const digest = await buildCatalogHints(root);
+    h.update(digest);
+    for (const f of hintTargets) writeFileSync(f, readFileSync(f, "utf8").replaceAll("__KDP_CATALOG_HINTS__", digest));
   }
   const key = h.digest("hex").slice(0, 16);
   for (const f of targets) writeFileSync(f, readFileSync(f, "utf8").replaceAll("__KDP_CONTENT_KEY__", key));
