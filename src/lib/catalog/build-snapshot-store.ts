@@ -9,6 +9,7 @@
  * read by the same code and bundled data that wrote it. A separate named cache, never served to
  * visitors. Outside Cloudflare (dev, node tests) every call is a no-op and the catalog builds as before.
  */
+import { sha256Hex } from "./catalog-hints";
 import { SNAPSHOT_SCHEMA } from "./build-snapshot";
 
 /** See CONTENT_KEY in scripts/cf-worker-entry.mjs (replaced at build by scripts/cf-patch-wrangler.mjs). */
@@ -19,7 +20,10 @@ const CACHE_NAME = "kdp-catalog-snapshot";
 const MAX_AGE_S = 7 * 24 * 3600;
 
 type WorkersModule = {
-  env?: { CF_VERSION_METADATA?: { id?: unknown } };
+  env?: {
+    CF_VERSION_METADATA?: { id?: unknown };
+    ASSETS?: { fetch(req: Request): Promise<Response> };
+  };
   waitUntil?: (p: Promise<unknown>) => void;
 };
 
@@ -62,11 +66,6 @@ function cacheStorage(): { open(name: string): Promise<CacheLike> } | null {
   return c && typeof c.open === "function" ? (c as { open(name: string): Promise<CacheLike> }) : null;
 }
 
-async function sha256Hex(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /** Deploy version id (CF_VERSION_METADATA) or null outside Workers. Used to key edge caches per deploy. */
 export async function deployVersionId(): Promise<string | null> {
   try {
@@ -91,6 +90,22 @@ export async function snapshotKey(listKey: string): Promise<string | null> {
     if (typeof version !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(version)) return null;
     const lists = (await sha256Hex(listKey)).slice(0, 32);
     return `https://koleksidrpinguin.com/__catalog-snapshot/s${SNAPSHOT_SCHEMA}/${version}/${lists}`;
+  } catch {
+    return null;
+  }
+}
+
+const HINT_DIGEST = "__KDP_CATALOG_HINTS__";
+
+/** Only on a snapshot miss. A missing binding, preview build or failed read uses the ordinary build. */
+export async function readCatalogHints(): Promise<{ text: string; digest: string } | null> {
+  if (!/^[a-f0-9]{64}$/.test(HINT_DIGEST)) return null;
+  try {
+    const assets = (await workersModule())?.env?.ASSETS;
+    if (!assets) return null;
+    const origin = "https://koleksidrpinguin.com";
+    const res = await assets.fetch(new Request(`${origin}/catalog-hints-${HINT_DIGEST}.json`));
+    return res.ok ? { text: await res.text(), digest: HINT_DIGEST } : null;
   } catch {
     return null;
   }

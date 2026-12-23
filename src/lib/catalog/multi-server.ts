@@ -176,7 +176,7 @@ function flatKey(lower: string): string {
 }
 
 /** Every key a copy can meet another copy on: its merge key and its whole flat title. */
-function keysOf(it: ServerItem, key: string): string[] {
+export function keysOf(it: ServerItem, key: string): string[] {
   return [key, `f:${flatKey(cleanTitle(it.title).toLowerCase())}`];
 }
 
