@@ -1,6 +1,6 @@
 import { usePublicLanguage } from "@/lib/public-ui";
 import { watchLink, watchPath } from "@/lib/watch-slug";
-import { collectionLabel } from "@/lib/page-copy";
+import { collectionLabel, collectionHeading } from "@/lib/page-copy";
 import { usePublicHref, usePublicText } from "@/lib/public-ui";
 import { useCallback, useEffect, useState } from "react";
 import { Link, getRouteApi, useRouterState } from "@tanstack/react-router";
@@ -20,7 +20,9 @@ import { fetchCatalog } from "@/lib/catalog/client";
 import type { VideoCard, VideoDetail } from "@/lib/catalog/types";
 import { cleanDisplayTitle, withoutDomainSuffix } from "@/lib/seo";
 import { shareIntentUrls, videoShareUrl } from "@/lib/share-url";
-import { landingForCategory } from "@/lib/catalog/landing";
+import { watchHubHref } from "@/lib/catalog/related-collections";
+import { findEnLanding } from "@/lib/catalog/en-landing";
+import { languageFamily } from "@/lib/language-family";
 import { isSeoBlockedId } from "@/lib/catalog/seo-block";
 import { categorySlugFor } from "@/lib/catalog/category-seo";
 import { BREADCRUMB_HOME, watchCategoryCrumbLabel, watchCategoryDisplayLabel } from "@/lib/catalog/breadcrumb-labels";
@@ -531,7 +533,9 @@ export function WatchPage() {
             <nav aria-label={localText("Kategori dan pencarian")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {(() => {
                 const slug = categorySlugFor(item.category);
-                const landing = slug ? landingForCategory(slug) : undefined;
+                // Crawl equity goes to indexable hubs: a self-canonical /collections page for this
+                // category when one exists, never the /cari/<landing> keyword page.
+                const hub = watchHubHref(slug);
                 return (
                   <>
                     {slug ? (
@@ -539,9 +543,15 @@ export function WatchPage() {
                         {localText("Kategori")} {watchCategoryDisplayLabel(item.category, language, slug)}
                       </a>
                     ) : null}
-                    <a href={publicHref(landing ? `/cari/${landing.slug}` : "/cari")} className="underline underline-offset-2 hover:text-foreground">
-                      {landing ? (language === "id" ? landing.h1 : collectionLabel(landing.slug, language)) : localText("Pencarian populer")}
-                    </a>
+                    {hub ? (
+                      <a href={languageFamily(hub)[language]} className="underline underline-offset-2 hover:text-foreground">
+                        {collectionHeading(hub.slice(4), language, findEnLanding(hub.slice(4))?.h1 || "")}
+                      </a>
+                    ) : slug ? null : (
+                      <a href={publicHref("/cari")} className="underline underline-offset-2 hover:text-foreground">
+                        {localText("Pencarian populer")}
+                      </a>
+                    )}
                   </>
                 );
               })()}
