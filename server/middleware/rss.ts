@@ -6,6 +6,7 @@
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
 import { watchPath } from "../../src/lib/watch-slug.ts";
 import { SITE_NAME, SITE_ORIGIN, cleanDisplayTitle, publicWatchDescription, seoVideoThumbnail } from "../../src/lib/seo";
+import { rfc822, rssPubMs } from "../../src/lib/catalog/rss-pubdate.js";
 
 interface RssEvent {
   url: URL;
@@ -19,19 +20,14 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function rfc822(day?: string): string | undefined {
-  if (!day) return undefined;
-  const t = Date.parse(`${day}T00:00:00Z`);
-  return Number.isFinite(t) ? new Date(t).toUTCString() : undefined;
-}
-
 async function buildRss(): Promise<string> {
+  const now = Date.now();
   const entries = (await listSitemapWatchEntries())
-    .filter((e) => e.lastmod)
-    .slice()
-    .sort((a, b) => (b.lastmod || "").localeCompare(a.lastmod || "") || a.id.localeCompare(b.id))
+    .map((e) => ({ e, ms: rssPubMs(e, now) }))
+    .filter((x) => x.ms !== undefined || x.e.lastmod)
+    .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0) || a.e.id.localeCompare(b.e.id))
     .slice(0, FEED_SIZE);
-  const items = entries.map((e) => {
+  const items = entries.map(({ e, ms }) => {
     const link = SITE_ORIGIN + watchPath(e.id, e.title);
     const title = cleanDisplayTitle(e.title || "") || "Video";
     const desc = publicWatchDescription({
@@ -44,7 +40,7 @@ async function buildRss(): Promise<string> {
       source: e.source || null,
     });
     const thumb = seoVideoThumbnail(e.id, e.thumbnail);
-    const date = rfc822(e.lastmod);
+    const date = rfc822(ms);
     // Watch-page permalink is the stable media URL (third-party embeds can expire).
     const media = [
       `      <media:thumbnail url="${esc(thumb)}"/>`,
@@ -64,7 +60,7 @@ async function buildRss(): Promise<string> {
       .filter(Boolean)
       .join("\n");
   });
-  const last = rfc822(entries[0]?.lastmod) || new Date().toUTCString();
+  const last = rfc822(entries[0]?.ms) || new Date().toUTCString();
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>

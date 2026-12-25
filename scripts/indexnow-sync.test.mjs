@@ -130,3 +130,30 @@ test("a shrunken sitemap still sends live updates without inferring deletions", 
   }
   assert.equal(removalBudget(new Map([...prev].slice(0, 100)), prev, 2000), 2000);
 });
+
+import { pruneHeldRemovals, pruneStaleState } from "./lib/indexnow-sync-lib.mjs";
+
+test("stale entries held by the shrink guard are pruned once the live sitemap is large and complete", () => {
+  const prev = new Map(Array.from({ length: 14000 }, (_, i) => [`/watch/old${i}`, "old"]));
+  const live = new Map(Array.from({ length: 6000 }, (_, i) => [`/watch/live${i}`, "d"]));
+  live.set("/watch/old1", "changed");
+  assert.equal(removalBudget(live, prev, 2000), 0);
+  assert.equal(pruneHeldRemovals(live, prev, 2000), true);
+  const { send, next } = planIndexNowSync(live, prev, { maxRemoved: removalBudget(live, prev, 2000) });
+  assert.ok(send.includes("/watch/old1"));
+  assert.ok(send.every((p) => live.has(p)), "held removals are not submitted");
+  assert.ok(next.size > live.size);
+  const pruned = pruneStaleState(next, live);
+  assert.ok(pruned > 0);
+  assert.equal(next.size, live.size);
+  for (const p of next.keys()) assert.ok(live.has(p));
+});
+
+test("a small live sitemap is still treated as possibly partial and keeps held entries", () => {
+  const prev = new Map(Array.from({ length: 200 }, (_, i) => [`/watch/${i}`, "old"]));
+  const live = new Map([["/watch/1", "old"]]);
+  assert.equal(pruneHeldRemovals(live, prev, 2000), false);
+  const healthyPrev = new Map(Array.from({ length: 6000 }, (_, i) => [`/watch/${i}`, "d"]));
+  const healthyLive = new Map([...healthyPrev].slice(0, 5900));
+  assert.equal(pruneHeldRemovals(healthyLive, healthyPrev, 2000), false);
+});

@@ -94,3 +94,28 @@ export function seedIndexNowPaths(live, { max = 500 } = {}) {
   }
   return [...new Set(ordered)].slice(0, max);
 }
+
+/**
+ * Stale state entries (in state, not in the live sitemap) pile up when the shrink guard holds
+ * removals: the held entries inflate `previous`, so live < previous * 0.5 stays true forever and
+ * nothing is ever pruned (Dec 2026: 39,400 stale paths held). A live sitemap with at least
+ * MIN_TRUSTED_LIVE URLs that was fetched completely (every child sitemap answered, otherwise the
+ * run throws) is trusted, so its removals are real and stale entries can be pruned.
+ */
+export const MIN_TRUSTED_LIVE = 5000;
+
+export function pruneHeldRemovals(live, previous, limit, minTrusted = MIN_TRUSTED_LIVE) {
+  return removalBudget(live, previous, limit) === 0 && live.size >= minTrusted;
+}
+
+/** Drop every state entry that is not in the live sitemap. Returns how many were pruned. */
+export function pruneStaleState(next, live) {
+  let pruned = 0;
+  for (const path of [...next.keys()]) {
+    if (!live.has(path)) {
+      next.delete(path);
+      pruned++;
+    }
+  }
+  return pruned;
+}

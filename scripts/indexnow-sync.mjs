@@ -29,6 +29,8 @@ import {
   removalBudget,
   prioritizeIndexNow,
   seedIndexNowPaths,
+  pruneHeldRemovals,
+  pruneStaleState,
 } from "./lib/indexnow-sync-lib.mjs";
 
 /** Public IndexNow key (also served as /{key}.txt on the host). Not a secret. */
@@ -215,6 +217,13 @@ async function planOne(site, contents) {
     else next.delete(path);
   }
   if (deferred.length) console.log(`ditunda ke run berikutnya: ${deferred.length} URL`);
+  // Shrink guard holding removals while the live sitemap is large and was fetched completely:
+  // the held entries are stale (removed pages, old bare /watch/<id> URLs, retired locale pages).
+  // Prune them so state matches the live sitemap again instead of holding them forever.
+  if (prevOrNull && pruneHeldRemovals(live, prev, MAX_REMOVED)) {
+    const pruned = pruneStaleState(next, live);
+    console.log(`state dirapikan: ${pruned} URL basi (tidak ada di sitemap live) dihapus dari state`);
+  }
   const urls = ordered.slice(0, MAX_PER_RUN).map((p) => (p === "/sitemap.xml" ? `${origin}/sitemap.xml` : origin + p));
   if (!urls.includes(`${origin}/sitemap.xml`) && urls.length) urls.unshift(`${origin}/sitemap.xml`);
   return { origin, key: site.key, urls, next };
