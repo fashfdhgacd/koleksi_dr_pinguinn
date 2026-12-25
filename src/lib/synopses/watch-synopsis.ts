@@ -11,7 +11,12 @@ export function watchSynopsisCategory(label: string | null | undefined, language
   const neutral = language === "en" ? "Adult" : "Dewasa";
   if (!raw) return language === "en" ? "Indonesian" : "Indo";
   const mapped = synopsisCategoryLabel(raw);
-  const slugLike = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(mapped) || /^(teen-18|college-18|abg)$/i.test(raw);
+  const slugLike =
+    /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(mapped) ||
+    /^(teen-18|college-18|abg|mahasiswi)$/i.test(raw) ||
+    // Category labels "Teen (18+)" / "College (18+)" (findCategory label passed by the watch page).
+    /^(teen|college)\s*\(?18\+?\)?$/i.test(raw) ||
+    /^(teen|college)\s*\(?18\+?\)?$/i.test(mapped);
   if (slugLike || !isSafeManualDescription(mapped) || /\bteen\b/i.test(mapped)) return neutral;
   return mapped;
 }

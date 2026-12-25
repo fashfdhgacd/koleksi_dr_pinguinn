@@ -58,6 +58,15 @@ export function VideoCard({
           eager={eager}
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent opacity-80" />
+        {showDuration ? (
+          // Duration on the thumbnail (bottom-right), easy to scan on phones before reading the stats row.
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-white"
+          >
+            {video.durationLabel}
+          </span>
+        ) : null}
         {video.isNew ? (
           <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground sm:text-[11px]">
             {localText("Baru")}{checkReview && fallback ? " (Pending Review)" : ""}
