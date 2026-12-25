@@ -21,3 +21,18 @@
 
 /ads.txt
   Cache-Control: public, max-age=3600
+
+# Static data read by the Worker through ASSETS (durations, synopsis shards) and Videy frame
+# thumbnails. These files only change with a deploy, so browsers may reuse them for a few minutes
+# and revalidate with the ETag afterwards instead of revalidating on every request.
+/durations.json
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+
+/synopses/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+
+/videy-thumbs/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/logo.svg
+  Cache-Control: public, max-age=86400

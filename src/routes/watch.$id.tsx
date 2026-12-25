@@ -1,7 +1,7 @@
 import { curatedSeoTitle } from "@/lib/catalog/video-descriptions";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
-import { categorySlugFor } from "@/lib/catalog/category-seo";
 import { findCategory } from "@/lib/catalog/categories";
+import { BREADCRUMB_HOME, watchBreadcrumbCategorySlug, watchCategoryCrumbLabel } from "@/lib/catalog/breadcrumb-labels";
 import { isVideyItem, videyFileOf } from "@/lib/catalog/embed";
 import { queryCatalog } from "@/lib/catalog/service";
 import { jsonLdString } from "@/lib/json-ld";
@@ -42,24 +42,22 @@ function ogImageType(url: string): string {
 }
 
 /** BreadcrumbList (Beranda > Kategori > Video) so Google can show the path in the result. */
-const BREADCRUMB_HOME: Record<PublicLanguage, string> = { ms: "Laman utama", id: "Beranda", en: "Home" };
-
 function watchBreadcrumb(
   category: string | null | undefined,
   title: string,
   url: string,
   language: PublicLanguage,
+  videy = false,
 ) {
-  const slug = categorySlugFor(category);
+  const slug = watchBreadcrumbCategorySlug(category, videy);
   // Every crumb stays on the page's own language (/ms, /id, /en/home; /ms/kategori, /en/kategori).
   const crumbs: Array<{ name: string; url: string }> = [
     { name: BREADCRUMB_HOME[language], url: SITE_ORIGIN + localizedPath("/", language) },
   ];
-  // Category label as on the category page ("Jilbab", not the raw slug "jilbab").
-  if (slug && category) {
-    const label = findCategory(slug)?.label || String(category);
+  // Same label as the visible breadcrumb on the watch page (see watchCategoryCrumbLabel).
+  if (slug) {
     crumbs.push({
-      name: language === "en" && /^kelas bintang$/i.test(label) ? "Kelas Bintang videos" : label,
+      name: watchCategoryCrumbLabel(slug, category, language),
       url: SITE_ORIGIN + localizedPath(`/kategori/${slug}`, language),
     });
   }
@@ -242,7 +240,7 @@ export const Route = createFileRoute("/watch/$id")({
             ...(jsonLd ? [{ type: "application/ld+json", children: jsonLdString(jsonLd) }] : []),
             {
               type: "application/ld+json",
-              children: jsonLdString(watchBreadcrumb(item.category, structuredVideoName(item.title), pageUrl, match.context.watchLanguage)),
+              children: jsonLdString(watchBreadcrumb(item.category, structuredVideoName(item.title), pageUrl, match.context.watchLanguage, isVideyItem(item))),
             },
             // Remembers a player tap made before hydration (early-play-tap.ts); no data inside.
             { children: EARLY_TAP_SCRIPT },

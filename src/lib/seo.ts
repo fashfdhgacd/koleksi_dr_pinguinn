@@ -1,4 +1,4 @@
-import type { PublicLanguage } from "./public-locale";
+import { localizedPath, type PublicLanguage } from "./public-locale";
 import { watchPath } from "./watch-slug.ts";
 import { publicationDate } from "./catalog/publication-date.js";
 import { findCategory } from "@/lib/catalog/categories";
@@ -849,7 +849,8 @@ export function videoJsonLd(input: {
     "@context": "https://schema.org",
     "@type": "VideoObject",
     name: String(input.title || "Video").trim(),
-    description: (input.description || "").trim().slice(0, 1200),
+    // Google needs a description; if the synopsis and meta text are both empty, the video name is the fallback.
+    description: ((input.description || "").trim() || String(input.title || "Video").trim()).slice(0, 1200),
     thumbnailUrl: thumb,
     uploadDate: uploaded,
     inLanguage: input.language ?? "id",
@@ -886,7 +887,7 @@ export function videoJsonLd(input: {
       : {}),
     ...(embed && embed !== content ? { embedUrl: normalizeEmbedUrl(embed) } : {}),
     ...(content ? { contentUrl: content } : {}),
-    ...(input.durationSec && input.durationSec > 0
+    ...(typeof input.durationSec === "number" && Number.isFinite(input.durationSec) && input.durationSec >= 1
       ? { duration: `PT${Math.round(input.durationSec)}S` }
       : {}),
   };
@@ -962,16 +963,19 @@ export function collectionPageJsonLd(input: {
   description: string;
   items?: ReadonlyArray<{ id: string; title?: string | null }>;
   startPosition?: number;
+  /** Page language (/ms, /kategori = id, /en). ItemList links stay on the same language. Default "id". */
+  language?: PublicLanguage;
 }) {
   const items = (input.items || []).filter((v) => v && typeof v.id === "string" && v.id).slice(0, 48);
   const start = Math.max(1, Math.floor(input.startPosition || 1));
+  const language = input.language ?? "id";
   return {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: input.name,
     url: input.url,
     description: input.description,
-    inLanguage: "id",
+    inLanguage: language,
     isPartOf: { "@id": `${HOME_CANONICAL}#website` },
     publisher: { "@id": `${HOME_CANONICAL}#organization` },
     ...(items.length
@@ -982,7 +986,7 @@ export function collectionPageJsonLd(input: {
             itemListElement: items.map((v, i) => ({
               "@type": "ListItem",
               position: start + i,
-              url: SITE_ORIGIN + watchPath(v.id, v.title),
+              url: SITE_ORIGIN + localizedPath(watchPath(v.id, v.title), language),
               ...(v.title ? { name: String(v.title).slice(0, 110) } : {}),
             })),
           },
