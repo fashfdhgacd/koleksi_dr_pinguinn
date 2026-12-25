@@ -23,7 +23,7 @@ import { shareIntentUrls, videoShareUrl } from "@/lib/share-url";
 import { landingForCategory } from "@/lib/catalog/landing";
 import { isSeoBlockedId } from "@/lib/catalog/seo-block";
 import { categorySlugFor } from "@/lib/catalog/category-seo";
-import { BREADCRUMB_HOME, watchCategoryCrumbLabel } from "@/lib/catalog/breadcrumb-labels";
+import { BREADCRUMB_HOME, watchCategoryCrumbLabel, watchCategoryDisplayLabel } from "@/lib/catalog/breadcrumb-labels";
 import { CatalogBackLink } from "@/components/video/catalog-back-link";
 import { WatchStats } from "@/components/video/watch-stats";
 import { PushButton } from "@/components/video/push-button";
@@ -506,7 +506,7 @@ export function WatchPage() {
                 const slug = categorySlugFor(item.category);
                 return slug ? (
                   <a href={publicHref(`/kategori/${slug}`)} className="hover:text-foreground hover:underline">
-                    {localText(item.category || "")}
+                    {watchCategoryDisplayLabel(item.category, language, slug)}
                   </a>
                 ) : (
                   item.category
@@ -536,7 +536,7 @@ export function WatchPage() {
                   <>
                     {slug ? (
                       <a href={publicHref(`/kategori/${slug}`)} className="underline underline-offset-2 hover:text-foreground">
-                        {localText("Kategori")} {localText(item.category || "")}
+                        {localText("Kategori")} {watchCategoryDisplayLabel(item.category, language, slug)}
                       </a>
                     ) : null}
                     <a href={publicHref(landing ? `/cari/${landing.slug}` : "/cari")} className="underline underline-offset-2 hover:text-foreground">
@@ -557,7 +557,7 @@ export function WatchPage() {
                         href={publicHref(`/kategori/${c.slug}`)}
                         className="inline-flex h-10 items-center rounded-full bg-secondary px-4 text-sm font-medium text-foreground hover:bg-primary hover:text-primary-foreground"
                       >
-                        {localText(c.label)}
+                        {watchCategoryDisplayLabel(c.label, language, c.slug)}
                       </a>
                     </li>
                   ))}
@@ -567,7 +567,7 @@ export function WatchPage() {
             {item.sameCategory && item.sameCategory.length ? (
               <nav aria-label={localText("Video lain di kategori ini")} className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">
-                  {localText("Lainnya di")} {localText(item.category || "kategori ini")}
+                  {localText("Lainnya di")} {item.category ? watchCategoryDisplayLabel(item.category, language) : localText("kategori ini")}
                 </p>
                 <ul className="space-y-1 text-sm">
                   {item.sameCategory.filter((v) => !isSeoBlockedId(v.id)).map((v) => (

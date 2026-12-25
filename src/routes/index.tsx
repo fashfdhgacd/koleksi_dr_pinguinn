@@ -18,6 +18,16 @@ import { homeHref } from "@/lib/catalog/halaman";
 import { DEFAULT_OG, HOME_CANONICAL, HOME_H1, HOME_INTRO, SITE_ORIGIN, homeJsonLd, homeSeo } from "@/lib/seo";
 import { ReturnVisitor } from "@/components/return-visitor";
 
+/**
+ * Category links under the home intro. Phone: one swipeable row of 40px pill links (was 4 wrapped rows
+ * of 20px text links), so the first video cards start ~90px higher and the links are easy to tap.
+ * sm+: the original wrapped underlined text links.
+ */
+const HOME_CATEGORY_LINKS =
+  "mt-2 flex gap-2 overflow-x-auto pb-0.5 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:gap-x-4 sm:gap-y-1 sm:overflow-visible sm:pb-0";
+const HOME_CATEGORY_LINK =
+  "inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3.5 font-medium text-zinc-200 hover:text-white sm:h-auto sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:underline sm:underline-offset-2";
+
 type HomeSearch = {
   q?: string;
   category?: string;
@@ -225,29 +235,30 @@ export function HomeExperience({
           <div className="mb-3">
             <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{listed?.heading ?? title}</h1>
             <p className="mt-1 text-sm text-zinc-500">{subtitle}</p>
-            <p className="mt-1 max-w-2xl text-sm text-zinc-600">{listed?.intro ?? intro}</p>
+            {/* Mobile: intro clamped to 2 lines (full text stays in the HTML) so the first video cards start higher. */}
+            <p className="mt-1 max-w-2xl text-sm text-zinc-500 line-clamp-2 sm:line-clamp-none sm:text-zinc-600">{listed?.intro ?? intro}</p>
             {q ? null : (
               // Plain crawlable links to the categories that bring search traffic (SEO internal linking).
-              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <a href={publicHref("/kategori/videy")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+              <p className={HOME_CATEGORY_LINKS}>
+                <a href={publicHref("/kategori/videy")} className={HOME_CATEGORY_LINK}>
                   {localText("Video Videy Indo terbaru →")}
                 </a>
-                <a href={publicHref("/kategori/ai-plus")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                <a href={publicHref("/kategori/ai-plus")} className={HOME_CATEGORY_LINK}>
                   {localText("Semua video AI Drama →")}
                 </a>
-                <a href={publicHref("/kategori/malaysia")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                <a href={publicHref("/kategori/malaysia")} className={HOME_CATEGORY_LINK}>
                   {localText("Video Malaysia dan Melayu →")}
                 </a>
-                <a href={publicHref("/kategori/jilbab")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                <a href={publicHref("/kategori/jilbab")} className={HOME_CATEGORY_LINK}>
                   {localText("Video jilbab dan hijab →")}
                 </a>
-                <a href={publicHref("/kategori/ai-indo")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                <a href={publicHref("/kategori/ai-indo")} className={HOME_CATEGORY_LINK}>
                   {localText("Koleksi AI Drama Indonesia →")}
                 </a>
-                <a href={publicHref("/kategori/percakapan")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                <a href={publicHref("/kategori/percakapan")} className={HOME_CATEGORY_LINK}>
                   {localText("Video dengan percakapan →")}
                 </a>
-                <a href={publicHref("/kategori/paling-ditonton")} className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                <a href={publicHref("/kategori/paling-ditonton")} className={HOME_CATEGORY_LINK}>
                   {localText("Paling ditonton →")}
                 </a>
               </p>

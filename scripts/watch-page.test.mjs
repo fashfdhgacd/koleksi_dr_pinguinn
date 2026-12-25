@@ -566,3 +566,81 @@ describe("audit fixes 25 Dec: synopsis fallback, meta fallback, watch titles", (
     assert.ok(enShort.length <= 58, enShort);
   });
 });
+
+describe("mobile UX 25 Dec: neutral teen-18 / college-18 labels on the watch page", () => {
+  const visibleText = (html) =>
+    html
+      .replace(/<script[\s\S]*?<\/script>/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/\s+/g, " ");
+
+  async function renderWatchAt(path, item, related = []) {
+    const { WatchPage } = await vite.ssrLoadModule("/src/lib/watch/watch-page.tsx");
+    const { localeRewrites } = await vite.ssrLoadModule("/src/lib/public-locale.ts");
+    const rootRoute = createRootRoute({ component: Outlet });
+    const watchRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/watch/$id",
+      validateSearch: () => ({}),
+      loader: () => ({ ok: true, type: "detail", item, related }),
+      component: WatchPage,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([watchRoute]),
+      history: createMemoryHistory({ initialEntries: [path] }),
+      rewrite: localeRewrites(),
+      isServer: true,
+    });
+    await router.load();
+    return renderToStaticMarkup(createElement(RouterProvider, { router }));
+  }
+
+  it("maps teen-18 / college-18 to Dewasa (ID/MS) and Adult (EN) in breadcrumb labels", async () => {
+    const { watchCategoryCrumbLabel, watchCategoryDisplayLabel } = await vite.ssrLoadModule("/src/lib/catalog/breadcrumb-labels.ts");
+    for (const slug of ["teen-18", "college-18"]) {
+      assert.equal(watchCategoryCrumbLabel(slug, slug, "id"), "Dewasa");
+      assert.equal(watchCategoryCrumbLabel(slug, slug, "ms"), "Dewasa");
+      assert.equal(watchCategoryCrumbLabel(slug, slug, "en"), "Adult");
+      assert.equal(watchCategoryDisplayLabel(slug, "id"), "Dewasa");
+      assert.equal(watchCategoryDisplayLabel(slug, "ms"), "Dewasa");
+      assert.equal(watchCategoryDisplayLabel(slug, "en"), "Adult");
+    }
+    assert.equal(watchCategoryDisplayLabel("Teen (18+)", "id"), "Dewasa");
+    assert.equal(watchCategoryDisplayLabel("College (18+)", "en"), "Adult");
+    // Other categories keep their existing labels.
+    assert.equal(watchCategoryCrumbLabel("jilbab", "jilbab", "id"), "Jilbab");
+    assert.equal(watchCategoryDisplayLabel("jilbab", "id"), "Jilbab");
+    assert.equal(watchCategoryDisplayLabel("bokep", "id"), "Bokep");
+    assert.equal(watchCategoryCrumbLabel("videy", "videy", "en"), "Videy Indo");
+  });
+
+  for (const [lang, path, neutral] of [
+    ["id", "/watch/PKrnYgTsEiX3", "Dewasa"],
+    ["ms", "/ms/watch/PKrnYgTsEiX3", "Dewasa"],
+    ["en", "/en/watch/PKrnYgTsEiX3", "Adult"],
+  ]) {
+    for (const category of ["teen-18", "college-18"]) {
+      it(`never shows ${category} as visible text on the ${lang} watch page`, async () => {
+        const item = {
+          ...video,
+          id: "PKrnYgTsEiX3",
+          title: "Cewek Ketahuan Ngewe Di belakang",
+          category,
+          duration: 125,
+          durationLabel: "2m 5s",
+          creator: "IndoAV",
+          categories: [{ slug: category, label: category === "teen-18" ? "Teen (18+)" : "College (18+)" }],
+          sameCategory: [{ id: "otherVideo1", title: "Video lain" }],
+        };
+        const html = await renderWatchAt(path, item);
+        const text = visibleText(html);
+        assert.doesNotMatch(text, /teen-18|college-18|teen \(18\+\)|college \(18\+\)/i, lang + " " + text.slice(0, 400));
+        assert.doesNotMatch(text, /belia dewasa|young adults|pelajar dewasa|adult college/i, lang);
+        assert.match(text, new RegExp(neutral), lang);
+        // Category URLs stay on the bare slug.
+        assert.match(html, new RegExp(`/kategori/${category}`), lang);
+      });
+    }
+  }
+});

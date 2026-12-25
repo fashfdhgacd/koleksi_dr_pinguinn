@@ -29,11 +29,35 @@ export function watchCategoryCrumbLabel(
   rawCategory: string | null | undefined,
   language: PublicLanguage,
 ): string {
+  // Internal slugs whose names read like school content are shown with the same neutral public
+  // label the synopsis uses ("Dewasa" / "Adult"). URLs (/kategori/teen-18) stay unchanged.
+  if (isNeutralAdultCategory(slug, rawCategory)) return language === "en" ? "Adult" : "Dewasa";
   if (slug === "videy") return language === "en" ? "Videy Indo" : "Videy";
   if (slug && (language === "ms" || language === "en")) return collectionLabel(slug, language);
   const label = (slug && findCategory(slug)?.label) || String(rawCategory || "").trim();
   // "bokep" carries the brand as its label; a breadcrumb only needs the category word.
   if (slug === "bokep") return "Bokep";
+  return label;
+}
+
+const NEUTRAL_ADULT_CATEGORY_RE = /^(teen-18|college-18|abg|mahasiswi|teen[ -]?\(?18\+?\)?|college[ -]?\(?18\+?\)?)$/i;
+
+/** True for the teen-18 / college-18 categories (and their legacy abg / mahasiswi names). */
+export function isNeutralAdultCategory(slug: string | undefined, rawCategory?: string | null): boolean {
+  return [slug, rawCategory].some((v) => NEUTRAL_ADULT_CATEGORY_RE.test(String(v || "").trim()));
+}
+
+/**
+ * Visible category name on the watch page (badge under the title, "Kategori …" link, "Lainnya di …",
+ * category chips): the breadcrumb label, except a raw internal slug is never shown as-is.
+ */
+export function watchCategoryDisplayLabel(
+  category: string | null | undefined,
+  language: PublicLanguage,
+  slug: string | undefined = categorySlugFor(category),
+): string {
+  const label = watchCategoryCrumbLabel(slug, category, language);
+  if (isNeutralAdultCategory(undefined, label)) return language === "en" ? "Adult" : "Dewasa";
   return label;
 }
 
