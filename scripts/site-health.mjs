@@ -2,17 +2,15 @@
 // Cek kesehatan situs harian (dipanggil .github/workflows/site-health.yml). Cuma GET publik:
 // beranda, /kategori, sitemap (+ chunk watch + landing /cari baru), 10 /watch acak, beberapa /thumb,
 // kartu share/OG (Twitterbot / facebookexternalhit / Googlebot) di beranda, kategori, cari, en,
-// /watch, /v, /og/<id>.jpg, plus satelit videyy.icu & videqsss.icu. Exit 1 kalau ada masalah
+// /watch, /v, /og/<id>.jpg. Exit 1 kalau ada masalah
 // -> job gagal + GitHub email, dan satu Telegram alert lewat /api/owner-tools (token Worker yang
 // sudah ada, tanpa env/KV baru).
-import { BOT_UAS, ogImageOf, requiredSitemapPaths, satelliteHomeHealthy, shareImageProblem, sniffMagic } from "./lib/share-health-lib.mjs";
+import { BOT_UAS, ogImageOf, requiredSitemapPaths, shareImageProblem, sniffMagic } from "./lib/share-health-lib.mjs";
 
 const BASE = (process.env.SITE_URL || "https://koleksidrpinguin.com").replace(/\/$/, "");
 const MIN_WATCH = Number(process.env.MIN_WATCH_URLS || 9000);
 const SAMPLE = Number(process.env.WATCH_SAMPLE || 10);
 const THUMBS = 3;
-// Satellite homes may 200, or 301/302/308 to /ms on the same host or to koleksidrpinguin.com/ms.
-const SATELLITES = ["videqsss.icu", "videyy.icu"];
 const UA = "koleksi-site-health/1.0 (+github-actions)";
 
 const problems = [];
@@ -144,12 +142,6 @@ for (const [i, u] of pick.entries()) {
   }
 }
 
-for (const d of SATELLITES) {
-  const r = await get(`https://${d}/`, { redirect: "manual" });
-  const ok = !r.error && satelliteHomeHealthy(r.status, r.location, d);
-  record(`https://${d}/`, r, ok, r.error || (ok ? "" : `harus 200, atau 301/302/308 ke /ms (host sendiri atau koleksidrpinguin.com), dapat ${r.status}${r.location ? ` -> ${r.location}` : ""}`));
-}
-
 // Dead-man check: /api/cron-status publik dan cuma berisi timestamp/status. Cron Worker jalan tiap
 // jam; kalau `last.at` lebih tua dari 3 jam, pipeline cron/flush/upload kemungkinan mati -> FAIL,
 // job gagal, GitHub email ke pemilik. Satu GET tambahan per run, tanpa secret atau KV write baru.
@@ -192,13 +184,6 @@ for (const u of SHARE_PAGES) await checkSharePage(u, BASE, "Twitterbot");
 await checkSharePage(`${BASE}/watch/9yMfGMDRKJKo`, BASE, "facebookexternalhit");
 await checkSharePage(`${BASE}/watch/9yMfGMDRKJKo`, BASE, "Googlebot");
 await checkOgJpeg(BASE, "9yMfGMDRKJKo", "Twitterbot");
-
-for (const d of SATELLITES) {
-  const origin = `https://${d}`;
-  await checkSharePage(`${origin}/`, origin, "Twitterbot");
-  await checkSharePage(`${origin}/watch/9yMfGMDRKJKo`, origin, "Twitterbot");
-  await checkOgJpeg(origin, "9yMfGMDRKJKo", "Twitterbot");
-}
 
 console.log(lines.join("\n"));
 if (process.env.GITHUB_STEP_SUMMARY) {

@@ -16,10 +16,9 @@
  *
  * Google does not use IndexNow; it reads the sitemap from robots.txt / Search Console.
  *
- * The same run also diffs videyy.icu and videqsss.icu (own keys, already live) and stores
- * their state as absolute URLs in the same file, so the existing IndexNow workflow — which
- * only `git add`s data/indexnow-urls.txt — keeps the satellites pinged even when the
- * private vidy repo's Actions cannot run.
+ * Only koleksidrpinguin.com is synced. The retired satellites videyy.icu and videqsss.icu now
+ * 301 to https://koleksidrpinguin.com/ at the Cloudflare edge, so their old absolute-URL state
+ * lines in data/indexnow-urls.txt are simply dropped on the next state write.
  */
 import { readFile, rename, writeFile } from "node:fs/promises";
 import {
@@ -32,13 +31,9 @@ import {
   seedIndexNowPaths,
 } from "./lib/indexnow-sync-lib.mjs";
 
-/** Public IndexNow keys (also served as /{key}.txt on each host). Not secrets. */
+/** Public IndexNow key (also served as /{key}.txt on the host). Not a secret. */
 const SITES = [
   { origin: "https://koleksidrpinguin.com", key: "73356680884e9de90f845b0907eb4053", seedIfEmpty: false, listPath: "/sitemap.xml" },
-  // Satellites (PR #35, 7 Dec 2026): /sitemap.xml now lists only ~36 canonical URLs; the full
-  // catalog (sitemap index -> sitemap-pages + sitemap-watch-N) lives at /catalog-index.xml.
-  { origin: "https://videyy.icu", key: "73356680884e9de90f845b0907eb4053", seedIfEmpty: true, listPath: "/catalog-index.xml" },
-  { origin: "https://videqsss.icu", key: "34776cb0e75d82e12409aa3b3c9b5eea", seedIfEmpty: true, listPath: "/catalog-index.xml" },
 ];
 const ENDPOINTS = ["https://api.indexnow.org/indexnow", "https://yandex.com/indexnow"];
 const STATE = new URL("../data/indexnow-urls.txt", import.meta.url);
