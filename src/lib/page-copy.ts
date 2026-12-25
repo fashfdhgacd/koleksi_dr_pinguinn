@@ -36,7 +36,7 @@ const hubCopy: Record<string, Record<"ms" | "en", { label: string; description: 
 export function pageCopy(path: string, language: PublicLanguage, originalTitle: string, query?: string | null, originalDescription?: string | null) {
   if (path.startsWith("/en/") && language !== "en") {
     const label = collectionHeading(path.split("/")[2], language, originalTitle.split(" | ")[0]);
-    return { label, title: label + " | " + (originalTitle.split(" | ").at(-1) || label), description: collectionIntro(label, language) };
+    return { label, title: label + " | " + (originalTitle.split(" | ").at(-1) || label), description: collectionIntro(label, language, path.split("/")[2]) };
   }
   if (language === "id" || /^\/en(?:\/|$)/.test(path)) return null;
   const ms = language === "ms";
@@ -171,7 +171,34 @@ const collectionNames: Record<string, [string, string]> = {
   "chinese-ai-drama": [
     "Drama AI Cina",
     "Drama AI Tiongkok"
+  ],
+  "awek-rempit-melayu": [
+    "Awek rempit dan couple Melayu",
+    "Awek rempit dan couple Melayu"
   ]
+};
+
+/**
+ * Hand-written Malay / Indonesian intros for collection pages whose visitors search in Malay
+ * (GSC 90 d MY/SG: "bokep malay rempit", "tudung mesum", "bokep percakapan"). Other collections keep
+ * the short generic intro. English pages use the hand-written intro in en-landing.ts.
+ */
+const collectionIntros: Record<string, [string, string]> = {
+  "awek-rempit-melayu": [
+    "Awek rempit dan couple Melayu yang merakam sendiri, termasuk yang main dalam kereta, dikumpulkan di satu senarai. Tajuk disusun ikut jumlah tontonan, jadi yang paling popular berada di atas. Semua yang dipaparkan ialah dewasa 18+."
+    ,
+    "Awek rempit dan couple Melayu yang merekam sendiri, termasuk yang main di dalam mobil, dikumpulkan dalam satu daftar. Judul diurutkan dari jumlah tayangan, jadi yang paling populer ada di atas. Semua yang tampil sudah dewasa 18+."
+  ],
+  "malaysian-hijab": [
+    "Video Melayu tudung dan bertudung, daripada awek tudung yang melancap hingga rakaman pasangan dewasa. Senarai ini hanya memuatkan tajuk yang memang bertudung atau berhijab, disusun ikut jumlah tontonan. Semua yang dipaparkan ialah dewasa 18+."
+    ,
+    "Video Melayu bertudung dan berhijab, dari awek tudung yang bermasturbasi sampai rekaman pasangan dewasa. Daftar ini hanya berisi judul yang memang bertudung atau berhijab, diurutkan dari jumlah tayangan. Semua yang tampil sudah dewasa 18+."
+  ],
+  "indonesian-dirty-talk": [
+    "Video dengan percakapan yang jelas: pasangan dewasa terus berbual dan bersuara sepanjang rakaman. Kalau anda suka mendengar suara dan cakap yang jelas, mulakan dari senarai ini yang disusun ikut jumlah tontonan. Semua yang dipaparkan ialah dewasa 18+."
+    ,
+    "Video dengan percakapan yang jelas: pasangan dewasa terus mengobrol dan bersuara sepanjang rekaman. Kalau kamu suka mendengar suara dan obrolan yang jelas, mulai dari daftar ini yang diurutkan dari jumlah tayangan. Semua yang tampil sudah dewasa 18+."
+  ],
 };
 
 export function collectionHeading(slug: string, language: PublicLanguage, original: string) {
@@ -179,7 +206,8 @@ export function collectionHeading(slug: string, language: PublicLanguage, origin
   return collectionNames[slug]?.[language === "ms" ? 0 : 1] ?? original;
 }
 
-export function collectionIntro(label: string, language: PublicLanguage) {
+export function collectionIntro(label: string, language: PublicLanguage, slug?: string) {
+  if (slug && language !== "en" && collectionIntros[slug]) return collectionIntros[slug][language === "ms" ? 0 : 1];
   return language === "ms" ? `Terokai koleksi ${label}. Pilih tajuk untuk melihat butiran dan menonton. Khas untuk dewasa.` :
     language === "id" ? `Jelajahi koleksi ${label}. Pilih judul untuk melihat detail dan menonton. Khusus dewasa.` :
     `Browse the ${label} collection. Choose a title to see details and watch. Adults only.`;

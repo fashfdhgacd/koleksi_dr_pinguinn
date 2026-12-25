@@ -74,7 +74,7 @@ export function listingDocument(internalPath: string, language: PublicLanguage, 
       return { heading: def.h1 + suffix, title: `${def.title}${suffix} | ${SITE_NAME}`, description: def.description, intro: def.intro };
     }
     const label = collectionHeading(english[1], language, def.h1);
-    const intro = collectionIntro(label, language);
+    const intro = collectionIntro(label, language, english[1]);
     return { heading: label + suffix, title: `${label}${suffix} | ${SITE_NAME}`, description: intro, intro };
   }
 

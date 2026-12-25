@@ -20,9 +20,16 @@ import {
 } from "@/lib/catalog/en-landing";
 import type { CatalogResponse, VideoCard } from "@/lib/catalog/types";
 import { jsonLdString } from "@/lib/json-ld";
-import { DEFAULT_OG, HOME_CANONICAL, SITE_NAME, SITE_ORIGIN, TITLE_SUFFIX, breadcrumbJsonLd, collectionPageJsonLd } from "@/lib/seo";
+import { DEFAULT_OG, HOME_CANONICAL, SITE_NAME, SITE_ORIGIN, TITLE_SUFFIX, breadcrumbJsonLd, collectionPageJsonLd, loaderItems } from "@/lib/seo";
+import { decodePublicPath, localizedPath, type PublicLanguage } from "@/lib/public-locale";
 
-export function enLandingHead(slug: string, page: number, loaderData: unknown) {
+/** Public language stored by beforeLoad (/ms|/id/collections/... or /en/...). */
+export function matchLanguage(match: unknown): PublicLanguage {
+  const lang = (match as { context?: { pageLanguage?: PublicLanguage } } | undefined)?.context?.pageLanguage;
+  return lang === "ms" || lang === "id" || lang === "en" ? lang : "en";
+}
+
+export function enLandingHead(slug: string, page: number, loaderData: unknown, language: PublicLanguage = "en") {
   const def = findEnLanding(slug);
   if (!def) {
     return {
@@ -32,7 +39,11 @@ export function enLandingHead(slug: string, page: number, loaderData: unknown) {
       ],
     };
   }
-  const url = `${SITE_ORIGIN}${enHref(def.slug, page)}`;
+  // Public URL of this language version (/ms|/id/collections/<slug>, /en/<slug>) for canonical + JSON-LD.
+  // MS/ID copies of a collection paired with an Indonesian /cari landing canonicalise to that /cari
+  // page, so their structured data names the same canonical URL.
+  const paired = language !== "en" && def.idSlug ? localizedPath(cariHref(def.idSlug, page), language) : null;
+  const url = `${SITE_ORIGIN}${paired ?? localizedPath(enHref(def.slug, page), language)}`;
   const ld = loaderData as { ok?: boolean; total?: number } | undefined;
   const enough = Boolean(ld && ld.ok && typeof ld.total === "number" && ld.total >= LANDING_MIN_VIDEOS);
   const indexable = enough && page <= LANDING_INDEX_PAGES;
@@ -64,15 +75,24 @@ export function enLandingHead(slug: string, page: number, loaderData: unknown) {
       ? [
           {
             type: "application/ld+json",
-            children: jsonLdString(collectionPageJsonLd({ name: def.h1, url, description: def.description })),
+            children: jsonLdString(collectionPageJsonLd({
+                name: language === "en" ? def.h1 : collectionHeading(def.slug, language, def.h1),
+                url,
+                description: language === "en" ? def.description : collectionIntro(collectionHeading(def.slug, language, def.h1), language, def.slug),
+                items: loaderItems(loaderData),
+                startPosition: (page - 1) * LANDING_PAGE_SIZE + 1,
+                language,
+              })),
           },
           {
             type: "application/ld+json",
             children: jsonLdString(
               breadcrumbJsonLd([
                 { name: SITE_NAME, url: HOME_CANONICAL },
-                { name: "English", url: `${SITE_ORIGIN}/en` },
-                { name: def.h1, url },
+                language === "en"
+                  ? { name: "English", url: `${SITE_ORIGIN}/en` }
+                  : { name: language === "ms" ? "Laman utama" : "Beranda", url: `${SITE_ORIGIN}${localizedPath("/", language)}` },
+                { name: language === "en" ? def.h1 : collectionHeading(def.slug, language, def.h1), url },
               ]),
             ),
           },
@@ -83,13 +103,14 @@ export function enLandingHead(slug: string, page: number, loaderData: unknown) {
 
 /** /en/<slug>: English keyword page. */
 export const Route = createFileRoute("/en/$slug")({
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, location }) => {
     if (!findEnLanding(params.slug)) throw notFound();
+    return { pageLanguage: decodePublicPath(location.publicHref.split(/[?#]/)[0]).language };
   },
   loader: async ({ params }) => (await import("@/lib/catalog/en-landing-query")).listEnLandingPage(params.slug, 1),
-  head: ({ params, loaderData, matches }) => {
+  head: ({ params, loaderData, matches, match }) => {
     if (matches?.some((m) => String(m.routeId).includes("halaman"))) return { meta: [], links: [] };
-    return enLandingHead(params.slug, 1, loaderData);
+    return enLandingHead(params.slug, 1, loaderData, matchLanguage(match));
   },
   component: EnSlugPage,
 });
@@ -119,7 +140,7 @@ export function EnExperience({
       <section>
         <div className="mb-4">
           <h1 className="text-xl font-semibold text-zinc-100">{heading}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{language === "en" ? def.intro : collectionIntro(baseHeading, language)}</p>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">{language === "en" ? def.intro : collectionIntro(baseHeading, language, def.slug)}</p>
           {total ? <p className="mt-1 text-sm text-zinc-500">{total.toLocaleString(language)} {language === "en" ? "videos · page" : "video · halaman"} {page}</p> : null}
           {language === "en" && def.idSlug ? (
             <p className="mt-2 text-sm text-zinc-500">

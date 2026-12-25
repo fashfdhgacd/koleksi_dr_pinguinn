@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { watchLink } from "@/lib/watch-slug";
-import { usePublicText } from "@/lib/public-ui";
-import { cleanDisplayTitle, structuredVideoName } from "@/lib/seo";
+import { usePublicLanguage, usePublicText } from "@/lib/public-ui";
+import { thumbnailAlt } from "@/lib/thumb-alt";
+import { cleanDisplayTitle } from "@/lib/seo";
 import { Link } from "@tanstack/react-router";
 import { Clock, Eye, Heart, Play } from "lucide-react";
 import type { VideoCard as VideoCardType } from "@/lib/catalog/types";
@@ -31,6 +32,7 @@ export function VideoCard({
   const [fallback, setFallback] = useState(false);
   const checkReview = video.isNew && (video.creator === "IndoAV" || video.creator === "UserBokep");
   const localText = usePublicText();
+  const language = usePublicLanguage();
   // 0 is shown too (own-pageview sources start at 0); null = no count known.
   const views = typeof video.views === "number" && video.views >= 0 ? video.views : null;
   // Likes = source likes (folder stats) + our own D1 likes, 0 when none. Our likes start from the
@@ -50,7 +52,7 @@ export function VideoCard({
       <div className={`relative overflow-hidden bg-surface-2 ${catalog ? "aspect-[16/10] rounded-none" : "aspect-video rounded-xl"}`}>
         <VideoThumb
           src={typeof video.thumbnail === "string" ? video.thumbnail : ""}
-          alt={structuredVideoName(video.title)}
+          alt={thumbnailAlt(video.title, language, { category: video.category, durationLabel: video.durationLabel })}
           videoId={video.id}
           key={video.id}
           onFallbackChange={checkReview ? setFallback : undefined}

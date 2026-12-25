@@ -325,6 +325,20 @@ export const EN_LANDINGS: EnLandingDef[] = [
     intro:
       "Indonesian viewers tag these clips percakapan because the couple keeps chatting in Indonesian throughout the scene. If you like hearing the language, start here. Everyone shown is an adult, and every video plays in the browser.",
   },
+  // Foreign-visitor long tail (2026-12-25): GSC 90 d MY "bokep malay rempit" 188 imp (pos 8.8),
+  // "awek rempit" 42 imp, "couple melayu main dalam kereta" 33 imp. Narrower than malay-indo (all Malay
+  // titles): only awek / rempit titles and Malay couple clips. Teen-category and "adik" titles stay out.
+  {
+    slug: "awek-rempit-melayu",
+    match:
+      /^(?![\s\S]*\b(?:teen-18|college-18|adik|adek)\b)(?=[\s\S]*(?:\b(?:awek|rempit)\b|\bcouple\s+melayu\b|\bmelayu\s+couple\b))/i,
+    h1: "Malay Awek Rempit and Couple Videos",
+    title: "Malay Awek Rempit & Couple Videos",
+    description:
+      "Malay awek and rempit videos plus Malay couple clips, including couples filmed in the car. Sorted by views. 18+ only.",
+    intro:
+      "Malay viewers look for awek rempit and couple Melayu clips, so this list keeps titles about Malay awek, rempit riders and adult Malay couples, some recorded in the car. It is narrower than the general Malay collection and sorted by views. Everyone shown is an adult, and each video plays in the browser.",
+  },
 ];
 
 const bySlug = new Map(EN_LANDINGS.map((l) => [l.slug, l]));

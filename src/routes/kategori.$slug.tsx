@@ -3,7 +3,10 @@ import { categoryBreadcrumbItems } from "@/lib/catalog/breadcrumb-labels";
 import { decodePublicPath, localizedPath, type PublicLanguage } from "@/lib/public-locale";
 import { collectionBlurb } from "@/lib/page-copy";
 import { usePublicHref, usePublicLanguage, usePublicText } from "@/lib/public-ui";
-import { collectionLabel } from "@/lib/page-copy";
+import { collectionLabel, collectionHeading } from "@/lib/page-copy";
+import { relatedCollections } from "@/lib/catalog/related-collections";
+import { findEnLanding } from "@/lib/catalog/en-landing";
+import { languageFamily } from "@/lib/language-family";
 import { categoryHref } from "@/lib/catalog/halaman";
 import { categoryRelated, categorySeo } from "@/lib/catalog/category-seo";
 import { useEffect } from "react";
@@ -499,6 +502,26 @@ function PlainCategoryPage({
                   className="inline-flex h-10 items-center rounded-full border border-white/10 px-3 text-sm text-zinc-300 hover:border-white/40 hover:text-white"
                 >
                   {localText(c.label)}
+                </a>
+              ))}
+            </nav>
+          ) : null}
+          {relatedCollections(cat.slug).length ? (
+            // One compact, swipeable row on phones so the video cards stay near the top.
+            <nav
+              className="mt-3 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:flex-wrap sm:overflow-visible"
+              aria-label={language === "ms" ? "Koleksi berkaitan" : language === "id" ? "Koleksi terkait" : "Related collections"}
+            >
+              <span className="inline-flex h-10 shrink-0 items-center text-xs font-medium uppercase tracking-wide text-zinc-500">
+                {language === "ms" ? "Koleksi berkaitan" : language === "id" ? "Koleksi terkait" : "Related collections"}
+              </span>
+              {relatedCollections(cat.slug).map((c) => (
+                <a
+                  key={c.slug}
+                  href={languageFamily(c.href)[language]}
+                  className="inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border border-teal-300/30 px-3 text-sm text-teal-100 hover:border-teal-200 hover:text-white"
+                >
+                  {collectionHeading(c.slug, language, findEnLanding(c.slug)?.h1 || c.slug)}
                 </a>
               ))}
             </nav>
