@@ -1,11 +1,15 @@
 import { usePublicText } from "@/lib/public-ui";
 import { useEffect, useState } from "react";
+import { pushOptInView } from "@/lib/push-opt-in";
 
 /**
  * Ajakan "Aktifkan notifikasi" (web push video baru). Berlaku per SITUS, bukan per video:
- * - Tampil hanya kalau Notification.permission === "default", belum ada langganan push,
- *   dan pengunjung belum pernah menolak/menutup ajakan (flag localStorage situs-wide).
- * - Sudah berlangganan / izin sudah diputuskan → tidak tampil apa-apa di video mana pun.
+ * - Tampil kalau belum ada langganan push, izin belum ditolak, dan pengunjung belum menekan
+ *   "Nanti saja" (flag localStorage situs-wide). Izin "granted" tanpa langganan tetap ditawari:
+ *   dulu kondisi itu menyembunyikan tombol selamanya sehingga pendaftaran yang gagal tidak bisa diulang.
+ * - Sudah berlangganan → tidak tampil. Kalau langganan ada di browser tetapi belum tercatat tersimpan
+ *   (flag bukan "on"), langganan dikirim ulang sekali ke /api/push supaya server ikut mencatatnya.
+ * - Sudah menolak izin / menekan "Nanti saja" → tidak tampil apa-apa di video mana pun.
  * - Langganan hanya di-POST sekali saat tombol di-tap (tidak ada tulis KV/D1 per kunjungan).
  * Izin browser hanya diminta saat tombol di-tap, tidak pernah otomatis.
  */
@@ -51,20 +55,38 @@ export function PushButton() {
 
   useEffect(() => {
     if (!supported()) return;
-    // Keputusan situs-wide: sudah pernah aktif / menolak / browser sudah memutuskan → jangan tanya lagi.
-    if (readFlag() || Notification.permission !== "default") return;
+    const flag = readFlag();
+    if (flag === "dismissed") return;
     let alive = true;
-    // Cek tanpa prompt: sudah berlangganan → simpan flag, tidak tampil.
+    // Cek tanpa prompt: sudah berlangganan → pastikan server mencatatnya, lalu tidak tampil.
     navigator.serviceWorker
       .getRegistration("/")
       .then((reg) => (reg ? reg.pushManager.getSubscription() : null))
-      .then((sub) => {
+      .catch(() => null)
+      .then(async (sub) => {
+        const view = pushOptInView({
+          supported: true,
+          permission: Notification.permission,
+          flag,
+          hasSubscription: Boolean(sub),
+        });
         if (!alive) return;
-        if (sub) {
-          writeFlag("on");
+        if (view === "idle") {
+          setState("idle");
           return;
         }
-        setState("idle");
+        if (view !== "resync" || !sub) return;
+        // Langganan browser ada tetapi penyimpanan sebelumnya gagal: kirim ulang sekali per pemuatan.
+        try {
+          const save = await fetch("/api/push", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(sub.toJSON()),
+          });
+          if (save.ok) writeFlag("on");
+        } catch {
+          /* coba lagi pada kunjungan berikutnya */
+        }
       })
       .catch(() => alive && setState("idle"));
     return () => {

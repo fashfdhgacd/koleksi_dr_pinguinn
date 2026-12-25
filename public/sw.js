@@ -56,3 +56,44 @@ self.addEventListener("notificationclick", (event) => {
     })(),
   );
 });
+
+// Langganan bisa diganti browser (kunci kedaluwarsa / rotasi push service). Daftarkan ulang dan
+// simpan endpoint baru supaya pengunjung tidak diam-diam berhenti menerima notifikasi.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const oldSub = event.oldSubscription || null;
+        const appKey = oldSub && oldSub.options ? oldSub.options.applicationServerKey : null;
+        let sub = event.newSubscription || null;
+        if (!sub) {
+          let key = appKey;
+          if (!key) {
+            const res = await fetch("/api/push", { cache: "no-store" });
+            const data = await res.json();
+            const b64 = String(data.publicKey || "");
+            const raw = atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4));
+            const bytes = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+            key = bytes;
+          }
+          sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+        await fetch("/api/push", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (oldSub && oldSub.endpoint && oldSub.endpoint !== sub.endpoint) {
+          await fetch("/api/push", {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ endpoint: oldSub.endpoint }),
+          }).catch(() => {});
+        }
+      } catch {
+        /* ignore */
+      }
+    })(),
+  );
+});

@@ -11,7 +11,10 @@ import { useEffect } from "react";
  */
 function isOwnPushSw(r: ServiceWorkerRegistration): boolean {
   const w = r.active || r.waiting || r.installing;
-  if (!w) return false;
+  // Registrasi yang baru dibuat bisa sesaat belum punya worker (active/waiting/installing kosong).
+  // Dulu kondisi ini dianggap SW asing lalu di-unregister, sehingga /sw.js dan langganan push bisa hilang.
+  // Biarkan saja: kalau memang SW lama, kunjungan berikutnya membersihkannya setelah workernya ada.
+  if (!w) return true;
   try {
     return new URL(w.scriptURL).pathname === "/sw.js";
   } catch {
