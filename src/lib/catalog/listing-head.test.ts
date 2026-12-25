@@ -225,3 +225,23 @@ describe("hub page copy", () => {
     assert.match(String(pageCopy("/kategori/malaysia", "ms", "Malaysia | b")?.description), /^Terokai/);
   });
 });
+
+describe("mobile CTR & international category SEO", () => {
+  it("covers ai-plus, amatir, colmek, viral with natural EN labels and <= 60c titles", async () => {
+    const { collectionLabel } = await import("../page-copy.ts");
+    const { categoryRelated } = await import("./category-seo.ts");
+    for (const slug of ["ai-plus", "amatir", "colmek", "viral"]) {
+      for (const lang of ["id", "ms", "en"] as const) {
+        const doc = listingDocument("/kategori/" + slug, lang, 320);
+        assert.ok(doc, slug + " " + lang);
+        assert.ok(doc!.title.length <= 60, slug + " " + lang + ": " + doc!.title);
+        assert.ok(doc!.description.length <= 155, slug + " " + lang + ": " + doc!.description);
+      }
+    }
+    assert.equal(collectionLabel("colmek", "en"), "Solo Masturbation");
+    assert.equal(collectionLabel("jilbab", "en"), "Hijab videos");
+    assert.equal(collectionLabel("paling-ditonton", "en"), "Most Viewed");
+    const videyRel = categoryRelated("videy").map((c) => c.slug);
+    assert.ok(videyRel.includes("malaysia") && videyRel.includes("ai-plus") && videyRel.includes("jilbab"));
+  });
+});

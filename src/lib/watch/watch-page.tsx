@@ -473,6 +473,28 @@ export function WatchPage() {
           {/* Outside the player iframe and the data-kdp-pop / PopTapLayer tap target. */}
           <LiveCamWatchCard path={pathname} language={language} />
           <header className="max-w-3xl space-y-2 sm:space-y-3">
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+              <a href={publicHref("/")} className="hover:text-foreground hover:underline">
+                {language === "en" ? "Home" : "Beranda"}
+              </a>
+              <span aria-hidden="true">›</span>
+              {isVideyItem(item) ? (
+                <a href={publicHref("/kategori/videy")} className="hover:text-foreground hover:underline">
+                  {VIDEY_LABEL}
+                </a>
+              ) : (() => {
+                const slug = categorySlugFor(item.category);
+                return slug ? (
+                  <a href={publicHref("/kategori/" + slug)} className="hover:text-foreground hover:underline">
+                    {language === "en" ? collectionLabel(slug, "en") : localText(item.category || "")}
+                  </a>
+                ) : (
+                  <a href={publicHref("/kategori")} className="hover:text-foreground hover:underline">
+                    {localText("Kategori")}
+                  </a>
+                );
+              })()}
+            </nav>
             <h1 className="break-words font-display text-2xl leading-tight text-foreground sm:text-5xl">{cleanDisplayTitle(withoutDomainSuffix(item.title))}</h1>
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">
               {isVideyItem(item) ? (

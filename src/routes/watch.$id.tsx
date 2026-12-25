@@ -26,7 +26,7 @@ import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 import { watchPath } from "@/lib/watch-slug";
 import { loadSynopsis } from "@/lib/synopses/synopsis-store";
 import { durationLabelOf, storedDuration } from "@/lib/catalog/duration-store";
-import { isSafeManualDescription, manualDescription, localizedWatchTitle } from "@/lib/seo";
+import { isSafeManualDescription, manualDescription, localizedWatchTitle, toSeoTitleCase, watchMetaDescription } from "@/lib/seo";
 import type { PublicLanguage } from "@/lib/public-locale";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
@@ -131,17 +131,13 @@ export const Route = createFileRoute("/watch/$id")({
       : gen
       ? gen.title
       : item
-        ? videoSeoTitle(item.title, item.category)
-        : "Video tidak ditemukan | koleksidrpinguin.com";
+        ? videoSeoTitle(item.title, item.category, item.duration)
+        : "Video tidak ditemukan | Dr. Pinguin";
     const title = localizedWatchTitle(rawTitle, match.context.watchLanguage, item?.category);
-    const ogTitle = gen ? gen.ogTitle : item ? cleanDisplayTitle(item.title) : title;
+    const ogTitle = gen ? gen.ogTitle : item ? toSeoTitleCase(cleanDisplayTitle(item.title)) : title;
     const synopsis = item && !item.noindex ? (item.synopsis || "").trim() : "";
-    const description = synopsis
-      ? synopsis.length > 160
-        ? synopsis.slice(0, 159).replace(/\s+\S*$/, "").replace(/[,.;:·—-]+$/, "") + "…"
-        : synopsis
-      : item
-      ? publicWatchDescription(
+    const description = item
+      ? watchMetaDescription(
           {
             id: item.id,
             title: cleanDisplayTitle(item.title),
@@ -152,7 +148,7 @@ export const Route = createFileRoute("/watch/$id")({
             creator: item.creator,
             year: item.year,
           },
-          160,
+          synopsis,
           match.context.watchLanguage,
         )
       : "Koleksi bokep Indo Dr. Pinguin. Konten 18+.";

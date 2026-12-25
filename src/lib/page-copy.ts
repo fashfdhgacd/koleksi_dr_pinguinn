@@ -79,7 +79,34 @@ export function collectionBlurb(label: string, language: PublicLanguage): string
   return `Browse the ${label} collection and choose a video to watch. For viewers aged 18 and over.`;
 }
 
+const EN_CATEGORY_LABELS: Record<string, string> = {
+  "ai-plus": "AI Drama",
+  "ai-indo": "Indonesian AI Drama",
+  videy: "Videy Indo",
+  malaysia: "Malay Viral",
+  amatir: "Asian Amateur",
+  colmek: "Solo Masturbation",
+  viral: "Indonesian Viral",
+  jav: "Japanese JAV",
+  hentai: "Hentai",
+  tante: "Mature",
+  istri: "Wife",
+  selingkuh: "Affair",
+  ojol: "Ojol",
+  kosan: "Boarding House",
+  percakapan: "Conversation",
+  "crot-dalam": "Creampie",
+  cantik: "Pretty Asian",
+  "kamar-mandi": "Bathroom",
+  chindo: "Chinese-Indonesian",
+  "paling-ditonton": "Most Viewed",
+  "paling-disukai": "Most Liked",
+  bokep: "Indonesian",
+  lainnya: "More Indonesian",
+};
+
 export function collectionLabel(slug: string, language: PublicLanguage) {
+  if (language === "en" && EN_CATEGORY_LABELS[slug]) return EN_CATEGORY_LABELS[slug];
   const key = slug.replace(/-/g, " ");
   return translate(language, key[0]?.toUpperCase() + key.slice(1));
 }

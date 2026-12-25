@@ -309,15 +309,21 @@ const COPY: Record<string, { h1: string; intro: string; title?: string; descript
 
 /** Related category links shown under the intro of the busiest landing pages (internal linking). */
 const RELATED: Record<string, string[]> = {
-  "ai-plus": ["ai-indo", "viral", "jav", "hentai", "amatir", "jilbab", "videy"],
+  videy: ["malaysia", "jilbab", "ai-plus", "amatir", "viral", "colmek"],
+  "ai-plus": ["ai-indo", "malaysia", "viral", "jav", "hentai", "amatir", "jilbab", "videy"],
   "ai-indo": ["ai-plus", "viral", "amatir", "jilbab", "videy"],
+  amatir: ["videy", "viral", "jilbab", "malaysia", "colmek", "ai-plus"],
   jav: ["ai-plus", "hentai", "barat", "chindo", "videy"],
-  jilbab: ["viral", "amatir", "istri", "malaysia", "videy"],
-  viral: ["amatir", "jilbab", "colmek", "percakapan", "videy"],
+  hentai: ["ai-plus", "jav", "viral", "videy"],
+  jilbab: ["malaysia", "videy", "viral", "amatir", "ai-plus", "istri"],
+  viral: ["videy", "amatir", "malaysia", "jilbab", "colmek", "ai-plus"],
   percakapan: ["vcs", "colmek", "viral", "amatir", "videy"],
-  colmek: ["vcs", "percakapan", "viral", "live", "videy"],
+  colmek: ["videy", "vcs", "percakapan", "viral", "live", "amatir"],
   doggy: ["amatir", "viral", "istri", "crot-dalam", "videy"],
-  malaysia: ["jilbab", "viral", "chindo", "amatir", "videy"],
+  malaysia: ["jilbab", "videy", "ai-plus", "viral", "chindo", "amatir"],
+  tante: ["istri", "amatir", "jilbab", "viral", "videy"],
+  istri: ["tante", "selingkuh", "jilbab", "amatir", "videy"],
+  live: ["colmek", "vcs", "viral", "amatir", "videy"],
 };
 /** Top category pages that always show a link to /kategori/videy, even without a RELATED list. */
 const VIDEY_LINK_PAGES = new Set(["ai-plus", "jav", "hentai", "jilbab", "tante", "amatir", "viral", "istri", "live", "malaysia", "colmek", "doggy", "percakapan"]);

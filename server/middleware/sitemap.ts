@@ -16,7 +16,6 @@ import { isMinorContentTitle } from "../../src/lib/catalog/minor-detector.js";
 import { isSeoBlockedId } from "../../src/lib/catalog/seo-block";
 import { STATIC_PAGE_LASTMOD } from "../../src/lib/catalog/lastmod.js";
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
-import { RANKINGS, RANK_PERIODS, rankPeriodAvailable } from "../../src/lib/catalog/rankings";
 import { SITE_ORIGIN, publicWatchDescription, structuredVideoName, seoVideoThumbnail } from "../../src/lib/seo";
 import { formatVideoSitemapXml, sitemapVideoLocs, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
 
@@ -105,14 +104,7 @@ function pageEntries(
     urlEntry(`${SITE_ORIGIN}/kategori/paling-ditonton`, { changefreq: "daily", priority: "0.8" }),
     urlEntry(`${SITE_ORIGIN}/kategori/paling-disukai`, { changefreq: "daily", priority: "0.8" }),
   ];
-  // Minggu/Bulan ini tabs only once that period has data (until then they are noindex).
-  for (const p of RANK_PERIODS) {
-    if (!p.key) continue;
-    for (const r of RANKINGS) {
-      if (!rankPeriodAvailable(r.kind, p.period)) continue;
-      out.push(urlEntry(`${SITE_ORIGIN}/kategori/${r.slug}?periode=${p.key}`, { changefreq: "daily", priority: "0.6" }));
-    }
-  }
+  // Parameterized ?periode=minggu / ?periode=bulan tabs stay crawlable via UI links, not sitemap-pages.xml.
   for (const c of categories) {
     out.push(
       urlEntry(`${SITE_ORIGIN}/kategori/${encodeURIComponent(c.slug)}`, {
