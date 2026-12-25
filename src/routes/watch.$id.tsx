@@ -25,6 +25,7 @@ import { WatchPage } from "@/lib/watch/watch-page";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 import { watchPath } from "@/lib/watch-slug";
 import { loadSynopsis } from "@/lib/synopses/synopsis-store";
+import { durationLabelOf, storedDuration } from "@/lib/catalog/duration-store";
 import { isSafeManualDescription, manualDescription, localizedWatchTitle } from "@/lib/seo";
 import type { PublicLanguage } from "@/lib/public-locale";
 
@@ -100,14 +101,22 @@ export const Route = createFileRoute("/watch/$id")({
       });
     }
     if (res.ok && res.type === "detail" && !res.item.noindex) {
+      let item = res.item;
+      // Real duration measured from host metadata (public/durations.json via ASSETS), only when
+      // the catalog itself has none. Existing durations are never overwritten.
+      if (!(typeof item.duration === "number" && item.duration > 0)) {
+        const measured = await storedDuration(item.id);
+        if (measured) item = { ...item, duration: measured, durationLabel: durationLabelOf(measured) };
+      }
       // Offline unique synopsis (public/synopses shard via ASSETS). Owner-written text keeps
       // priority; English pages only use an English synopsis (Indonesian ones are not shown there).
       const language = context.watchLanguage;
-      const owner = manualDescription(res.item);
+      const owner = manualDescription(item);
       if (!owner) {
-        const synopsis = await loadSynopsis(res.item.id, language);
-        if (synopsis && isSafeManualDescription(synopsis)) return { ...res, item: { ...res.item, synopsis } };
+        const synopsis = await loadSynopsis(item.id, language);
+        if (synopsis && isSafeManualDescription(synopsis)) item = { ...item, synopsis };
       }
+      return item === res.item ? res : { ...res, item };
     }
     return res;
   },

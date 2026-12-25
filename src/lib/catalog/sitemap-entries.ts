@@ -7,6 +7,7 @@ import { readOwnerEditState } from "./owner-edit-store";
 import { isSeoBlockedId } from "./seo-block";
 import { isGoneVideo } from "./dead-ids";
 import bundledCatalog from "./videos.json";
+import { loadDurationMap } from "./duration-store";
 
 /**
  * The bundled catalog (videos.json, ~6.1k IndoAV/UserBokep titles) carries no per-video date. Those
@@ -86,11 +87,17 @@ export async function listSitemapWatchEntries(): Promise<SitemapWatchEntry[]> {
     /* KV unavailable: fall back to upload dates */
   }
   const now = Date.now();
+  const measured = await loadDurationMap();
   return base.map((e) => {
+    let out = e;
+    if (!out.duration) {
+      const d = measured[out.id];
+      if (typeof d === "number" && d > 0) out = { ...out, duration: d };
+    }
     const at = edits[e.id]?.at;
-    if (!at) return e;
+    if (!at) return out;
     const lastmod = significantLastmod(undefined, at, now);
-    return lastmod && (!e.lastmod || lastmod > e.lastmod) ? { ...e, lastmod } : e;
+    return lastmod && (!out.lastmod || lastmod > out.lastmod) ? { ...out, lastmod } : out;
   });
 }
 
