@@ -2,7 +2,10 @@ import { createFileRoute, notFound, redirect, useNavigate } from "@tanstack/reac
 import { LEGACY_CATEGORY_SLUGS, NOINDEX_CATEGORY_SLUGS, findCategory, minIndexedCount } from "@/lib/catalog/categories";
 import { categorySeo } from "@/lib/catalog/category-seo";
 import { categoryHref, parseHalamanParam } from "@/lib/catalog/halaman";
-import { listingDocument } from "@/lib/catalog/listing-head";
+import { listingDocument, pageSuffix } from "@/lib/catalog/listing-head";
+import { categoryBreadcrumbItems } from "@/lib/catalog/breadcrumb-labels";
+import { decodePublicPath, localizedPath, type PublicLanguage } from "@/lib/public-locale";
+import { collectionBlurb, collectionLabel } from "@/lib/page-copy";
 import { findRanking, periodFromKey, rankingKey, rankingSeo } from "@/lib/catalog/rankings";
 import { HOME_CANONICAL, SITE_NAME, SITE_ORIGIN, breadcrumbJsonLd, collectionPageJsonLd, loaderItems } from "@/lib/seo";
 import { jsonLdString } from "@/lib/json-ld";
@@ -19,7 +22,8 @@ export const Route = createFileRoute("/kategori/$slug/halaman/$page")({
   validateSearch: (search: Record<string, unknown>) => ({
     periode: periodeOf(search.periode),
   }),
-  beforeLoad: ({ params, search }) => {
+  beforeLoad: ({ params, search, location }) => {
+    const pageLanguage = decodePublicPath(location.publicHref.split(/[?#]/)[0]).language;
     const renamed = LEGACY_CATEGORY_SLUGS[String(params.slug || "").trim().toLowerCase()];
     const page = parseHalamanParam(params.page);
     if (renamed) {
@@ -35,6 +39,7 @@ export const Route = createFileRoute("/kategori/$slug/halaman/$page")({
       });
     }
     if (!findRanking(params.slug) && !findCategory(params.slug)) throw notFound();
+    return { pageLanguage };
   },
   loader: async ({ params, location }) => {
     const page = parseHalamanParam(params.page) || 2;
@@ -76,7 +81,21 @@ export const Route = createFileRoute("/kategori/$slug/halaman/$page")({
     const hiddenFromSearch = Boolean(cat && NOINDEX_CATEGORY_SLUGS.has(cat.slug));
     const thin = Boolean(cat && typeof total === "number" && total < minIndexedCount(cat.slug));
     const indexable = page <= 5 && !hiddenFromSearch && !thin;
-    const crumbName = (rank?.label || seo.h1 || cat?.label || params.slug).trim();
+    const language: PublicLanguage = match.context.pageLanguage ?? "id";
+    // Page-1 localized copy, so the category crumb keeps the category name without the page suffix.
+    const localized = !rank ? listingDocument(`/kategori/${params.slug}`, language, total) : null;
+    const crumbName = (
+      localized?.heading ||
+      (language !== "id" && (rank || cat) ? collectionLabel(rank ? rank.slug : cat!.slug, language) : "") ||
+      rank?.label ||
+      seo.h1 ||
+      cat?.label ||
+      params.slug
+    ).trim();
+    const ldUrl = SITE_ORIGIN + localizedPath(url.slice(SITE_ORIGIN.length), language);
+    const ldListed = !rank ? listingDocument(categoryHref(params.slug, page), language, total) : null;
+    const ldName = ldListed?.title ?? (language === "id" ? title : `${crumbName}${pageSuffix(language, page)}`);
+    const ldDescription = ldListed?.description ?? (language === "id" ? description : collectionBlurb(crumbName, language));
     return {
       meta: [
         { title },
@@ -101,23 +120,27 @@ export const Route = createFileRoute("/kategori/$slug/halaman/$page")({
               type: "application/ld+json",
               children: jsonLdString(
                 collectionPageJsonLd({
-                  name: title,
-                  url,
-                  description,
+                  name: ldName,
+                  url: ldUrl,
+                  description: ldDescription,
                   items: loaderItems(loaderData),
                   startPosition: (page - 1) * limit + 1,
+                  language,
                 }),
               ),
             },
             {
               type: "application/ld+json",
               children: jsonLdString(
-                breadcrumbJsonLd([
-                  { name: SITE_NAME, url: HOME_CANONICAL },
-                  { name: "Kategori", url: `${SITE_ORIGIN}/kategori` },
-                  { name: crumbName, url: `${SITE_ORIGIN}/kategori/${params.slug}` },
-                  { name: `Halaman ${page}`, url },
-                ]),
+                breadcrumbJsonLd(
+                  categoryBreadcrumbItems({
+                    language,
+                    name: crumbName,
+                    categoryPath: categoryHref(params.slug, 1, periode),
+                    page,
+                    pagePath: categoryHref(params.slug, page, periode),
+                  }),
+                ),
               ),
             },
           ]

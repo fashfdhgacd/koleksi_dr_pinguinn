@@ -444,3 +444,52 @@ describe("manual description (seo.ts)", () => {
     assert.match(html, /href="\/kategori\/jilbab"/);
   });
 });
+
+
+describe("structured data builders", () => {
+  it("emits VideoObject fields Google can read, and omits unknown duration", async () => {
+    const { videoJsonLd, collectionPageJsonLd } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    const base = {
+      id: "abc12345",
+      title: "Contoh Video",
+      description: "Sinopsis manusiawi untuk contoh video ini.",
+      uploadDate: "2026-12-11",
+      durationSec: 125,
+      language: "ms",
+      pageUrl: "https://koleksidrpinguin.com/ms/watch/abc12345/contoh-video",
+    };
+    const ld = videoJsonLd(base);
+    assert.ok(ld);
+    assert.equal(ld["@type"], "VideoObject");
+    assert.equal(ld.name, "Contoh Video");
+    assert.equal(ld.description, base.description);
+    assert.match(ld.thumbnailUrl, /^https:\/\/koleksidrpinguin\.com\//);
+    assert.match(ld.uploadDate, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/);
+    assert.equal(ld.inLanguage, "ms");
+    assert.equal(ld.duration, "PT125S");
+    assert.equal(ld.url, base.pageUrl);
+
+    const noDuration = videoJsonLd({ ...base, durationSec: null });
+    assert.equal("duration" in noDuration, false);
+    const zero = videoJsonLd({ ...base, durationSec: 0 });
+    assert.equal("duration" in zero, false);
+
+    const emptyDesc = videoJsonLd({ ...base, description: "   " });
+    assert.equal(emptyDesc.description, "Contoh Video");
+
+    assert.equal(videoJsonLd({ ...base, uploadDate: "not-a-date" }), null);
+    assert.equal(videoJsonLd({ ...base, uploadDate: null }), null);
+
+    const list = collectionPageJsonLd({
+      name: "Latest Videy Indo Videos",
+      url: "https://koleksidrpinguin.com/en/kategori/videy",
+      description: "Indonesian Videy clips.",
+      language: "en",
+      items: [{ id: "abc12345", title: "Contoh Video" }],
+    });
+    assert.equal(list.inLanguage, "en");
+    assert.equal(list.url, "https://koleksidrpinguin.com/en/kategori/videy");
+    assert.equal(list.mainEntity["@type"], "ItemList");
+    assert.match(list.mainEntity.itemListElement[0].url, /^https:\/\/koleksidrpinguin\.com\/en\/watch\/abc12345/);
+  });
+});

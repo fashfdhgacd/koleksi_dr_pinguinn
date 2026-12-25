@@ -1,4 +1,7 @@
-import { listingDocument } from "@/lib/catalog/listing-head";
+import { listingDocument, pageSuffix } from "@/lib/catalog/listing-head";
+import { categoryBreadcrumbItems } from "@/lib/catalog/breadcrumb-labels";
+import { decodePublicPath, localizedPath, type PublicLanguage } from "@/lib/public-locale";
+import { collectionBlurb } from "@/lib/page-copy";
 import { usePublicHref, usePublicLanguage, usePublicText } from "@/lib/public-ui";
 import { collectionLabel } from "@/lib/page-copy";
 import { categoryHref } from "@/lib/catalog/halaman";
@@ -46,7 +49,9 @@ export const Route = createFileRoute("/kategori/$slug")({
     page: parsePage(search.page),
     periode: parsePeriode(search.periode),
   }),
-  beforeLoad: ({ params, search }) => {
+  beforeLoad: ({ params, search, location }) => {
+    // Public language of this request (/ms/kategori/..., /en/kategori/..., bare /kategori/... = id).
+    const pageLanguage = decodePublicPath(location.publicHref.split(/[?#]/)[0]).language;
     // Renamed categories (abg -> teen-18, mahasiswi -> college-18): permanent redirect, page kept.
     const renamed = LEGACY_CATEGORY_SLUGS[String(params.slug || "").trim().toLowerCase()];
     if (renamed) {
@@ -58,10 +63,10 @@ export const Route = createFileRoute("/kategori/$slug")({
         statusCode: 301,
       });
     }
-    if (findRanking(params.slug)) return { cat: undefined };
+    if (findRanking(params.slug)) return { cat: undefined, pageLanguage };
     const cat = findCategory(params.slug);
     if (!cat) throw notFound();
-    return { cat };
+    return { cat, pageLanguage };
   },
   loader: async ({ params, location }) => {
     const rank = findRanking(params.slug);
@@ -127,7 +132,24 @@ export const Route = createFileRoute("/kategori/$slug")({
     const pageTitle = listed?.title ?? (page > 1 && !emptyPeriod ? seo.title.replace(/ \| koleksidrpinguin\.com$/, ` – Halaman ${page} | koleksidrpinguin.com`) : seo.title);
     const pageDesc = listed?.description ?? (page > 1 && !emptyPeriod ? `Halaman ${page}: ${seo.description}` : seo.description);
     // Breadcrumb shows the page heading ("Bokep Videy Indo Terbaru"), not the internal label ("drpinguin videy").
-    const crumbName = (rank?.label || ("h1" in seo ? seo.h1 : "") || cat?.label || params.slug).trim();
+    const language: PublicLanguage = match.context.pageLanguage ?? "id";
+    const totalForCopy = ld && ld.ok && ld.type === "category" && typeof ld.total === "number" ? ld.total : undefined;
+    // Localized heading/description (same source as the visible H1 and the <title> LocaleHead writes).
+    const localized = !rank && !emptyPeriod ? listingDocument(`/kategori/${params.slug}`, language, totalForCopy) : null;
+    const crumbName = (
+      localized?.heading ||
+      (language !== "id" && (rank || cat) ? collectionLabel(rank ? rank.slug : cat!.slug, language) : "") ||
+      rank?.label ||
+      ("h1" in seo ? seo.h1 : "") ||
+      cat?.label ||
+      params.slug
+    ).trim();
+    // Structured data describes this language version: its own canonical URL, language and copy.
+    const ldUrl = SITE_ORIGIN + localizedPath(url.slice(SITE_ORIGIN.length), language);
+    const ldListed =
+      !rank && !emptyPeriod && page > 1 ? listingDocument(categoryHref(params.slug, page), language, totalForCopy) : localized;
+    const ldName = ldListed?.title ?? (language === "id" ? pageTitle : `${crumbName}${page > 1 ? pageSuffix(language, page) : ""}`);
+    const ldDescription = ldListed?.description ?? (language === "id" ? pageDesc : collectionBlurb(crumbName, language));
     const indexable = !(emptyPeriod || emptyCategory || hiddenFromSearch || page > DEEP_PAGE_NOINDEX);
     // rel prev/next between pagination pages of a plain category (each page keeps its own canonical).
     const pageUrl = (n: number) => `${SITE_ORIGIN}${categoryHref(params.slug, n)}`;
@@ -161,22 +183,27 @@ export const Route = createFileRoute("/kategori/$slug")({
               type: "application/ld+json",
               children: jsonLdString(
                 collectionPageJsonLd({
-                  name: pageTitle,
-                  url,
-                  description: pageDesc,
+                  name: ldName,
+                  url: ldUrl,
+                  description: ldDescription,
                   items: loaderItems(loaderData),
                   startPosition: (page - 1) * ((ld as { limit?: number } | undefined)?.limit || DEFAULT_PAGE_SIZE) + 1,
+                  language,
                 }),
               ),
             },
             {
               type: "application/ld+json",
               children: jsonLdString(
-                breadcrumbJsonLd([
-                  { name: SITE_NAME, url: HOME_CANONICAL },
-                  { name: "Kategori", url: `${SITE_ORIGIN}/kategori` },
-                  { name: crumbName, url: `${SITE_ORIGIN}/kategori/${params.slug}` },
-                ]),
+                breadcrumbJsonLd(
+                  categoryBreadcrumbItems({
+                    language,
+                    name: crumbName,
+                    categoryPath: categoryHref(params.slug, 1, emptyPeriod ? undefined : periode),
+                    page: emptyPeriod ? 1 : page,
+                    pagePath: categoryHref(params.slug, page, periode),
+                  }),
+                ),
               ),
             },
           ]

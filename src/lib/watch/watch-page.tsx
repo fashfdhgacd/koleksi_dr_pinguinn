@@ -23,6 +23,7 @@ import { shareIntentUrls, videoShareUrl } from "@/lib/share-url";
 import { landingForCategory } from "@/lib/catalog/landing";
 import { isSeoBlockedId } from "@/lib/catalog/seo-block";
 import { categorySlugFor } from "@/lib/catalog/category-seo";
+import { BREADCRUMB_HOME, watchCategoryCrumbLabel } from "@/lib/catalog/breadcrumb-labels";
 import { CatalogBackLink } from "@/components/video/catalog-back-link";
 import { WatchStats } from "@/components/video/watch-stats";
 import { PushButton } from "@/components/video/push-button";
@@ -475,18 +476,18 @@ export function WatchPage() {
           <header className="max-w-3xl space-y-2 sm:space-y-3">
             <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
               <a href={publicHref("/")} className="hover:text-foreground hover:underline">
-                {language === "en" ? "Home" : "Beranda"}
+                {BREADCRUMB_HOME[language]}
               </a>
               <span aria-hidden="true">›</span>
               {isVideyItem(item) ? (
                 <a href={publicHref("/kategori/videy")} className="hover:text-foreground hover:underline">
-                  {VIDEY_LABEL}
+                  {watchCategoryCrumbLabel("videy", item.category, language)}
                 </a>
               ) : (() => {
                 const slug = categorySlugFor(item.category);
                 return slug ? (
                   <a href={publicHref("/kategori/" + slug)} className="hover:text-foreground hover:underline">
-                    {language === "en" ? collectionLabel(slug, "en") : localText(item.category || "")}
+                    {watchCategoryCrumbLabel(slug, item.category, language)}
                   </a>
                 ) : (
                   <a href={publicHref("/kategori")} className="hover:text-foreground hover:underline">
