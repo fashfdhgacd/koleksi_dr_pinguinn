@@ -25,9 +25,10 @@ import { WatchPage } from "@/lib/watch/watch-page";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 import { watchPath } from "@/lib/watch-slug";
 import { loadSynopsis } from "@/lib/synopses/synopsis-store";
-import { humanSynopsis, synopsisCategoryLabel } from "@/lib/synopses/human-synopsis";
+import { humanSynopsis } from "@/lib/synopses/human-synopsis";
+import { watchSynopsisCategory } from "@/lib/synopses/watch-synopsis";
 import { durationLabelOf, storedDuration } from "@/lib/catalog/duration-store";
-import { isSafeManualDescription, manualDescription, localizedWatchTitle, toSeoTitleCase, watchMetaDescription, withoutDomainSuffix } from "@/lib/seo";
+import { isSafeManualDescription, manualDescription, localizedWatchTitle, finalizeWatchTitle, toSeoTitleCase, watchMetaDescription, withoutDomainSuffix } from "@/lib/seo";
 import type { PublicLanguage } from "@/lib/public-locale";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
@@ -118,14 +119,17 @@ export const Route = createFileRoute("/watch/$id")({
           {
             id: item.id,
             title: cleanDisplayTitle(withoutDomainSuffix(item.title)),
-            category: synopsisCategoryLabel(findCategory(item.category)?.label || item.category),
+            category: watchSynopsisCategory(findCategory(item.category)?.label || item.category, language),
             duration: item.duration,
             date: item.uploadDate,
           },
           language,
         );
-        const synopsis = human && isSafeManualDescription(human) ? human : await loadSynopsis(item.id, language);
-        if (synopsis && isSafeManualDescription(synopsis)) item = { ...item, synopsis };
+        // Runtime human synopsis is kept even when the title repeats a word the description filter
+        // flags (that word is already the visible H1). Stored shards stay filtered.
+        const stored = human ? "" : await loadSynopsis(item.id, language);
+        const synopsis = human || (stored && isSafeManualDescription(stored) ? stored : "");
+        if (synopsis) item = { ...item, synopsis };
       }
       return item === res.item ? res : { ...res, item };
     }
@@ -144,7 +148,7 @@ export const Route = createFileRoute("/watch/$id")({
       : item
         ? videoSeoTitle(item.title, item.category, item.duration)
         : "Video tidak ditemukan | Dr. Pinguin";
-    const title = localizedWatchTitle(rawTitle, match.context.watchLanguage, item?.category);
+    const title = finalizeWatchTitle(localizedWatchTitle(rawTitle, match.context.watchLanguage, item?.category), match.context.watchLanguage);
     const ogTitle = gen ? gen.ogTitle : item ? toSeoTitleCase(cleanDisplayTitle(item.title)) : title;
     const synopsis = item && !item.noindex ? (item.synopsis || "").trim() : "";
     const description = item

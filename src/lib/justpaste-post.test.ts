@@ -496,3 +496,29 @@ describe("Justpaste title priority and half-newest / half-random batches", () =>
     assert.equal(IMAGE_CAP, 36);
   });
 });
+
+describe("justpaste article title length", () => {
+  it("cuts long titles at a word boundary, well under JustPaste's 100-character limit", async () => {
+    const { limitJustpasteTitle, JUSTPASTE_TITLE_LIMIT, JUSTPASTE_TITLE_MAX, pickCopy } = await import("./justpaste-post.ts");
+    const long =
+      "Bokep Indo Viral Terbaru 25 Desember 2026: 50 Video Indo, Amatir & Nurutin Kemauan Om Gendut Sangean Banget Sekali Lagi";
+    assert.ok(long.length > JUSTPASTE_TITLE_LIMIT);
+    const cut = limitJustpasteTitle(long);
+    assert.ok(cut.length <= JUSTPASTE_TITLE_MAX, cut);
+    assert.ok(cut.length < JUSTPASTE_TITLE_LIMIT, cut);
+    assert.ok(long.startsWith(cut), cut);
+    assert.doesNotMatch(cut, /\s$/);
+    assert.equal(limitJustpasteTitle("Kumpulan 50 Bokep Indo Terbaru 25 Desember 2026"), "Kumpulan 50 Bokep Indo Terbaru 25 Desember 2026");
+    const items = Array.from({ length: 6 }, (_, i) => ({
+      id: "jp" + i,
+      title: "Nurutin Kemauan Om Gendut Sangean Banget Di Kamar Mandi Kosan Lantai Dua Malam Ini " + i,
+      category: "bokep",
+    }));
+    for (let v = 0; v < 80; v++) {
+      for (const lang of ["id", "en", "ms"] as const) {
+        const copy = pickCopy({ count: items.length, variation: v, date: "25 Desember 2026", items, lang });
+        assert.ok(copy.title.length <= JUSTPASTE_TITLE_MAX, lang + " " + copy.title.length + " " + copy.title);
+      }
+    }
+  });
+});

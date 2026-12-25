@@ -228,6 +228,42 @@ const EN_TITLE_TAIL: Record<string, string> = {
   chindo: "Chindo Videos",
 };
 
+const WATCH_TITLE_MAX = 58;
+
+/**
+ * Final watch <title> for every language:
+ * - always ends with "| Dr. Pinguin" (old curated titles ended with "| koleksidrpinguin.com",
+ *   placeholder titles with "| Koleksi Dr. Pinguin");
+ * - stays <= 58 characters: an English category tail (" – Indonesian Videos") is dropped first,
+ *   then any other " – ..." tail, then the title is clipped at a word boundary.
+ */
+export function finalizeWatchTitle(title: string, language: PublicLanguage = "id"): string {
+  const suffix = " | " + WATCH_TITLE_SUFFIX;
+  let head = String(title || "").replace(/\s+/g, " ").trim();
+  head = head.replace(/\s*[|–—-]\s*(?:koleksidrpinguin\.com|(?:koleksi\s+)?dr\.?\s*pinguin)\s*$/i, "").trim();
+  if (!head) head = "Video";
+  let out = head + suffix;
+  if (out.length <= WATCH_TITLE_MAX) return out;
+  const dropTail = (value: string) => value.replace(/\s+[–-]\s+[^–|]+$/, "").trim();
+  if (language === "en" || out.length > WATCH_TITLE_MAX) {
+    const stripped = dropTail(head);
+    if (stripped && stripped !== head) {
+      head = stripped;
+      out = head + suffix;
+      if (out.length <= WATCH_TITLE_MAX) return out;
+    }
+  }
+  const budget = WATCH_TITLE_MAX - suffix.length;
+  let clipped = clipTitleText(head, budget).replace(/[\s–—|:-]+$/, "").trim();
+  // Keep a trailing duration badge such as "(2:05)" when it still fits.
+  const dur = /\s(\(\d{1,2}:\d{2}(?::\d{2})?\))$/.exec(head);
+  if (dur && !clipped.endsWith(dur[1])) {
+    const room = budget - dur[0].length;
+    if (room >= 12) clipped = clipTitleText(head.slice(0, head.length - dur[0].length), room).replace(/[\s–—|:-]+$/, "").trim() + " " + dur[1];
+  }
+  return (clipped || head.slice(0, budget)).trim() + suffix;
+}
+
 export function localizedWatchTitle(title: string, language: PublicLanguage, category?: string | null): string {
   if (language !== "en") return title;
   const m = /^(.*\S)(\s+[–-]\s+)([^–|]+?)(\s+\|\s+[^|]+)?$/.exec(title);
@@ -434,9 +470,9 @@ export function watchMetaDescription(
     if (owner) return clipAtWord(owner, MAX);
   }
   const cleanSynopsis = (synopsis || "").trim();
-  if (!cleanSynopsis || !isSafeManualDescription(cleanSynopsis)) {
-    return publicWatchDescription(item, MAX, language);
-  }
+  // No usable synopsis, or a synopsis the safety filter rejects: still use the clean lead below
+  // (without a hook) instead of the older generated meta ("... bisa ditonton di kategori ..., file dari ...").
+  const synopsisUsable = Boolean(cleanSynopsis) && isSafeManualDescription(cleanSynopsis);
   const title = toSeoTitleCase(structuredVideoName(item.title));
   const dur = compactDurationBadge(item.duration);
   const rawCat = (item.category || "").trim().toLowerCase();
@@ -454,7 +490,7 @@ export function watchMetaDescription(
         : "Tonton " + title + meta + " gratis di HP.";
   const close = "18+.";
   const budgetForHook = MAX - lead.length - close.length - 2;
-  const hook = budgetForHook >= 36 ? extractSynopsisHook(cleanSynopsis, budgetForHook) : "";
+  const hook = synopsisUsable && budgetForHook >= 36 ? extractSynopsisHook(cleanSynopsis, budgetForHook) : "";
   const assembled = hook ? lead + " " + hook + " " + close : lead + " " + close;
   if (assembled.length <= MAX) return assembled;
   const clippedTitle = clipTitleText(title, Math.max(24, MAX - (lead.length - title.length) - close.length - 2));

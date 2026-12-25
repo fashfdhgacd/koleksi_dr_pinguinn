@@ -515,6 +515,26 @@ export function copyContext(items: JustpasteItem[], count: number, date: string,
   };
 }
 
+/** JustPaste rejects article titles longer than 100 characters (title:article.title.maxLength). */
+export const JUSTPASTE_TITLE_LIMIT = 100;
+/** Titles are cut to this length so they stay well inside the JustPaste limit. */
+export const JUSTPASTE_TITLE_MAX = 90;
+
+/**
+ * Keep a JustPaste article title within `max` characters, cutting at a word boundary
+ * and dropping a dangling connector or punctuation at the cut.
+ */
+export function limitJustpasteTitle(title: string, max = JUSTPASTE_TITLE_MAX): string {
+  const t = String(title || "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sp = cut.lastIndexOf(" ");
+  let out = (sp >= 24 ? cut.slice(0, sp) : cut).trim();
+  out = out.replace(/(?:\s+(?:sambil|di|ke|yang|dan|sama|dengan|untuk|pada|dari|plus|and|the|of|in|on|with|&))+$/i, "").trim();
+  out = out.replace(/[\s\-–—,:;&|]+$/, "").trim();
+  return out || t.slice(0, max).trim();
+}
+
 export function pickCopy(opts: {
   count: number;
   variation: number;
@@ -529,7 +549,7 @@ export function pickCopy(opts: {
   const ctx = copyContext(items, n, opts.date, lang);
   const v = opts.variation;
   const titleIndex = mod(v, pool.titles.length);
-  const title = fill(pool.titles[titleIndex], ctx);
+  const title = limitJustpasteTitle(fill(pool.titles[titleIndex], ctx));
   return {
     lang,
     title,
