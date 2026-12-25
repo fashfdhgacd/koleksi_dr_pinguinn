@@ -426,6 +426,7 @@ describe("manual description (seo.ts)", () => {
     assert.ok(enMeta.length <= 145, enMeta);
     assert.doesNotMatch(idMeta, /Di antara pilihan video/i);
     assert.doesNotMatch(enMeta, /Koleksi Dr\. Pinguin files/i);
+    assert.doesNotMatch(enMeta, /Pinguin files/i);
     assert.match(idMeta, /^Tonton Jilbab Selingkuh \(4:12, Jilbab\) gratis di HP\./);
     assert.match(msMeta, /^Tonton Jilbab Selingkuh \(4:12, Jilbab\) percuma di telefon\./);
     assert.match(enMeta, /^Watch Jilbab Selingkuh \(4:12, Hijab\) free on mobile\./);

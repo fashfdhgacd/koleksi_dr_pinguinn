@@ -379,13 +379,14 @@ const SYNOPSIS_BOILERPLATE_RE = [
 function extractSynopsisHook(synopsis: string, maxLen: number): string {
   const flat = stripInternalNotes(synopsis).replace(/\s+/g, " ").trim();
   if (!flat || !isSafeManualDescription(flat)) return "";
-  const sentences = flat
+  // Jangan potong kalimat di singkatan 'Dr.' (mis. 'Koleksi Dr. Pinguin files ...').
+  const sentences = flat.replace(/\bDr\.\s+/g, "Dr\u0000 ")
     .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/Dr\u0000 /g, "Dr. ").trim())
     .filter((s) => s.length >= 18);
   for (const s of sentences) {
     if (SYNOPSIS_BOILERPLATE_RE.some((re) => re.test(s))) continue;
-    if (/koleksi dr\.?\s*pinguin/i.test(s)) continue;
+    if (/\bpinguin\b/i.test(s)) continue;
     if (s.length <= maxLen) return s;
     if (maxLen >= 40) return clipAtWord(s, maxLen);
   }
