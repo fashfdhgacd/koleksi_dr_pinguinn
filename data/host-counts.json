@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "counts": {
+    "Videy": 6806,
     "Byse": 1265,
     "Vidara": 620,
     "Userbokep": 915,
-    "Videy": 6715,
     "IndoAV": 6195,
     "DoodStream": 474,
     "MXDrop": 377,
@@ -12,13 +12,17 @@
     "Putarin": 1856
   },
   "recent3d": {
+    "Videy": 494,
     "Byse": 100,
     "Vidara": 100,
     "Userbokep": 20,
-    "Videy": 639,
     "IndoAV": 23
   },
   "topHosts": {
+    "Videy": [
+      "videy.co",
+      "cdn2.aceimg.com"
+    ],
     "Byse": [
       "bysejikuar.com"
     ],
@@ -27,10 +31,6 @@
     ],
     "Userbokep": [
       "tv1.userbokep.com"
-    ],
-    "Videy": [
-      "videy.co",
-      "cdn2.aceimg.com"
     ],
     "IndoAV": [
       "tv1.indoav.app"
