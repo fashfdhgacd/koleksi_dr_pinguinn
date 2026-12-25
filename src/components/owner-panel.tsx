@@ -30,7 +30,6 @@ import { OwnerOverview } from "@/components/owner-overview";
 import { OwnerTools } from "@/components/owner-tools";
 import { OwnerJustpaste } from "@/components/owner-justpaste";
 import { OwnerVideyUntitled } from "@/components/owner-videy-untitled";
-import { OwnerKirimanVidey } from "@/components/owner-kiriman-videy";
 import { OwnerAntreanVidey } from "@/components/owner-antrean-videy";
 import { OwnerStatistik } from "@/components/owner-statistik";
 import { OwnerChart } from "@/components/owner-chart";
@@ -608,7 +607,6 @@ export function OwnerDashboard() {
               <div className={showSub("alat") + " flex-col gap-4"}>
                 <OwnerJustpaste secret={secret} />
                 <OwnerTools secret={secret} part="share" />
-                <OwnerKirimanVidey secret={secret} />
                 <div className={glass + " divide-y divide-white/[0.06] overflow-hidden"}>
                   <Collapse id="videy" title="Videy belum dikasih judul">
                     <OwnerVideyUntitled secret={secret} />
