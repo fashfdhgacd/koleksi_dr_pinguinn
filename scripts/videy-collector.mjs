@@ -270,6 +270,10 @@ async function readChannel(cfg, cursor) {
   if (oldest && oldest <= 1 && VIDEY_ANTREAN.pagesRescanPerChannel > 0) {
     try {
       let page = await telegramPage(name);
+      // The newest page itself was skipped by the rescan (only older pages were re-read),
+      // so links on posts already behind the cursor were never seen again after a source
+      // changed its link format. Include that newest page.
+      res.back.push(...page.filter((x) => x.post <= newest));
       let before = page.length ? Math.min(...page.map((x) => x.post)) : 0;
       for (let p = 0; p < VIDEY_ANTREAN.pagesRescanPerChannel && before > 1; p++) {
         const older = (await telegramPage(name, before)).filter((x) => x.post < before);
