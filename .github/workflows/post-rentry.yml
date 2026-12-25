@@ -1,0 +1,57 @@
+# Rentry auto-post: 1 halaman publik per run, 3 run per hari, berisi 8-12 video publik dari
+# sitemap live (filter sama seperti justpaste + Andini Permata + LuluStream + locked + link mati),
+# video yang belum pernah diposting duluan, ulang diacak kalau semua sudah terpakai.
+# Bahasa bergiliran en -> ms -> id, link pakai UTM utm_source=rentry.
+# Tanpa akun. Opsional: secret RENTRY_EDIT_CODE untuk merawat satu halaman indeks (kode edit tidak pernah di-commit).
+# State data/rentry-posted.json di-commit pakai [skip ci].
+name: Rentry post
+
+on:
+  schedule:
+    - cron: "37 1,9,15 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: tampilkan halaman yang akan dibuat, tanpa posting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: post-rentry
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: ${{ github.ref == 'refs/heads/main' || inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Post one Rentry page
+        env:
+          RENTRY_EDIT_CODE: ${{ secrets.RENTRY_EDIT_CODE }}
+        run: node --experimental-strip-types --no-warnings scripts/post-rentry.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Commit state (only if changed)
+        if: ${{ always() && !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/rentry-posted.json
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "chore: Rentry post state ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
