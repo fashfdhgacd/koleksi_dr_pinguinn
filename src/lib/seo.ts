@@ -13,6 +13,8 @@ export const BRAND_NAME = "Koleksi Dr. Pinguin Bokep, M.S.B.";
 export const OG_SITE_NAME = "Koleksi Dr. Pinguin Bokep";
 /** Suffix judul halaman: domain (keputusan pemilik), contoh "Judul | koleksidrpinguin.com". */
 export const TITLE_SUFFIX = "koleksidrpinguin.com";
+/** Suffix ringkas untuk judul halaman tonton agar tidak terpotong di SERP HP (95% trafik HP). */
+export const WATCH_TITLE_SUFFIX = "Dr. Pinguin";
 /** Kartu share: logo situs. Query v= bust cache Telegram/X. */
 export const DEFAULT_OG = `${SITE_ORIGIN}/og-v2.jpg?v=14`;
 /** Logo persegi (ikon pinguin pixel 512x512, dilayani middleware brand-icons). */
@@ -43,7 +45,7 @@ function categoryLabel(slugOrLabel?: string | null): string {
 /** Jangan amplify kategori yang mengarah ke minor / underage di meta. */
 function safeSeoLabel(slugOrLabel?: string | null): string {
   const label = categoryLabel(slugOrLabel);
-  if (/\b(abg|teen|underage|bocil|anak|smp|sma|loli|shota|remap)\b/i.test(label)) {
+  if (MINOR_RE.test(label) || /\b(remap)\b/i.test(label)) {
     return "Dewasa";
   }
   return label;
@@ -66,7 +68,7 @@ export function pageTitle(parts: Array<string | null | undefined>): string {
 }
 
 const MINOR_RE =
-  /\b(abg|tocil|teen|teens|underage|bocil|anak|smp|sma|smk|loli|lolita|shota|remaja|bocah|pelajar|sekolah|seragam\s+sekolah|perawan\s+kecil|gadis\s+kecil|dedek|adek|adik)\b/i;
+  /\b(abg|tocil|teen|teens|underage|under\s*18|minor|schoolgirl|schoolboy|bocil|anak|smp|sma|smk|loli|lolita|shota|remaja|bocah|pelajar|sekolah|seragam\s+sekolah|perawan\s+kecil|gadis\s+kecil|dedek|adek|adik)\b/i;
 
 /** Hapus suffix branding situs dari judul tampil (data asli tidak diubah). */
 export function cleanDisplayTitle(raw?: string | null): string {
@@ -131,8 +133,54 @@ function clipTitleText(s: string, max: number): string {
   return clipWords(compact || s, max);
 }
 
-/** Batas panjang bagian judul sebelum " | koleksidrpinguin.com" (total ±80 karakter). */
-const VIDEO_TITLE_HEAD_MAX = 58;
+/** Batas panjang bagian judul sebelum " | Dr. Pinguin" (14 karakter) -> total <= 58 karakter di SERP HP. */
+const VIDEO_TITLE_HEAD_MAX = 44;
+
+const SEO_ACRONYMS = new Set([
+  "ai", "hd", "uhd", "4k", "jav", "sg", "my", "id", "bo", "stw", "vcs", "cod",
+  "vip", "pov", "milf", "asmr", "ntr", "bbc", "bwc", "usa", "uk", "jp", "cn",
+]);
+const SEO_CONNECTORS = new Set([
+  "di", "ke", "dan", "yang", "dari", "untuk", "sama", "pada", "atau", "dengan",
+  "in", "on", "of", "to", "the", "at", "by", "for", "with", "and", "or", "a", "an",
+]);
+
+/** Rapikan judul huruf kecil mentah jadi Title Case tanpa merusak akronim (AI, HD, JAV) atau kode rilis (MGOLD-022, S01E10). */
+export function toSeoTitleCase(raw?: string | null): string {
+  const s = String(raw || "").trim().replace(/\s+/g, " ");
+  if (!s) return "";
+  const words = s.split(" ");
+  return words
+    .map((word, idx) => {
+      if (/[A-Z]/.test(word) && (/[0-9]/.test(word) || /[A-Z]{2,}/.test(word) || /.[A-Z]/.test(word))) {
+        return word;
+      }
+      if (/^\d+(?:p|x|k)$/i.test(word)) return word.toLowerCase();
+      const lead = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(word);
+      if (!lead || !lead[2]) return word;
+      const [, pre, core, post] = lead;
+      const lower = core.toLowerCase();
+      if (lower === "dr") return pre + "Dr" + post;
+      if (SEO_ACRONYMS.has(lower)) return pre + lower.toUpperCase() + post;
+      if (idx > 0 && SEO_CONNECTORS.has(lower) && core === lower) return pre + lower + post;
+      if (core === lower) {
+        return pre + core.charAt(0).toUpperCase() + core.slice(1) + post;
+      }
+      return word;
+    })
+    .join(" ");
+}
+
+/** Format durasi ringkas (M:SS atau H:MM:SS) untuk judul SERP HP. */
+export function compactDurationBadge(sec?: number | null): string {
+  const s = Math.floor(Number(sec || 0));
+  if (!Number.isFinite(s) || s < 30 || s > 86_400) return "";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+  return m + ":" + String(r).padStart(2, "0");
+}
 
 /** Judul tanpa domain dan tanpa "(Koleksi Dr. Pinguin …)" walau keduanya menempel ("… (Koleksi Dr. Pinguin) - koleksidrpinguin.com"). */
 function seoBaseTitle(raw?: string | null): string {
@@ -152,31 +200,32 @@ export function structuredVideoName(raw?: string | null): string {
 
 /**
  * English watch pages: the category tail of the <title> becomes English (" – Bokep Amatir" →
- * " – Amateur videos", " – Bokep" → " – Indonesian videos", " – Jilbab" → " – Hijab videos"). Only a
+ * " – Amateur Videos", " – Bokep" → " – Indonesian Videos", " – Jilbab" → " – Hijab Videos"). Only a
  * tail that videoSeoTitle itself appends is changed; the video's own title text is untouched.
  * Malay and Indonesian titles are returned unchanged.
  */
 const EN_TITLE_TAIL: Record<string, string> = {
-  "": "Indonesian videos",
-  indo: "Indonesian videos",
-  videy: "Indonesian Videy videos",
-  amatir: "amateur videos",
-  jilbab: "hijab videos",
+  "": "Indonesian Videos",
+  indo: "Indonesian Videos",
+  videy: "Videy Videos",
+  amatir: "Amateur Videos",
+  jilbab: "Hijab Videos",
   jav: "JAV",
-  hentai: "hentai",
-  "kelas bintang": "Kelas Bintang videos",
-  tante: "mature videos",
-  viral: "viral videos",
-  malaysia: "Malay videos",
-  istri: "wife videos",
-  ojol: "ride-hailing videos",
-  "ai drama": "AI drama",
-  "open bo": "open BO videos",
-  selingkuh: "affair videos",
-  kosan: "boarding house videos",
-  colmek: "solo videos",
-  percakapan: "conversation videos",
-  chindo: "Chinese-Indonesian videos",
+  hentai: "Hentai",
+  "kelas bintang": "Kelas Bintang",
+  tante: "Mature Videos",
+  viral: "Viral Videos",
+  malaysia: "Malay Videos",
+  istri: "Wife Videos",
+  ojol: "Ojol Videos",
+  "ai drama": "AI Drama",
+  "ai-plus": "AI Drama",
+  "open bo": "Open BO Videos",
+  selingkuh: "Affair Videos",
+  kosan: "Boarding House",
+  colmek: "Solo Videos",
+  percakapan: "Talk Videos",
+  chindo: "Chindo Videos",
 };
 
 export function localizedWatchTitle(title: string, language: PublicLanguage, category?: string | null): string {
@@ -191,22 +240,38 @@ export function localizedWatchTitle(title: string, language: PublicLanguage, cat
   else if (tail.toLowerCase() === label.toLowerCase()) key = tail.toLowerCase();
   if (key === null) return title;
   const known = EN_TITLE_TAIL[key];
-  const en = known ?? (bokep ? `${bokep[1]!.trim()} videos` : `${tail} videos`);
-  return `${m[1]}${m[2]}${en}${m[4] || ""}`;
+  const en = known ?? (bokep ? toSeoTitleCase(bokep[1]!.trim()) + " Videos" : toSeoTitleCase(tail) + " Videos");
+  return m[1] + m[2] + en + (m[4] || "");
 }
 
-export function videoSeoTitle(title: string, category?: string | null): string {
-  const base = seoBaseTitle(title);
+export function videoSeoTitle(title: string, category?: string | null, durationSec?: number | null): string {
+  const base = toSeoTitleCase(structuredVideoName(title));
+  const dur = compactDurationBadge(durationSec);
+  const durTag = dur ? " (" + dur + ")" : "";
   const label = videoTextLabel(category);
   const esc = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const hasLabel = new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "iu").test(base);
+  const hasLabel = new RegExp("(?:^|[^\\p{L}\\p{N}])" + esc + "(?![\\p{L}\\p{N}])", "iu").test(base);
   const hasBokep = /\bbokep\b/i.test(base);
-  // Kategori hanya ditempel kalau muat utuh; tidak pernah jadi potongan seperti "– Bo…".
-  const tails = hasLabel ? (hasBokep ? [] : [" – Bokep"]) : hasBokep ? [` – ${label}`] : [` – Bokep ${label}`, " – Bokep"];
+  // Kategori & durasi hanya ditempel kalau muat utuh di batas HP (<= 58 karakter total).
+  const tails = hasLabel ? (hasBokep ? [] : [" – Bokep"]) : hasBokep ? [" – " + label] : [" – Bokep " + label, " – Bokep"];
   for (const tail of tails) {
-    if (base.length + tail.length <= VIDEO_TITLE_HEAD_MAX) return pageTitle([`${base}${tail}`]);
+    if (base.length + durTag.length + tail.length <= VIDEO_TITLE_HEAD_MAX) {
+      return base + durTag + tail + " | " + WATCH_TITLE_SUFFIX;
+    }
   }
-  return pageTitle([clipTitleText(base, VIDEO_TITLE_HEAD_MAX)]);
+  if (durTag && base.length + durTag.length <= VIDEO_TITLE_HEAD_MAX) {
+    return base + durTag + " | " + WATCH_TITLE_SUFFIX;
+  }
+  for (const tail of tails) {
+    if (base.length + tail.length <= VIDEO_TITLE_HEAD_MAX) {
+      return base + tail + " | " + WATCH_TITLE_SUFFIX;
+    }
+  }
+  if (durTag) {
+    const clipped = clipTitleText(base, Math.max(18, VIDEO_TITLE_HEAD_MAX - durTag.length));
+    return clipped + durTag + " | " + WATCH_TITLE_SUFFIX;
+  }
+  return clipTitleText(base, VIDEO_TITLE_HEAD_MAX) + " | " + WATCH_TITLE_SUFFIX;
 }
 
 /** Hash stabil biar deskripsi meta tidak berubah tiap load. */
@@ -287,6 +352,118 @@ export function publicWatchDescription(item: SeoVideoInput, max = 0, language: P
   const editorial = language === "en" ? "" : editorialWatchDescription(item);
   const text = editorial || numberedVideyDescription(item, language) || generatedWatchDescription(item, language);
   return max > 0 ? clipAtWord(text, max) : text;
+}
+
+const SYNOPSIS_BOILERPLATE_RE = [
+  /^di antara pilihan video\b/i,
+  /^salah satu judul yang berasal\b/i,
+  /^dalam koleksi\b[^.!?]*rekaman ini dikenal\b/i,
+  /^koleksi dr\.?\s*pinguin (?:menempatkan|files)\b/i,
+  /^versi yang tersedia di halaman tonton ini\b/i,
+  /^di koleksi dr\.?\s*pinguin,\s*tanggal publikasi\b/i,
+  /^durasi rekaman dari\b/i,
+  /^waktu putar yang tercatat\b/i,
+  /^dari awal hingga akhir,\s*video\b/i,
+  /^di luar kategori utamanya,\s*rekaman ini\b/i,
+  /^from the\b[^.!?]*section comes\b/i,
+  /^from the koleksi dr\.?\s*pinguin\b/i,
+  /^in the\b[^.!?]*collection,\s*this recording\b/i,
+  /^one of the\b[^.!?]*recordings? in the\b/i,
+  /^the version available here comes from\b/i,
+  /^the entry joined the koleksi dr\.?\s*pinguin\b/i,
+  /^from start to finish,\s*the video lasts\b/i,
+  /^beyond its main category,\b/i,
+  /^dua kata merangkum pokok cerita ini\b/i,
+];
+
+function extractSynopsisHook(synopsis: string, maxLen: number): string {
+  const flat = stripInternalNotes(synopsis).replace(/\s+/g, " ").trim();
+  if (!flat || !isSafeManualDescription(flat)) return "";
+  const sentences = flat
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 18);
+  for (const s of sentences) {
+    if (SYNOPSIS_BOILERPLATE_RE.some((re) => re.test(s))) continue;
+    if (/koleksi dr\.?\s*pinguin/i.test(s)) continue;
+    if (s.length <= maxLen) return s;
+    if (maxLen >= 40) return clipAtWord(s, maxLen);
+  }
+  return "";
+}
+
+const EN_META_CATEGORY: Record<string, string> = {
+  videy: "Videy Indo",
+  malaysia: "Malay",
+  jilbab: "Hijab",
+  "ai-plus": "AI Drama",
+  "ai-indo": "AI Drama",
+  amatir: "Amateur",
+  colmek: "Solo",
+  viral: "Viral",
+  jav: "JAV",
+  hentai: "Hentai",
+  tante: "Mature",
+  istri: "Wife",
+  selingkuh: "Affair",
+  ojol: "Ojol",
+  kosan: "Boarding House",
+  percakapan: "Talk",
+  chindo: "Chindo",
+  live: "Live",
+  barat: "Western",
+  bokep: "Indonesian",
+  lainnya: "Indonesian",
+};
+
+/**
+ * Meta description halaman tonton yang dioptimalkan untuk SERP HP (<= 145 karakter):
+ * - Manual pemilik (/pemilik) tetap prioritas utama di ID/MS.
+ * - Menghapus pembuka boilerplate sinopsis ("Di antara pilihan video...", "Koleksi Dr. Pinguin files...").
+ * - Menampilkan judul rapi (Title Case), durasi asli, kategori terlokalisasi, dan 1 kalimat inti.
+ */
+export function watchMetaDescription(
+  item: SeoVideoInput,
+  synopsis: string,
+  language: PublicLanguage = "id",
+): string {
+  const MAX = 145;
+  if (language !== "en") {
+    const owner = manualDescription(item);
+    if (owner) return clipAtWord(owner, MAX);
+  }
+  const cleanSynopsis = (synopsis || "").trim();
+  if (!cleanSynopsis || !isSafeManualDescription(cleanSynopsis)) {
+    return publicWatchDescription(item, MAX, language);
+  }
+  const title = toSeoTitleCase(structuredVideoName(item.title));
+  const dur = compactDurationBadge(item.duration);
+  const rawCat = (item.category || "").trim().toLowerCase();
+  const catLabel =
+    language === "en"
+      ? EN_META_CATEGORY[rawCat] || displayLabel(videoTextLabel(item.category))
+      : displayLabel(videoTextLabel(item.category));
+  const metaParts = [dur, catLabel].filter(Boolean);
+  const meta = metaParts.length ? " (" + metaParts.join(", ") + ")" : "";
+  const lead =
+    language === "en"
+      ? "Watch " + title + meta + " free on mobile."
+      : language === "ms"
+        ? "Tonton " + title + meta + " percuma di telefon."
+        : "Tonton " + title + meta + " gratis di HP.";
+  const close = "18+.";
+  const budgetForHook = MAX - lead.length - close.length - 2;
+  const hook = budgetForHook >= 36 ? extractSynopsisHook(cleanSynopsis, budgetForHook) : "";
+  const assembled = hook ? lead + " " + hook + " " + close : lead + " " + close;
+  if (assembled.length <= MAX) return assembled;
+  const clippedTitle = clipTitleText(title, Math.max(24, MAX - (lead.length - title.length) - close.length - 2));
+  const fallbackLead =
+    language === "en"
+      ? "Watch " + clippedTitle + meta + " free on mobile."
+      : language === "ms"
+        ? "Tonton " + clippedTitle + meta + " percuma di telefon."
+        : "Tonton " + clippedTitle + meta + " gratis di HP.";
+  return clipAtWord(fallbackLead + " " + close, MAX);
 }
 
 export function editorialWatchDescription(item: SeoVideoInput): string {

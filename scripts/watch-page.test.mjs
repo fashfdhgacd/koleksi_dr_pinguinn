@@ -396,4 +396,48 @@ describe("manual description (seo.ts)", () => {
     assert.match(part7, /Part 7/);
     assert.notEqual(part6, part7);
   });
+
+  it("builds mobile-first Title Case watch <title> with duration and short Dr. Pinguin suffix", async () => {
+    const { toSeoTitleCase, videoSeoTitle, localizedWatchTitle } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    assert.equal(toSeoTitleCase("jilbab selingkuh di hotel"), "Jilbab Selingkuh di Hotel");
+    assert.equal(toSeoTitleCase("bokep ai drama jav hd 720p"), "Bokep AI Drama JAV HD 720p");
+    assert.equal(toSeoTitleCase("MGOLD-022 wanita cantik S01E10"), "MGOLD-022 Wanita Cantik S01E10");
+    const idTitle = videoSeoTitle("jilbab selingkuh", "jilbab", 252);
+    assert.equal(idTitle, "Jilbab Selingkuh (4:12) – Bokep | Dr. Pinguin");
+    assert.ok(idTitle.length <= 58, idTitle);
+    const enTitle = localizedWatchTitle(idTitle, "en", "jilbab");
+    assert.equal(enTitle, "Jilbab Selingkuh (4:12) – Indonesian Videos | Dr. Pinguin");
+    assert.ok(enTitle.length <= 58, enTitle);
+    const longTitle = videoSeoTitle("judul video yang sangat panjang sekali di kamar hotel mewah malam ini", "amatir", 1234);
+    assert.match(longTitle, /\(20:34\) \| Dr\. Pinguin$/);
+    assert.ok(longTitle.length <= 58, longTitle);
+  });
+
+  it("cleans boilerplate synopsis openings out of watch meta description and stays <= 145 chars", async () => {
+    const { watchMetaDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    const idSyn = "Di antara pilihan video dalam kategori Jilbab, ada satu judul dari IndoAV yang bernama “jilbab selingkuh”. Dua kata merangkum pokok cerita ini. Cerita fokus pada pasangan di kamar hotel.";
+    const enSyn = "Koleksi Dr. Pinguin files “jilbab selingkuh” under the heading Jilbab. The story centres on a secret hotel meeting between two adults.";
+    const sample = { id: "x1", title: "jilbab selingkuh", category: "jilbab", duration: 252 };
+    const idMeta = watchMetaDescription(sample, idSyn, "id");
+    const msMeta = watchMetaDescription(sample, idSyn, "ms");
+    const enMeta = watchMetaDescription(sample, enSyn, "en");
+    assert.ok(idMeta.length <= 145, idMeta);
+    assert.ok(msMeta.length <= 145, msMeta);
+    assert.ok(enMeta.length <= 145, enMeta);
+    assert.doesNotMatch(idMeta, /Di antara pilihan video/i);
+    assert.doesNotMatch(enMeta, /Koleksi Dr\. Pinguin files/i);
+    assert.match(idMeta, /^Tonton Jilbab Selingkuh \(4:12, Jilbab\) gratis di HP\./);
+    assert.match(msMeta, /^Tonton Jilbab Selingkuh \(4:12, Jilbab\) percuma di telefon\./);
+    assert.match(enMeta, /^Watch Jilbab Selingkuh \(4:12, Hijab\) free on mobile\./);
+    // Minor keywords in synopsis are never amplified into meta description
+    const unsafeMeta = watchMetaDescription(sample, "Video schoolgirl underage viral.", "en");
+    assert.doesNotMatch(unsafeMeta, /schoolgirl|underage/i);
+  });
+
+  it("renders a static HTML breadcrumb on watch pages", async () => {
+    const html = await renderWatch({ ...video, category: "jilbab" });
+    assert.match(html, /aria-label="Breadcrumb"/);
+    assert.match(html, /href="\/"/);
+    assert.match(html, /href="\/kategori\/jilbab"/);
+  });
 });

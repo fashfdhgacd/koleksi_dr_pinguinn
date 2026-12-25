@@ -56,6 +56,26 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     ms: { heading: "Siri Hentai dan Episod Terkini", intro: "Lihat pilihan animasi dewasa mengikut tajuk siri. Jika tajuk menyertakan nombor episod, gunakan nombor itu untuk menyambung tontonan anda.", description: "Cari siri hentai terkini dalam senarai # video animasi dewasa. Katalog dikemas kini setiap hari. Semak tajuk dan nombor episod untuk cari episod seterusnya." },
     en: { heading: "Latest Hentai Series and Episodes", intro: "Browse adult animation by series title. Episode numbers in the listings make it easier to find the next part of a series you already follow.", description: "Explore the latest hentai series in a catalogue of # animations. Updated daily, the listings include series titles and episode numbers where listed." },
   },
+  "/kategori/ai-plus": {
+    id: { heading: "Bokep Drama AI & China AI Terbaru", title: "Bokep Drama AI & Dracin AI Terbaru", intro: "Kumpulan bokep drama AI, drama China AI (dracin), dan AI Malaysia terbaru yang langsung bisa diputar di HP. Diperbarui setiap hari untuk penonton 18+.", description: "Tonton # video bokep drama AI dan dracin AI terbaru di Koleksi Dr. Pinguin, update harian dan lancar di HP. 18+." },
+    ms: { heading: "Video Drama AI & China AI Terkini", title: "Video Drama AI & Malaysia AI Terkini", intro: "Koleksi video drama AI, drama China AI dan AI Melayu terkini yang sedia ditonton terus di telefon. Dikemas kini setiap hari untuk 18+ sahaja.", description: "Tonton # video drama AI, dracin AI dan AI Melayu terkini di Koleksi Dr. Pinguin, kemas kini harian di telefon. 18+." },
+    en: { heading: "AI Drama & Asian AI Videos", title: "AI Drama & Chinese AI Porn Videos", intro: "Watch the latest AI drama, Chinese AI stories and Malay AI clips, updated daily and ready to stream on mobile.", description: "Watch # AI drama and Asian AI clips on Koleksi Dr. Pinguin, updated daily and mobile-ready. 18+." },
+  },
+  "/kategori/amatir": {
+    id: { heading: "Bokep Amatir Indo Terbaru", title: "Bokep Amatir Indo & Viral Terbaru", intro: "Pilihan video bokep amatir Indonesia dan rekaman pasangan terbaru, langsung putar di HP tanpa daftar.", description: "Tonton # video bokep amatir Indo terbaru di Koleksi Dr. Pinguin, update harian dan lancar di HP. 18+." },
+    ms: { heading: "Video Amatur Indo & Melayu Terkini", title: "Video Amatur Melayu & Indo Terkini", intro: "Himpunan rakaman amatur Melayu dan Indonesia terkini, mudah ditonton terus di telefon tanpa log masuk.", description: "Tonton # video amatur Melayu dan Indo terkini di Koleksi Dr. Pinguin, kemas kini harian di telefon. 18+." },
+    en: { heading: "Indonesian & Asian Amateur Videos", title: "Asian & Indonesian Amateur Videos", intro: "Browse homemade Indonesian and Malay amateur clips, newest first and ready to play on mobile.", description: "Watch # Indonesian and Asian amateur clips on Koleksi Dr. Pinguin, updated daily and mobile-ready. 18+." },
+  },
+  "/kategori/colmek": {
+    id: { heading: "Video Colmek Indo Terbaru", title: "Bokep Colmek Indo Viral Terbaru", intro: "Koleksi video colmek Indo dan solo terbaru yang diurut dari unggahan paling baru, siap diputar di HP.", description: "Tonton # video colmek Indo viral terbaru di Koleksi Dr. Pinguin, update harian dan lancar di HP. 18+." },
+    ms: { heading: "Video Solo Melayu & Indo Terkini", title: "Video Solo & Colmek Indo Terkini", intro: "Pilihan video solo Indonesia dan Melayu terkini, dikemas kini setiap hari dan sedia ditonton di telefon.", description: "Tonton # video solo dan colmek terkini di Koleksi Dr. Pinguin, kemas kini harian di telefon. 18+." },
+    en: { heading: "Indonesian Solo Masturbation Videos", title: "Asian Solo & Masturbation Videos", intro: "Explore Indonesian and Asian solo clips, updated daily and ready to stream on your phone.", description: "Watch # Indonesian and Asian solo clips on Koleksi Dr. Pinguin, updated daily and mobile-ready. 18+." },
+  },
+  "/kategori/viral": {
+    id: { heading: "Bokep Indo Viral Terbaru", title: "Bokep Indo & Melayu Viral Terbaru", intro: "Video viral Indonesia dan Malaysia yang sedang ramai dicari, diurut dari yang paling baru masuk.", description: "Tonton # video bokep Indo dan Melayu viral terbaru di Koleksi Dr. Pinguin, update harian di HP. 18+." },
+    ms: { heading: "Video Tular Melayu & Indo Terkini", title: "Video Melayu & Indo Viral Terkini", intro: "Himpunan video tular Melayu dan Indonesia yang paling dicari, dikemas kini setiap hari untuk tontonan di telefon.", description: "Tonton # video tular Melayu dan Indo terkini di Koleksi Dr. Pinguin, kemas kini harian di telefon. 18+." },
+    en: { heading: "Indonesian & Malay Viral Videos", title: "Indonesian & Malay Viral Videos", intro: "Watch trending Indonesian and Malay viral clips, newest first and ready to stream on mobile.", description: "Watch # Indonesian and Malay viral clips on Koleksi Dr. Pinguin, updated daily and mobile-ready. 18+." },
+  },
 };
 
 export function overviewCopy(path: string, language: PublicLanguage, total?: number) {
