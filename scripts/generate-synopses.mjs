@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { SHARD_COUNT, synopsisShardName } from "../src/lib/synopses/synopsis-store.ts";
+import { humanSynopsis, synopsisCategoryLabel } from "../src/lib/synopses/human-synopsis.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "public", "synopses");
@@ -1128,7 +1129,8 @@ async function main() {
       const labels = related.map((label) => label.toLowerCase());
       const uniqueTags = tagWords(tags, title, category).filter((tag) => !labels.includes(tag));
 
-      const published = raw.date || raw.createdAt ? item.published : undefined;
+      // Same publication date the watch page shows (createdAt ?? date ?? bundled fallback date).
+      const published = item.published;
       videos.push({
         id,
         title,
@@ -1140,28 +1142,23 @@ async function main() {
         tags: uniqueTags,
       });
     }
-    const groups = indexContext(videos),
-      index = topicIndex(videos);
     const rows = new Map();
     let noDuration = 0;
     for (const v of videos) {
-      const details = clues(v.title),
-        context = contextLines(v, groups.get(v.category));
-      const id = write(v, 0, details, context, index),
-        en = write(v, 1, details, context, index);
-      if (
-        !safe(id) ||
-        !safe(en) ||
-        id.length > 1200 ||
-        en.length > 1200 ||
-        count(id) < 80 ||
-        count(en) < 70 ||
-        count(id) > 130 ||
-        count(en) > 120
-      )
-        continue;
+      // Human templates (ID / MS / EN), same module the watch page runtime uses.
+      const facts = {
+        id: v.id,
+        title: v.title,
+        category: synopsisCategoryLabel(v.category),
+        duration: v.duration,
+        date: v.published,
+      };
+      const id = humanSynopsis(facts, "id"),
+        ms = humanSynopsis(facts, "ms"),
+        en = humanSynopsis(facts, "en");
+      if (!id || !ms || !en || ![id, ms, en].every(safe)) continue;
       if (!v.duration) noDuration++;
-      rows.set(v.id, { id, en });
+      rows.set(v.id, { id, ms, en });
     }
     if (!rows.size) throw new Error("No eligible entries. Check catalogue before deleting assets.");
     console.log({

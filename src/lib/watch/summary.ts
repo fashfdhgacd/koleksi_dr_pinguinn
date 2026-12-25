@@ -1,12 +1,28 @@
-import { cleanDisplayTitle, editorialWatchDescription, manualDescription, numberedVideyDescription, withoutDomainSuffix } from "@/lib/seo";
+import { cleanDisplayTitle, editorialWatchDescription, isSafeManualDescription, manualDescription, numberedVideyDescription, withoutDomainSuffix } from "@/lib/seo";
 import type { VideoDetail } from "@/lib/catalog/types";
 import type { PublicLanguage } from "@/lib/public-locale";
+import { findCategory } from "@/lib/catalog/categories";
+import { humanSynopsis, synopsisCategoryLabel } from "@/lib/synopses/human-synopsis";
 
 export function watchSummary(item: VideoDetail, language: PublicLanguage, translate: (text: string) => string): string {
   // Owner-written text (/pemilik) always wins. Owner text is Indonesian: shown on id/ms, never on
   // English pages (same rule as publicWatchDescription in seo.ts).
   const owner = language === "en" ? "" : manualDescription(item);
   if (owner) return owner;
+  // Human synopsis from the 18 approved templates (ID / MS / EN), picked by a stable hash of the
+  // video id. Computed from the page's own facts, so every watch page gets it right away and in
+  // its own language (the stored shard is only a fallback).
+  const human = humanSynopsis(
+    {
+      id: item.id,
+      title: cleanDisplayTitle(withoutDomainSuffix(item.title)),
+      category: synopsisCategoryLabel(findCategory(item.category)?.label || item.category),
+      duration: item.duration,
+      date: item.uploadDate,
+    },
+    language,
+  );
+  if (human && isSafeManualDescription(human)) return human;
   // Offline unique synopsis (public/synopses shard), attached by the watch loader when present.
   const synopsis = (item.synopsis || "").trim();
   if (synopsis) return synopsis;
