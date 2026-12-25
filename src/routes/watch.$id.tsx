@@ -25,8 +25,9 @@ import { WatchPage } from "@/lib/watch/watch-page";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-play-tap";
 import { watchPath } from "@/lib/watch-slug";
 import { loadSynopsis } from "@/lib/synopses/synopsis-store";
+import { humanSynopsis, synopsisCategoryLabel } from "@/lib/synopses/human-synopsis";
 import { durationLabelOf, storedDuration } from "@/lib/catalog/duration-store";
-import { isSafeManualDescription, manualDescription, localizedWatchTitle, toSeoTitleCase, watchMetaDescription } from "@/lib/seo";
+import { isSafeManualDescription, manualDescription, localizedWatchTitle, toSeoTitleCase, watchMetaDescription, withoutDomainSuffix } from "@/lib/seo";
 import type { PublicLanguage } from "@/lib/public-locale";
 
 /** MIME type for og:image:type from the image URL's extension (default jpeg). */
@@ -113,7 +114,19 @@ export const Route = createFileRoute("/watch/$id")({
       const language = context.watchLanguage;
       const owner = manualDescription(item);
       if (!owner) {
-        const synopsis = await loadSynopsis(item.id, language);
+        // Same human synopsis the visible paragraph uses (watchSummary), so the meta description
+        // hook and VideoObject description match the page. Stored shard only as a fallback.
+        const human = humanSynopsis(
+          {
+            id: item.id,
+            title: cleanDisplayTitle(withoutDomainSuffix(item.title)),
+            category: synopsisCategoryLabel(findCategory(item.category)?.label || item.category),
+            duration: item.duration,
+            date: item.uploadDate,
+          },
+          language,
+        );
+        const synopsis = human && isSafeManualDescription(human) ? human : await loadSynopsis(item.id, language);
         if (synopsis && isSafeManualDescription(synopsis)) item = { ...item, synopsis };
       }
       return item === res.item ? res : { ...res, item };

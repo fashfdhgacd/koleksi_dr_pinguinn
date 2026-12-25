@@ -12,7 +12,7 @@
  */
 export const SHARD_COUNT = 256;
 
-export type SynopsisEntry = string | { id?: string; en?: string };
+export type SynopsisEntry = string | { id?: string; ms?: string; en?: string };
 type Shard = Record<string, SynopsisEntry>;
 
 const shardCache = new Map<string, Promise<Shard>>();
@@ -61,7 +61,8 @@ function loadShard(name: string): Promise<Shard> {
 export function synopsisText(entry: SynopsisEntry | undefined, language: "ms" | "id" | "en"): string {
   if (!entry) return "";
   if (typeof entry === "string") return language === "en" ? "" : entry.trim();
-  const text = language === "en" ? entry.en : entry.id;
+  // Malay text when stored; older shards without `ms` fall back to the Indonesian text.
+  const text = language === "en" ? entry.en : language === "ms" ? entry.ms || entry.id : entry.id;
   return typeof text === "string" ? text.trim() : "";
 }
 

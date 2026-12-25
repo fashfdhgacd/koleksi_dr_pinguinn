@@ -24,5 +24,15 @@ describe("websub", () => {
     assert.equal(calls[0].init.method, "POST");
     assert.equal(String((calls[0].init.headers as Record<string, string>)["content-type"]), "application/x-www-form-urlencoded");
     assert.equal(calls[0].init.body, webSubPublishBody());
+    assert.ok(calls[0].init.signal instanceof AbortSignal, "short timeout signal");
+  });
+
+  it("a hub failure or timeout is reported by the caller as non-fatal", async () => {
+    const fetchFn = (async () => {
+      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    }) as typeof fetch;
+    await assert.rejects(() => pingWebSub(WEBSUB_FEED_URL, fetchFn));
+    const r = await pingWebSub(WEBSUB_FEED_URL, fetchFn).catch(() => ({ ok: false, status: 0 }));
+    assert.deepEqual(r, { ok: false, status: 0 });
   });
 });

@@ -17,6 +17,8 @@ export async function pingWebSub(
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: webSubPublishBody(feedUrl),
+    // Short timeout: a slow hub must never hold up or fail the caller.
+    signal: AbortSignal.timeout(10_000),
   });
   const status = res.status;
   return { ok: status === 204 || status === 200 || status === 202, status };

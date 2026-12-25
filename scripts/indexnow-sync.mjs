@@ -299,6 +299,8 @@ try {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ "hub.mode": "publish", "hub.url": WEBSUB_FEED_URL }).toString(),
+    // Short timeout: a slow hub must never hold up or fail the IndexNow run.
+    signal: AbortSignal.timeout(10_000),
   });
   console.log(`WebSub ${WEBSUB_FEED_URL} -> HTTP ${wr.status}`);
 } catch (err) {
