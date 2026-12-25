@@ -493,3 +493,76 @@ describe("structured data builders", () => {
     assert.match(list.mainEntity.itemListElement[0].url, /^https:\/\/koleksidrpinguin\.com\/en\/watch\/abc12345/);
   });
 });
+
+describe("audit fixes 25 Dec: synopsis fallback, meta fallback, watch titles", () => {
+  it("uses a human synopsis and never the internal teen-18 slug when the title trips the description filter", async () => {
+    const { watchSummary } = await vite.ssrLoadModule("/src/lib/watch/summary.ts");
+    const teen = {
+      ...video,
+      id: "PKrnYgTsEiX3",
+      title: "Cewek Ketahuan Ngewe Di belakang",
+      category: "teen-18",
+      duration: 125,
+      description: "",
+    };
+    for (const lang of ["id", "ms", "en"]) {
+      const text = watchSummary(teen, lang, (s) => s);
+      assert.doesNotMatch(text, /teen-18|dalam koleksi|college-18/i, lang + " " + text);
+      assert.match(text, /“Cewek Ketahuan Ngewe Di belakang”/, lang + " " + text);
+    }
+    const adik = {
+      ...video,
+      id: "by-sfqrcv4m20ga",
+      title: "Bokep Crot Mulut Adik Kecewa Pengin Keluar Banyak - koleksidrpinguin.com",
+      category: "bokep",
+      duration: null,
+      description: "",
+    };
+    for (const lang of ["id", "ms", "en"]) {
+      const text = watchSummary(adik, lang, (s) => s);
+      assert.doesNotMatch(text, /dalam koleksi|in the .{0,40}collection/i, lang + " " + text);
+      assert.match(text, /Adik/, lang + " " + text);
+    }
+  });
+
+  it("keeps watch meta descriptions clean when the synopsis is missing or rejected", async () => {
+    const { watchMetaDescription } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    const sample = {
+      id: "by-sfqrcv4m20ga",
+      title: "Bokep Crot Mulut Adik Kecewa Pengin Keluar Banyak",
+      category: "bokep",
+      creator: "Byse",
+      duration: null,
+    };
+    for (const lang of ["id", "ms", "en"]) {
+      for (const syn of ["", "Video schoolgirl underage viral."]) {
+        const meta = watchMetaDescription(sample, syn, lang);
+        assert.ok(meta.length <= 145, meta);
+        assert.doesNotMatch(meta, /file dari|dari IndoAV|bisa ditonton di kategori|boleh ditonton dalam kategori|schoolgirl|underage/i, lang + " " + meta);
+      }
+    }
+  });
+
+  it("ends every watch title with | Dr. Pinguin and keeps English titles within 58 characters", async () => {
+    const { finalizeWatchTitle, localizedWatchTitle, videoSeoTitle } = await vite.ssrLoadModule("/src/lib/seo.ts");
+    const curated = finalizeWatchTitle("Bokep Indo WOT Yang Luar Biasa – Goyang Woman on Top | koleksidrpinguin.com", "ms");
+    assert.match(curated, /\| Dr\. Pinguin$/);
+    assert.doesNotMatch(curated, /koleksidrpinguin\.com/);
+    assert.ok(curated.length <= 58, curated);
+    const generated = finalizeWatchTitle("Bokep Indo Viral Terbaru #4862 | Koleksi Dr. Pinguin", "en");
+    assert.equal(generated, "Bokep Indo Viral Terbaru #4862 | Dr. Pinguin");
+    const enLong = finalizeWatchTitle(
+      localizedWatchTitle(videoSeoTitle("bokep crot mulut adik kecewa pengin keluar banyak", "bokep", 79), "en", "bokep"),
+      "en",
+    );
+    assert.ok(enLong.length <= 58, enLong);
+    assert.match(enLong, /\| Dr\. Pinguin$/);
+    assert.doesNotMatch(enLong, /Indonesian Videos/);
+    const enShort = finalizeWatchTitle(
+      localizedWatchTitle(videoSeoTitle("jilbab selingkuh", "jilbab", 252), "en", "jilbab"),
+      "en",
+    );
+    assert.equal(enShort, "Jilbab Selingkuh (4:12) – Indonesian Videos | Dr. Pinguin");
+    assert.ok(enShort.length <= 58, enShort);
+  });
+});
