@@ -47,6 +47,7 @@ import { readFlushGroups } from "../src/lib/bot/videy-queue.js";
 import { brandUploadTitle } from "../src/lib/bot/title-brand.js";
 import { watchSlug } from "../src/lib/watch-slug.ts";
 import { runDiscordPost } from "./lib/discord-post-lib.mjs";
+import { runPlurkPost } from "./lib/plurk-post-lib.mjs";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
 
 /**
@@ -846,6 +847,17 @@ export default {
     } catch (err) {
       try {
         await env?.ANALYTICS_KV?.put("discord:last", JSON.stringify({ at: new Date().toISOString(), error: String(err?.message || err).slice(0, 200) }));
+      } catch {
+        /* ignore */
+      }
+    }
+    // Plurk auto-post (hourly, max 2 new public videos, dedup in KV plurk:posted, Adults-Only porn=1).
+    // Isolated: any failure is recorded in KV plurk:last and never affects Discord or the steps above.
+    try {
+      await runPlurkPost(env);
+    } catch (err) {
+      try {
+        await env?.ANALYTICS_KV?.put("plurk:last", JSON.stringify({ at: new Date().toISOString(), error: String(err?.message || err).slice(0, 200) }));
       } catch {
         /* ignore */
       }
