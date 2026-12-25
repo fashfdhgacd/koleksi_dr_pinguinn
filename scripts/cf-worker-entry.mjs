@@ -46,6 +46,7 @@ import nitroHandler from "../node_modules/nitro/dist/presets/cloudflare/runtime/
 import { readFlushGroups } from "../src/lib/bot/videy-queue.js";
 import { brandUploadTitle } from "../src/lib/bot/title-brand.js";
 import { watchSlug } from "../src/lib/watch-slug.ts";
+import { runDiscordPost } from "./lib/discord-post-lib.mjs";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
 
 /**
@@ -834,6 +835,17 @@ export default {
     } catch (err) {
       try {
         await env?.ANALYTICS_KV?.put(THUMBS_STATUS_KEY, JSON.stringify({ at: new Date().toISOString(), error: String(err?.message || err).slice(0, 200) }));
+      } catch {
+        /* ignore */
+      }
+    }
+    // Discord #update-video auto-post (hourly, max 3 new public videos, dedup in KV discord:posted).
+    // Isolated: any failure is recorded in KV discord:last and never affects the steps above.
+    try {
+      await runDiscordPost(env);
+    } catch (err) {
+      try {
+        await env?.ANALYTICS_KV?.put("discord:last", JSON.stringify({ at: new Date().toISOString(), error: String(err?.message || err).slice(0, 200) }));
       } catch {
         /* ignore */
       }
