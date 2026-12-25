@@ -48,7 +48,8 @@ function shortDate(date: string): string {
 }
 
 /** TrafficStars earnings card. Reads a static JSON committed to the repo (no API calls, no polling). */
-export function OwnerTrafficStars({ reloadKey }: { reloadKey?: number }) {
+/** hero: elevated teal-accented card at the top of Ringkasan. */
+export function OwnerTrafficStars({ reloadKey, hero = false }: { reloadKey?: number; hero?: boolean }) {
   const [data, setData] = useState<TsData | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -80,7 +81,11 @@ export function OwnerTrafficStars({ reloadKey }: { reloadKey?: number }) {
 
   return (
     <section
-      className="rounded-lg border border-white/[0.08] bg-[#121215] p-4 text-zinc-100"
+      className={
+        hero
+          ? "rounded-2xl border border-teal-500/25 bg-gradient-to-br from-teal-500/[0.07] via-zinc-900/90 to-zinc-900/90 p-4 text-zinc-100 sm:p-5"
+          : "rounded-lg border border-white/[0.08] bg-[#121215] p-4 text-zinc-100"
+      }
       aria-label="Pendapatan TrafficStars"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
