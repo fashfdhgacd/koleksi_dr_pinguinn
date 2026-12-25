@@ -106,11 +106,7 @@
 /en/kategori/open-bo 2026-11-26
 /en/kategori/outdoor 2026-11-05
 /en/kategori/paling-disukai -
-/en/kategori/paling-disukai?periode=bulan -
-/en/kategori/paling-disukai?periode=minggu -
 /en/kategori/paling-ditonton -
-/en/kategori/paling-ditonton?periode=bulan -
-/en/kategori/paling-ditonton?periode=minggu -
 /en/kategori/percakapan 2026-12-22
 /en/kategori/selebgram 2026-12-22
 /en/kategori/selingkuh 2026-12-22
@@ -10447,11 +10443,7 @@
 /kategori/open-bo 2026-11-26
 /kategori/outdoor 2026-11-05
 /kategori/paling-disukai -
-/kategori/paling-disukai?periode=bulan -
-/kategori/paling-disukai?periode=minggu -
 /kategori/paling-ditonton -
-/kategori/paling-ditonton?periode=bulan -
-/kategori/paling-ditonton?periode=minggu -
 /kategori/percakapan 2026-12-22
 /kategori/selebgram 2026-12-22
 /kategori/selingkuh 2026-12-22
@@ -10561,11 +10553,7 @@
 /ms/kategori/open-bo 2026-11-26
 /ms/kategori/outdoor 2026-11-05
 /ms/kategori/paling-disukai -
-/ms/kategori/paling-disukai?periode=bulan -
-/ms/kategori/paling-disukai?periode=minggu -
 /ms/kategori/paling-ditonton -
-/ms/kategori/paling-ditonton?periode=bulan -
-/ms/kategori/paling-ditonton?periode=minggu -
 /ms/kategori/percakapan 2026-12-22
 /ms/kategori/selebgram 2026-12-22
 /ms/kategori/selingkuh 2026-12-22
