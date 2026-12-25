@@ -26,6 +26,8 @@ export type SitemapWatchEntry = {
   id: string;
   lastmod?: string;
   published?: string;
+  /** Real catalog timestamp of the upload (updated_at) when recorded; used by the RSS pubDate. */
+  publishedAt?: string;
   title?: string;
   category?: string;
   embed?: string;
@@ -114,6 +116,8 @@ async function listBaseEntries(): Promise<SitemapWatchEntry[]> {
     seen.add(it.id);
     const lastmod = significantLastmod(it.createdAt ?? it.date, undefined) ?? toSitemapLastmod(it.createdAt ?? it.date);
     const entry: SitemapWatchEntry = { id: it.id, published: publicationDate(it.createdAt) ?? publicationDate(it.date) ?? bundledFallbackDate(it.id) };
+    const stamped = publicationDate((it as { updated_at?: unknown }).updated_at);
+    if (stamped && stamped.includes("T")) entry.publishedAt = stamped;
     if (lastmod) entry.lastmod = lastmod;
     const title = str(it.title);
     if (title) entry.title = title;

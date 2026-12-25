@@ -1176,9 +1176,31 @@ async function main() {
   }
 }
 
+/**
+ * Daily incremental duration backfill for new live videos (public/durations.json).
+ * Runs after the synopsis sync on GitHub Actions ("Sync public synopses"), commits its own
+ * result, and never fails this script: errors and the hard timeout are only warnings.
+ */
+async function backfillNewDurations() {
+  if (DRY || process.env.GITHUB_ACTIONS !== "true" || process.env.DURATION_BACKFILL === "0") return;
+  try {
+    const { spawnSync } = await import("node:child_process");
+    const r = spawnSync("python3", ["scripts/duration-incremental.py", "--commit"], {
+      cwd: ROOT,
+      stdio: "inherit",
+      timeout: 360_000,
+    });
+    if (r.error || r.status) console.warn("duration backfill skipped:", r.error?.message || `exit ${r.status}`);
+  } catch (error) {
+    console.warn("duration backfill skipped:", error);
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
+  main()
+    .catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    })
+    .finally(backfillNewDurations);
 }

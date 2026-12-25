@@ -1,0 +1,610 @@
+{
+ "fail": {
+  "RmY3GSof1": {
+   "at": 1798170762.8570385,
+   "host": "cdn.videy.co",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "gTn2RB1h1": {
+   "at": 1798170762.8570385,
+   "host": "cdn.videy.co",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-0ULXEMr9UawVE": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-0b9FI6r6asaZ": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-2GzNwm9yyj5Ij": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-2w75WLtcW4rFg": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-32V8KmCH3bymt": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-3AI8v2PoPFvxl": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-3kMebpzIhp0g": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-3q8BBwAs9pSji": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-61HzgFzkpCW1": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-64uLU7nQfJ4dK": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-6NKjR8sk6G77c": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-6ZMZapfVIZK7P": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-7gBzx75qNnnfR": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-7wU9SUxl16LV9": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-8IsX6ngZ2CMZ1": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-8kMgewB086d4L": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-9RKGxZst5CURQ": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-9fwbJjK7G4MBT": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-AFBP8zwqf92FR": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-AzEHI8Gf5yDgI": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-BQBXqHSdZ0oPY": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-C0jNrGxlT8h0": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Enj4RaUIpZ5vz": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-HWTwDqYCHTKP": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-HsFba18EBrErB": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Inj9q1keuPQhk": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-J2ETXPmEzqxAa": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-KK3SA86YHZ9tz": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-KmVWmKDHYl9el": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-LVM5YCHTep6uN": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-MHJHjBGDlpnT": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-MLhGN4yeEBkJh": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-MwKBUNXbyyG5L": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-NFCEM9EBo0FRb": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-NV3TZN0HuDDJo": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Nq5THhdTw0Edi": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Nt5PY0BHqaZl0": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-OGY3CGDyX8Ra0": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Odzn7pepFVkGR": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-PZiNXfmwqkPDd": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-QK25dilB6WNO5": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-QOfkN2iNA74sF": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-QjKyWVx4ULBn2": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-RDJosaKXI0WUp": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-RDOukCYSK4tT": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-RhRTpDypJ9xoB": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-SCwNhQWCAjNNk": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-SYAOtoVJPwgeN": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-SqrH5WCmP77CB": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-UX7gd2iQa7JBw": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Us6DNgX1nSEn1": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-V0RxrW6T0DFTa": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-VUeMtK2nN4Uj": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-WiHyJ58TI6u4h": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-X2sEhVmixPeHG": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-XLuUsiDlIPlb": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-YjQFS6ARmlA9K": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-Ykc0nL3EA7xKA": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-ZOFmEfs6c2raL": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-ZW3M1E9ZA6Z7q": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-a3g1GyHUgiDav": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-aBtPL5c4BKOdd": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-aYMrggOHeRPUo": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-adc26491fcb6b": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-ajHYk9cWN9QwZ": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-bK8VCt3li5E7l": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-bSmAULFODYAoY": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-cPFV57pvkZBcS": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-cwdgYIaFxhcO": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-e9xX6nX34ycAL": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-eMaT6D7eGHEhc": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-g0NRLhlOy5IEE": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-gU2NP9HyD283": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-hlh74boweRgWb": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-iDYvF4qS9OGao": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-iqsN3q6BmfBD": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-kkU9OwuCdgTI": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-lSTSfCtEFHrQJ": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-mCoXR8rKVtRz": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-nhFkJo8tKHRqS": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-o7NIsYDvSQnR": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-odfYZYXYoHHgi": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-oj0vJANjvBVl": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-px3ENM6tSa6Pt": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-qGJFchnbKVTPv": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-qp8Zuhc64TXu": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-r9dhKqwSZ9QJR": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-rOwlm6hrZHZHI": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-saa20feO5465": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-u1LXSm6slEVEu": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-uzPa0fqzXiG6": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-vKyiVv0tOAosH": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-wFTMDxqmcq7Ua": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-wOb5oaCQXkGAO": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-x173FHtfT93bl": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-x5RxD4z79eKeK": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-xAfYE6Rd0iHNJ": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-y4jDbVELuaAR": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 500",
+   "when": "2026-12-25T03:53:19+00:00"
+  },
+  "vd-zqhZxWv0eDbbU": {
+   "at": 1798170762.8570385,
+   "host": "vidara.to",
+   "reason": "HTTP 404",
+   "when": "2026-12-25T03:53:19+00:00"
+  }
+ }
+}
