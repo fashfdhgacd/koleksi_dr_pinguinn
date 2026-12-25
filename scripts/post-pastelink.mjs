@@ -107,8 +107,9 @@ async function main() {
     console.log(`API dry_run OK (tidak ada paste dibuat): ${JSON.stringify({ ...made, api_key: undefined }).slice(0, 300)}`);
     return 0;
   }
-  const url = String(made.url || "");
-  if (!/^https:\/\/pastelink\.net\//.test(url)) throw new Error(`pastelink tidak mengembalikan URL: ${JSON.stringify(made).slice(0, 200)}`);
+  const rawUrl = String(made.url || "").trim();
+  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : /^[a-zA-Z0-9_-]+$/.test(rawUrl) ? `https://pastelink.net/${rawUrl}` : "";
+  if (!/^https:\/\/pastelink\.net\/[a-zA-Z0-9_-]+/.test(url)) throw new Error(`pastelink tidak mengembalikan URL: ${JSON.stringify(made).slice(0, 200)}`);
   recordPost(state, { at: now.toISOString(), url, title: page.title, lane, ids: items.map((x) => x.id) }, items.map((x) => x.id), now);
   await saveState(STATE, state);
   console.log(`Terposting: ${url}`);
