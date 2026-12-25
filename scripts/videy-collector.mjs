@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { VIDEY_ANTREAN, rotateSources, runAllowance, sourceBudgets, sourceGroup } from "../src/lib/videy-antrean/config.js";
 import { dropReason, dropSourceOf, isGayItem } from "../src/lib/videy-antrean/content-filter.js";
-import { cleanCaption, linksWithCaptions, parseTelegramPage, videyFileUrl } from "../src/lib/videy-antrean/core.js";
+import { cleanCaption, linksWithCaptions, parseTelegramPage, videyFileUrl, videqWrapperIds, videyIdFromVideqPlayer } from "../src/lib/videy-antrean/core.js";
 import { gayAllowance, isRealCaption, pickForQuota, preferCaptionedPost, telegramCursors } from "../src/lib/videy-antrean/decide.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch } from "../src/lib/videy-antrean/sources.js";
 
@@ -184,6 +184,50 @@ async function pool(items, size, fn) {
     }),
   );
   return out;
+}
+
+
+/** Resolve videq-l.ink wrapper ids to cdn.videy.co file ids. One fetch per wrapper, cached for the run. */
+async function resolveVideqWrappers(reads) {
+  const wanted = new Set();
+  for (const r of reads) {
+    for (const p of [...(r.fresh || []), ...(r.back || [])]) {
+      for (const id of videqWrapperIds(p.text)) wanted.add(id);
+    }
+  }
+  const map = new Map();
+  const ids = [...wanted];
+  if (!ids.length) return map;
+  let i = 0;
+  async function worker() {
+    while (i < ids.length) {
+      const id = ids[i++];
+      try {
+        const res = await fetch(`https://videq-l.ink/player.php?id=${encodeURIComponent(id)}`, {
+          headers: { "user-agent": "Mozilla/5.0 kdp-videy-collector", accept: "text/html" },
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!res.ok) continue;
+        const vid = videyIdFromVideqPlayer(await res.text());
+        if (vid) map.set(id, vid);
+      } catch {
+        // A wrapper that does not answer is skipped; the next run tries again.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, ids.length) }, () => worker()));
+  for (const r of reads) {
+    for (const p of [...(r.fresh || []), ...(r.back || [])]) {
+      const extra = [];
+      for (const id of videqWrapperIds(p.text)) {
+        const vid = map.get(id);
+        if (vid) extra.push(videyFileUrl(vid));
+      }
+      if (extra.length) p.text = `${p.text || ""}\n${extra.join("\n")}`;
+    }
+  }
+  console.log(`videq-l.ink wrappers: ${ids.length} found, ${map.size} resolved to Videy files.`);
+  return map;
 }
 
 async function readChannel(cfg, cursor) {
@@ -581,6 +625,7 @@ async function main() {
       channelOut.masto = { ok: !r.error, error: r.error || "", newest: 0, oldest: 0 };
     }
   }
+  await resolveVideqWrappers(reads);
   const useCaption = new Map(VIDEY_ANTREAN.sources.map((c) => [c.id, c.useCaptions !== false]));
   const postLinks = (p) => linksWithCaptions(p.text, VIDEY_ANTREAN.idWrapperHosts);
   const filterItems = [];

@@ -1,7 +1,7 @@
 import { enqueuePanelGroup, readFlushGroups } from "../bot/videy-queue.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl } from "./core.js";
+import { cleanCaption, fallbackTitle, linksWithCaptions, parseTelegramPage, utcDayStart, videyIdFromUrl, videqWrapperIds, videyIdFromVideqPlayer } from "./core.js";
 import { VIDEY_ANTREAN, clampDailyCap, runAllowance, rotateSources, sourceBudgets, sourceGroup } from "./config.js";
 import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents, parseNostrWineSearch } from "./sources.js";
 import { dropReason, gayHit, hasAdultSignal, handleLooksGay, isGayItem, isBotGayRejectReason } from "./content-filter.js";
@@ -609,4 +609,14 @@ test("public Videy mirrors yield the same file id", async () => {
   assert.equal(videyIdFromUrl("https://cdn2.videy.co/hOnhD6EU1.mp4?fbclid=x"), "hOnhD6EU1");
   assert.equal(videyIdFromUrl("https://videil.com/short.mp4"), "");
   assert.equal(videyIdFromUrl("https://example.com/K9Gn9ZP01.mp4"), "");
+});
+
+test("videq-l.ink wrappers expose the 7-char page id, and the player page yields the Videy file id", () => {
+  const text = "Update https://videq-l.ink/v/?id=vODGwD0 https://videq-l.ink/v/?id=yO1wq3o https://videq-l.ink/v/?id=vODGwD0";
+  assert.deepEqual(videqWrapperIds(text), ["vODGwD0", "yO1wq3o"]);
+  assert.equal(linksWithCaptions(text, ["providey.pages.dev"]).length, 0);
+  const html = 'const VIDEO_URL = "https:\\/\\/cdn2.videy.co\\/PEDmgsI71.mp4";';
+  assert.equal(videyIdFromVideqPlayer(html), "PEDmgsI71");
+  assert.equal(videyIdFromVideqPlayer("https://cdn.videy.co/298rDnHk1.mp4"), "298rDnHk1");
+  assert.equal(videyIdFromVideqPlayer("no video"), "");
 });

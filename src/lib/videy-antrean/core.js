@@ -195,3 +195,30 @@ export function utcDayStart(ms = Date.now()) {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
+
+
+/** OlahragaVideKu (and similar) now wrap a 7-char page id: https://videq-l.ink/v/?id=XXXXXXX.
+ * The real Videy file id is only on https://videq-l.ink/player.php?id=XXXXXXX as cdnN.videy.co/<id>.mp4.
+ */
+const VIDEQ_WRAPPER_RE = /https?:\/\/(?:www\.)?videq-l\.ink\/v\/?\?id=([A-Za-z0-9]{7})\b/gi;
+
+/** @param {unknown} text @returns {string[]} */
+export function videqWrapperIds(text) {
+  const out = [];
+  const seen = new Set();
+  for (const m of String(text || "").matchAll(VIDEQ_WRAPPER_RE)) {
+    const id = m[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/** Videy file id embedded in a videq-l.ink player page, or "". */
+/** @param {unknown} html @returns {string} */
+export function videyIdFromVideqPlayer(html) {
+  const m = String(html || "").match(/cdn\d*\.videy\.co\\?\/([A-Za-z0-9]{9})\.(?:mp4|mov)/i);
+  const id = m ? m[1] : "";
+  return isVideyId(id) ? id : "";
+}
