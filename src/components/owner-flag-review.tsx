@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Row = { id: string; title: string; reason: string };
 
@@ -42,6 +42,8 @@ export function FlagReviewSection({ secret, onCount }: { secret: string; onCount
   const [busy, setBusy] = useState("");
   const [confirmId, setConfirmId] = useState("");
   const [open, setOpen] = useState(false);
+  // Redesign: the queue opens by itself when something is waiting; empty shows "Semua aman".
+  const autoOpened = useRef(false);
 
   const load = useCallback(
     async (offset: number) => {
@@ -63,6 +65,13 @@ export function FlagReviewSection({ secret, onCount }: { secret: string; onCount
   useEffect(() => {
     void load(0);
   }, [load]);
+
+  useEffect(() => {
+    if (total > 0 && !autoOpened.current) {
+      autoOpened.current = true;
+      setOpen(true);
+    }
+  }, [total]);
 
   async function approve(row: Row) {
     setBusy(row.id);
@@ -108,6 +117,12 @@ export function FlagReviewSection({ secret, onCount }: { secret: string; onCount
         </span>
       </div>
       {note ? <p className="mt-3 text-sm text-zinc-400">{note}</p> : null}
+      {!note && total === 0 ? (
+        <p className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.08] px-3 py-2.5 text-sm font-medium text-emerald-300">
+          <span className="size-2 rounded-full bg-emerald-400" aria-hidden="true" />
+          Semua aman
+        </p>
+      ) : null}
       {open ? (
         <>
           <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
@@ -158,8 +173,6 @@ export function FlagReviewSection({ secret, onCount }: { secret: string; onCount
                 </li>
               ))}
             </ul>
-          ) : !note ? (
-            <p className="mt-3 text-sm text-zinc-400">Tidak ada yang menunggu.</p>
           ) : null}
           {rows.length < total ? (
             <button type="button" className="mt-3 min-h-11 w-full rounded-lg border border-white/10 px-3 text-[13px] text-zinc-200" onClick={() => void load(rows.length)}>

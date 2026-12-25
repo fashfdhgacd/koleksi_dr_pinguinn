@@ -8,6 +8,7 @@
 import { OwnerHeroCard } from "@/components/owner-hero";
 import { OwnerPushCard } from "@/components/owner-push";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { CATEGORY_LIST } from "@/lib/catalog/categories";
 import { EXTRA_CHOICES, MAX_DESCRIPTION, MAX_EXTRA } from "@/components/owner-edit-sheet";
 import { BulkTagBar } from "@/components/owner-bulk-tags";
@@ -1142,6 +1143,14 @@ export function OwnerOverview(props: {
   playerLog?: PlayerLogData | null;
   botOk?: boolean | null;
   onShowGone?: () => void;
+  /**
+   * Split rendering for the redesigned panel: one mounted instance portals its parts into
+   * separate tab slots (summary = Ringkasan, catalog = Video > Katalog, stats = Statistik),
+   * so the catalog overview is fetched once. Omitted: everything renders in place (legacy).
+   */
+  slots?: { summary: HTMLElement | null; catalog: HTMLElement | null; stats: HTMLElement | null };
+  /** Called before "Lihat" on missing thumbnails, so the panel can switch to the Katalog slot. */
+  onShowCatalog?: () => void;
   /** Legacy props from owner-authed-top.tsx (no longer shown: no percentages). */
   vsUniq?: string | null;
   vsViews?: string | null;
@@ -1151,6 +1160,8 @@ export function OwnerOverview(props: {
   const playerLog = props.playerLog ?? null;
   const botOk = props.botOk ?? null;
   const onShowGone = props.onShowGone ?? (() => undefined);
+  const slots = props.slots;
+  const onShowCatalog = props.onShowCatalog;
   const stats = props.stats as Stats | null;
   const [ov, setOv] = useState<Overview | null>(null);
   const [filter, setFilter] = useState<RecentFilter>("");
@@ -1273,7 +1284,14 @@ export function OwnerOverview(props: {
     .map((h) => ({ ...h, label: hostLabel(h.host) }))
     .sort((a, b) => b.starts - a.starts);
 
+  useEffect(() => {
+    const onOpen = () => setFold((cur) => ({ ...cur, uploads: true }));
+    window.addEventListener("drp-owner-catalog-search", onOpen);
+    return () => window.removeEventListener("drp-owner-catalog-search", onOpen);
+  }, []);
+
   function showThumbs() {
+    onShowCatalog?.();
     setFold((cur) => ({ ...cur, thumbs: true }));
     window.setTimeout(() => document.getElementById("thumb-kosong")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
   }
@@ -1335,6 +1353,247 @@ export function OwnerOverview(props: {
     </section>
   );
 
+  const summaryPart = (
+    <div className="flex flex-col gap-4">
+      <AlertStrip
+        noThumb={ov?.noThumb ?? null}
+        gone={playerLog ? (playerLog.gone || []).length : null}
+        suspect={playerLog?.suspect || 0}
+        deadCheckedAt={ov?.status?.deadCheckedAt || playerLog?.checkedAt || null}
+        onShowThumbs={showThumbs}
+        onShowGone={onShowGone}
+      />
+      <section className={card}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <StatCell label="Video tampil" value={shownTotal != null ? fmt(shownTotal) : "-"} sub="di situs (tanpa yang tersembunyi)" />
+          <StatCell
+            label="Upload hari ini"
+            value={ov?.uploadedToday != null ? fmt(ov.uploadedToday) : "-"}
+            sub={todaySources || (ov?.uploadedWeek != null ? `minggu ini ${fmt(ov.uploadedWeek)}` : null)}
+          />
+          <StatCell label="Tersembunyi" value={ov?.hidden != null ? fmt(ov.hidden) : "-"} sub="video" />
+          <StatCell
+            label="Kategori teratas"
+            value={topCat ? topCat.label : "-"}
+            sub={topCat ? `${fmt(topCat.views)} kunjungan dari video paling banyak dibuka` : "belum ada data"}
+          />
+        </div>
+        {error ? <p className="mt-2 text-sm text-red-300">{error}</p> : null}
+      </section>
+      {playerCard}
+    </div>
+  );
+
+  const statsPart = (
+    <div className="flex flex-col gap-4">
+      <Fold title="Grafik kunjungan" hint="24 jam dan 14 hari" open={Boolean(fold.chart)} onToggle={() => toggleFold("chart")}>
+        <Chart days={days} hourly={hourly} />
+        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-300">
+          <span>
+            Hari ini (reset 07.00 WIB, ikut TrafficStars) <b className="font-medium text-[#2dd4bf]">{fmt(stats?.viewsToday)}</b> kunjungan halaman (semua halaman, bukan jumlah video diputar)
+          </span>
+          {busiest ? (
+            <span>
+              Paling rame jam <b className="font-medium text-[#2dd4bf]">{busiest}</b>
+            </span>
+          ) : null}
+          {mobile && deviceTotal > 0 ? (
+            <span>
+              Dibuka dari HP: <b className="font-medium text-[#2dd4bf]">{fmt(mobile.views)}</b> dari {fmt(deviceTotal)}
+            </span>
+          ) : null}
+        </div>
+      </Fold>
+      <Fold title="Pengunjung dan player" hint="Sumber, perangkat, kesehatan play" open={Boolean(fold.people)} onToggle={() => toggleFold("people")}>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div>
+            <div className={h2}>
+              <span>Pengunjung hari ini</span>
+              <span className={h2note}>angka = kunjungan halaman</span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4">
+              <CountList title="Sumber" rows={breakdown.sources} preview={SOURCE_PREVIEW} />
+              <CountList title="Perangkat" rows={breakdown.deviceRows} />
+              <CountList title="Browser" rows={breakdown.browsers} />
+              <CountList title="Negara" rows={breakdown.countries} />
+            </div>
+          </div>
+        </div>
+      </Fold>
+      <Fold title="Uang dan status" open={Boolean(fold.money)} onToggle={() => toggleFold("money")}>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <MoneyCard />
+          <StatusCard botOk={botOk} status={ov?.status || null} playerLog={playerLog} />
+        </div>
+      </Fold>
+    </div>
+  );
+
+  const catalogPart = (
+    <div className="flex flex-col gap-4">
+      <Fold title="Upload terbaru" hint="Cari, edit, dan daftar upload" open={Boolean(fold.uploads)} onToggle={() => toggleFold("uploads")}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="flex w-full flex-1 items-center gap-2 sm:max-w-md">
+            <input
+              className={`${input} min-w-0 flex-1`}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari id, judul, atau slug"
+              aria-label="Cari video"
+              type="search"
+            />
+            {searching ? (
+              <button type="button" className={btn} onClick={() => setQ("")}>
+                Tutup
+              </button>
+            ) : (
+              <button type="button" className={btn} disabled={ovBusy} onClick={() => void loadOverview()}>
+                {ovBusy ? "Memuat…" : "Muat ulang"}
+              </button>
+            )}
+          </span>
+        </div>
+        {searching ? (
+          <SearchResults secret={secret} q={q} onRemoved={noteRemoved} />
+        ) : (
+          <>
+            {sourceChips.length ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <button type="button" className={toggleCls(filter === "")} aria-pressed={filter === ""} onClick={() => setFilter("")}>
+                  Semua {fmt(allCount)}
+                </button>
+                {sourceChips.map(([src, n]) => (
+                  <button
+                    key={src}
+                    type="button"
+                    className={toggleCls(filter === src)}
+                    aria-pressed={filter === src}
+                    onClick={() => setFilter(src)}
+                  >
+                    {shortSource(src)} {fmt(n)}
+                  </button>
+                ))}
+                {ov?.noThumb ? (
+                  <button
+                    type="button"
+                    className={toggleCls(filter === "nothumb")}
+                    aria-pressed={filter === "nothumb"}
+                    onClick={() => setFilter("nothumb")}
+                  >
+                    Tanpa thumbnail {fmt(ov.noThumb)}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {listHidden ? (
+              <p className="mt-2 text-[13px] text-zinc-400">
+                Angka di tombol termasuk {fmt(listHidden)} video tersembunyi ({fmt(shownTotal)} tampil di situs).
+              </p>
+            ) : null}
+            {ov?.error ? <p className="mt-2 text-sm text-red-300">{ov.error}</p> : null}
+            {ov?.checkJav?.length ? (
+              <div className="mt-3 rounded-md border border-amber-400/30 p-2">
+                <p className="text-sm font-semibold text-amber-300">Perlu dicek: Jav berjudul Episode/Ep ({ov.checkJav.length})</p>
+                {ov.checkJav.map((r) => (
+                  <div key={r.id} className="mt-1 flex items-center gap-2 text-[13px]">
+                    <a className="min-w-0 flex-1 truncate text-zinc-300" href={`/watch/${r.id}`} target="_blank" rel="noreferrer">
+                      {r.title}
+                    </a>
+                    <button
+                      type="button"
+                      className={toggleCls(true)}
+                      onClick={async () => {
+                        const d = await ownerPost<{ ok?: boolean; error?: string }>(secret, { action: "edit-video", id: r.id, category: "hentai" });
+                        if (!d.ok) window.alert(`Gagal: ${d.error || "tidak diketahui"}`);
+                        void loadOverview();
+                      }}
+                    >
+                      → Hentai
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {ov?.recent?.length ? (
+              <>
+                <VideoRows
+                  rows={ov.recent}
+                  secret={secret}
+                  showTime
+                  onChanged={() => {
+                    noteRemoved();
+                    void loadOverview();
+                  }}
+                />
+                {ov.recentTotal != null && ov.recent.length < ov.recentTotal ? (
+                  <button type="button" className={`${btn} mt-2 w-full py-2`} disabled={ovBusy} onClick={() => void loadMore()}>
+                    {ovBusy ? "Memuat…" : `Muat lagi (${fmt(ov.recent.length)} dari ${fmt(ov.recentTotal)})`}
+                  </button>
+                ) : null}
+              </>
+            ) : ov?.recent ? (
+              <p className="mt-3 text-sm text-zinc-400">Belum ada upload.</p>
+            ) : !ov?.error ? (
+              <p className="mt-3 text-sm text-zinc-400">Memuat…</p>
+            ) : null}
+          </>
+        )}
+      </Fold>
+
+      <Fold title="Dikeluarkan dari katalog" hint="Judul yang sudah dikonfirmasi" open={Boolean(fold.removed)} onToggle={() => toggleFold("removed")}>
+        <RemovedCatalogList secret={secret} reloadKey={reloadKey + removedTick} />
+      </Fold>
+
+      <Fold title="Kategori dan video teratas" open={Boolean(fold.cats)} onToggle={() => toggleFold("cats")}>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div>
+            <div className={h2}>
+              <span>Kategori</span>
+              <span className={h2note}>jumlah video tampil</span>
+            </div>
+            {cats.length ? (
+              <ul className="mt-3 space-y-2">
+                {cats.map((c) => (
+                  <li key={c.slug} className="flex items-center gap-3 text-sm">
+                    <span className="w-28 shrink-0 truncate text-zinc-300 sm:w-40">{c.label}</span>
+                    <span className="h-2 flex-1 bg-white/[0.06]">
+                      <span
+                        className="block h-full bg-gradient-to-r from-[#14b8a6]/50 to-[#2dd4bf]"
+                        style={{ width: `${(c.count / catMax) * 100}%` }}
+                      />
+                    </span>
+                    <span className="w-14 shrink-0 text-right tabular-nums text-zinc-300">{fmt(c.count)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-zinc-400">{ov ? "Belum ada." : "Memuat…"}</p>
+            )}
+          </div>
+          <TopVideos videos={stats?.topVideos || []} />
+        </div>
+      </Fold>
+
+      <Fold title="Hero, push, dan thumbnail" open={Boolean(fold.thumbs)} onToggle={() => toggleFold("thumbs")}>
+        <div className="flex flex-col gap-4">
+          <OwnerHeroCard secret={secret} />
+          <OwnerPushCard secret={secret} />
+          <ThumbMissingCard secret={secret} reloadKey={reloadKey} />
+        </div>
+      </Fold>
+    </div>
+  );
+
+  if (slots) {
+    return (
+      <>
+        {slots.summary ? createPortal(summaryPart, slots.summary) : null}
+        {slots.stats ? createPortal(statsPart, slots.stats) : null}
+        {slots.catalog ? createPortal(catalogPart, slots.catalog) : null}
+      </>
+    );
+  }
+
   return (
     <>
       <AlertStrip
@@ -1373,7 +1632,6 @@ export function OwnerOverview(props: {
         </p>
         {error ? <p className="mt-1 text-sm text-red-300">{error}</p> : null}
       </section>
-
       <Fold title="Grafik kunjungan" hint="24 jam dan 14 hari" open={Boolean(fold.chart)} onToggle={() => toggleFold("chart")}>
         <Chart days={days} hourly={hourly} />
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-300">
@@ -1392,7 +1650,6 @@ export function OwnerOverview(props: {
           ) : null}
         </div>
       </Fold>
-
       <Fold title="Pengunjung dan player" hint="Sumber, perangkat, kesehatan play" open={Boolean(fold.people)} onToggle={() => toggleFold("people")}>
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <div>
@@ -1410,14 +1667,12 @@ export function OwnerOverview(props: {
           {playerCard}
         </div>
       </Fold>
-
       <Fold title="Uang dan status" open={Boolean(fold.money)} onToggle={() => toggleFold("money")}>
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <MoneyCard />
           <StatusCard botOk={botOk} status={ov?.status || null} playerLog={playerLog} />
         </div>
       </Fold>
-
       <Fold title="Upload terbaru" hint="Cari, edit, dan daftar upload" open={Boolean(fold.uploads)} onToggle={() => toggleFold("uploads")}>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="flex w-full flex-1 items-center gap-2 sm:max-w-md">
