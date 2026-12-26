@@ -170,3 +170,64 @@ describe("6. Anti-duplicate paste bot copy diversification", () => {
     }
   });
 });
+
+describe("7. Human admin synopsis copy (no AI-essay phrasing, honest numbered titles)", () => {
+  const banned =
+    /arah ceritanya|menggambarkan arah|nuansa apa yang bakal|sudut pandang|tempo gambar|koleksi dewasa harian|susunan katalog|susunan raknya|sets expectations|what to expect from the title|bayangan jelas|arah klip ini|nama judul|camera angle|framing|cinematograph/i;
+  const storyClaim =
+    /cerita|story|plot|scene|adegan|babak|mood|nuansa|ekspektasi|expectation/i;
+
+  it("detects numbered and placeholder titles but keeps descriptive ones", async () => {
+    const { isGenericCatalogTitle } = await import("../src/lib/synopses/human-synopsis.ts");
+    for (const t of [
+      "Koleksi Videy #6072",
+      "Koleksi Videy #6072 - koleksidrpinguin.com",
+      "Bokep Videy Indo 99",
+      "Video 1234",
+      "Clip #1234",
+      "#6072",
+      "vid123",
+      "new update",
+      "Link Videy Viral Hari Ini #44",
+    ])
+      assert.equal(isGenericCatalogTitle(t), true, t);
+    for (const t of ["Jilbab Selingkuh Full Percakapan", "Chindo Mulus", "Bai Jie Episode 3", "Tudung Mly #5", "SSIS-123"])
+      assert.equal(isGenericCatalogTitle(t), false, t);
+  });
+
+  it("never claims a numbered title describes the story, in id/ms/en, and stays a natural ~45-75 word paragraph", () => {
+    for (const title of ["Koleksi Videy #6072", "Bokep Videy Indo 99"]) {
+      for (const lang of ["id", "ms", "en"]) {
+        const seen = new Set();
+        for (let n = 0; n < 40; n++) {
+          const text = humanSynopsis({ id: "num" + n, title, category: "Videy" }, lang);
+          assert.ok(text, `${lang} ${title}`);
+          assert.doesNotMatch(text, banned, text);
+          assert.doesNotMatch(text, storyClaim, text);
+          assert.doesNotMatch(text, /\n/);
+          const words = text.split(/\s+/).filter(Boolean).length;
+          assert.ok(words >= 40 && words <= 85, `${lang}/${title} ${words}w: ${text}`);
+          seen.add(text);
+        }
+        assert.ok(seen.size >= 8, `expected varied numbered-title prose for ${lang}, got ${seen.size}`);
+      }
+    }
+  });
+
+  it("keeps descriptive titles casual and free of AI-essay phrasing in id/ms/en", () => {
+    for (const title of ["Jilbab Selingkuh Full Percakapan", "Chindo Mulus"]) {
+      for (const lang of ["id", "ms", "en"]) {
+        for (let n = 0; n < 30; n++) {
+          const text = humanSynopsis(
+            { id: "desc" + n, title, category: "Jilbab", duration: n % 2 ? 150 : 900, date: "2026-12-01" },
+            lang,
+          );
+          assert.ok(text.includes(title), text);
+          assert.doesNotMatch(text, banned, text);
+          const words = text.split(/\s+/).filter(Boolean).length;
+          assert.ok(words >= 40 && words <= 90, `${lang}/${title} ${words}w: ${text}`);
+        }
+      }
+    }
+  });
+});

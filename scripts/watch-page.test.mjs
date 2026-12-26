@@ -88,7 +88,7 @@ describe("watch page", () => {
     assert.match(desc, /Contoh/);
     assert.ok(!html.includes(desc));
     // Visible paragraph is the human synopsis template (runtime), not the old compact fallback.
-    assert.match(html, /<p class="text-sm leading-relaxed text-muted">[^<]*“Judul Contoh”[^<]*<\/p>/);
+    assert.match(html, /<p class="text-sm leading-relaxed text-muted text-justify">[^<]*“Judul Contoh”[^<]*<\/p>/);
     assert.doesNotMatch(html, /Tonton “Judul Contoh” dalam koleksi contoh/);
     assert.match(html, /Bagikan/);
     assert.match(html, /1m 0s/);

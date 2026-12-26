@@ -529,7 +529,7 @@ export function WatchPage() {
           </header>
           {related.length ? <RelatedSection related={related} /> : null}
           <div className="max-w-3xl space-y-2 sm:space-y-3">
-            {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
+            {description && <p className="text-sm leading-relaxed text-muted text-justify">{description}</p>}
             <nav aria-label={localText("Kategori dan pencarian")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {(() => {
                 const slug = categorySlugFor(item.category);
