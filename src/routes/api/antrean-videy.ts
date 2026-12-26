@@ -598,7 +598,8 @@ async function ownerList(body: Record<string, unknown>) {
     items: rows.map((r) => ({
       id: r.id,
       num: r.num,
-      title: displayTitle(r.title, r.id, r.num),
+      // Owner-typed titles are shown exactly as saved (a short title is not swapped for the numbered fallback).
+      title: r.title_edited && String(r.title || "").trim() ? String(r.title).trim() : displayTitle(r.title, r.id, r.num),
       caption: r.caption,
       hasCaption: isRealCaption(r.title, r.id) || isRealCaption(r.caption, r.id),
       channel: r.channel,
@@ -623,6 +624,31 @@ function cleanTitleInput(raw: unknown): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 120);
+}
+
+/**
+ * Owner typed a title on an Antrean card: save it on the queue row so a refresh (or another device)
+ * shows it again. Same cleaning as approve (links stripped, max 120). Moderation is not relaxed:
+ * the approve/upload path still runs its title checks, and the yellow "cek dulu" note can only be
+ * added by an edit, never removed.
+ */
+async function ownerSaveTitle(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const id = String(body.id || "").trim();
+  if (!isVideyId(id)) return json({ ok: false, error: "bad_id" }, 400);
+  const title = cleanTitleInput(body.title);
+  if (!title) return json({ ok: false, error: "empty_title" }, 400);
+  const [row] = await queueGet(db, [id]);
+  if (!row) return json({ ok: false, error: "not_in_queue" }, 404);
+  const verdict = classifyCaption(title, { useTitle: true });
+  const flagged = Boolean(row.flagged) || Boolean(verdict.flagged) || Boolean(verdict.blocked);
+  const reason = row.flagged ? row.reason || "" : flagged ? verdict.reason || "judul diubah" : row.reason || "";
+  await db
+    .prepare("update videy_queue set title = ?, title_edited = 1, flagged = ?, reason = ? where id_lc = ?")
+    .bind(title, flagged ? 1 : 0, reason, id.toLowerCase())
+    .run();
+  return json({ ok: true, id: row.id, title, flagged, reason });
 }
 
 async function ownerApprove(body: Record<string, unknown>) {
@@ -978,6 +1004,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
           if (!owner) return json({ ok: false, error: "forbidden" }, 403);
           if (action === "start") return await ownerStart();
           if (action === "list") return await ownerList(body);
+          if (action === "save-title") return await ownerSaveTitle(body);
           if (action === "approve") return await ownerApprove(body);
           if (action === "reject") return await ownerReject(body);
           if (action === "recheck") return await ownerRecheck(body);

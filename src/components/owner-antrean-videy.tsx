@@ -46,6 +46,38 @@ type ListData = {
 
 type Mark = "mati" | "gagal";
 
+/**
+ * Title drafts typed by the owner, kept in this browser's localStorage per Videy id, so a refresh
+ * right after typing never loses them. Each draft is also saved to D1 (action "save-title");
+ * synced = D1 confirmed that exact text. Drafts are removed once the item is approved/rejected.
+ */
+const TITLE_DRAFT_PREFIX = "kdp:antrean-videy:title:";
+type TitleDraft = { t: string; synced: boolean };
+function readTitleDraft(id: string): TitleDraft | null {
+  try {
+    const raw = window.localStorage.getItem(TITLE_DRAFT_PREFIX + id);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { t?: unknown; synced?: unknown };
+    return typeof v?.t === "string" ? { t: v.t, synced: Boolean(v.synced) } : null;
+  } catch {
+    return null;
+  }
+}
+function writeTitleDraft(id: string, t: string, synced: boolean) {
+  try {
+    window.localStorage.setItem(TITLE_DRAFT_PREFIX + id, JSON.stringify({ t, synced: synced ? 1 : 0 }));
+  } catch {
+    /* storage blocked: D1 save still runs */
+  }
+}
+function clearTitleDraft(id: string) {
+  try {
+    window.localStorage.removeItem(TITLE_DRAFT_PREFIX + id);
+  } catch {
+    /* ignore */
+  }
+}
+
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2dd4bf]";
 const CATEGORY_NAME: Record<string, string> = { videy: "Videy", jilbab: "Jilbab", ojol: "Ojol", hotel: "Hotel", selingkuh: "Selingkuh" };
 
@@ -429,6 +461,11 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [view, setView] = useState<"antrean" | "riwayat">("antrean");
   const aliveIds = useRef<Set<string>>(new Set());
   const frameSent = useRef<Set<string>>(new Set());
+  const titlesRef = useRef<Record<string, string>>({});
+  const serverTitles = useRef<Record<string, string>>({});
+  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const savedFlash = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const [titleSave, setTitleSave] = useState<Record<string, "saving" | "saved" | "local" | "error">>({});
 
   const onFrame = useCallback(
     (id: string, ok: boolean, how: "decode" | "error" | "timeout") => {
@@ -470,7 +507,26 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       pageSize.current = d.batchSize;
       setBatch(d.batch);
       setCapDraft(String(d.dailyCap));
-      setTitles(Object.fromEntries(d.items.map((i) => [i.id, i.title])));
+      serverTitles.current = Object.fromEntries(d.items.map((i) => [i.id, i.title]));
+      const merged: Record<string, string> = {};
+      const resend: string[] = [];
+      for (const i of d.items) {
+        const draft = readTitleDraft(i.id);
+        if (draft && !draft.synced && draft.t.trim()) {
+          // Typed here but D1 never confirmed it (refresh right after typing, or save failed): keep it and save again.
+          merged[i.id] = draft.t;
+          if (draft.t.trim() !== i.title) resend.push(i.id);
+          else writeTitleDraft(i.id, draft.t, true);
+        } else {
+          // No draft, or a draft D1 already confirmed: the server copy wins (it may be edited on another device).
+          merged[i.id] = i.title;
+          if (draft && draft.t !== i.title) clearTitleDraft(i.id);
+        }
+      }
+      titlesRef.current = merged;
+      setTitles(merged);
+      setTitleSave({});
+      resend.forEach((id) => void saveTitleRef.current(id));
       // Pre-tick only items without a yellow note; flagged ones must be ticked by hand.
       setSel(new Set(d.items.filter((i) => !i.flagged).map((i) => i.id)));
       setMarks({});
@@ -485,6 +541,80 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   useEffect(() => {
     if (secret) void load(1);
   }, [secret, load]);
+
+  const saveTitleRef = useRef<(id: string) => Promise<void>>(async () => {});
+  const saveTitle = useCallback(
+    async (id: string) => {
+      const timer = saveTimers.current[id];
+      if (timer) clearTimeout(timer);
+      delete saveTimers.current[id];
+      const typed = titlesRef.current[id] ?? "";
+      const title = typed.trim();
+      if (!title) return;
+      if (title === (serverTitles.current[id] ?? "").trim() && readTitleDraft(id)?.synced !== false) {
+        writeTitleDraft(id, typed, true);
+        return;
+      }
+      setTitleSave((m) => ({ ...m, [id]: "saving" }));
+      const d = await call<{ ok?: boolean; title?: string; flagged?: boolean; reason?: string; error?: string }>(secret, {
+        action: "save-title",
+        id,
+        title,
+      });
+      if (d?.ok && typeof d.title === "string") {
+        serverTitles.current[id] = d.title;
+        const current = titlesRef.current[id] ?? "";
+        // Only mark synced if nothing newer was typed while the request was running.
+        if (current.trim() === title) {
+          writeTitleDraft(id, d.title, true);
+          if (current !== d.title) {
+            titlesRef.current = { ...titlesRef.current, [id]: d.title };
+            setTitles((t) => ({ ...t, [id]: d.title as string }));
+          }
+        }
+        if (d.flagged) setItems((cur) => cur.map((it) => (it.id === id && !it.flagged ? { ...it, flagged: true, reason: d.reason || it.reason } : it)));
+        setTitleSave((m) => ({ ...m, [id]: "saved" }));
+        if (savedFlash.current[id]) clearTimeout(savedFlash.current[id]);
+        savedFlash.current[id] = setTimeout(() => {
+          setTitleSave((m) => {
+            if (m[id] !== "saved") return m;
+            const next = { ...m };
+            delete next[id];
+            return next;
+          });
+        }, 2000);
+        return;
+      }
+      // Item already approved/rejected elsewhere: drop the stale draft.
+      if (d?.error === "not_in_queue") clearTitleDraft(id);
+      // Otherwise the draft stays unsynced in localStorage and is retried on the next load.
+      setTitleSave((m) => ({ ...m, [id]: d?.error === "not_in_queue" ? "error" : "local" }));
+    },
+    [secret],
+  );
+
+  saveTitleRef.current = saveTitle;
+
+  function editTitle(id: string, value: string) {
+    titlesRef.current = { ...titlesRef.current, [id]: value };
+    writeTitleDraft(id, value, false);
+    setTitles((t) => ({ ...t, [id]: value }));
+    setTitleSave((m) => ({ ...m, [id]: "local" }));
+    if (saveTimers.current[id]) clearTimeout(saveTimers.current[id]);
+    saveTimers.current[id] = setTimeout(() => void saveTitle(id), 600);
+  }
+
+  // Leaving the page: push any draft still waiting on its debounce to D1.
+  useEffect(() => {
+    const flush = () => {
+      Object.keys(saveTimers.current).forEach((id) => void saveTitle(id));
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [saveTitle]);
 
   const live = useMemo(() => items.filter((i) => !marks[i.id] || marks[i.id] === "gagal"), [items, marks]);
   const selectable = useMemo(() => live.filter((i) => !i.flagged), [live]);
@@ -548,6 +678,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         }
       }
     }
+    doneIds.forEach((id) => clearTitleDraft(id));
     setMarks(nextMarks);
     setItemReasons(reasons);
     setItems((cur) => cur.filter((it) => !doneIds.has(it.id)));
@@ -575,6 +706,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       removed += Number(d.removed) || 0;
     }
     const gone = new Set(ids);
+    ids.forEach((id) => clearTitleDraft(id));
     setItems((cur) => cur.filter((it) => !gone.has(it.id)));
     setSel(new Set());
     setData((d) => (d ? { ...d, pending: Math.max(0, d.pending - removed) } : d));
@@ -778,14 +910,44 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                 ) : null}
               </div>
               <div className="flex flex-1 flex-col gap-2 p-2.5">
-                <input
-                  value={titles[it.id] ?? it.title}
-                  onChange={(e) => setTitles((t) => ({ ...t, [it.id]: e.target.value }))}
-                  disabled={dead}
-                  maxLength={120}
-                  aria-label="Judul"
-                  className="w-full rounded-lg border border-white/10 bg-[#1a1a1e] px-2.5 py-1.5 text-[13px] font-medium text-zinc-50 outline-none focus:border-[#2dd4bf]/60"
-                />
+                <div className="flex items-stretch gap-1.5">
+                  <input
+                    value={titles[it.id] ?? it.title}
+                    onChange={(e) => editTitle(it.id, e.target.value)}
+                    onBlur={() => void saveTitle(it.id)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void saveTitle(it.id);
+                      e.currentTarget.blur();
+                    }}
+                    disabled={dead}
+                    maxLength={120}
+                    enterKeyHint="done"
+                    aria-label="Judul"
+                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#1a1a1e] px-2.5 py-1.5 text-[13px] font-medium text-zinc-50 outline-none focus:border-[#2dd4bf]/60"
+                  />
+                  <button
+                    type="button"
+                    disabled={dead || !(titles[it.id] ?? it.title).trim()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void saveTitle(it.id)}
+                    aria-label={"Simpan judul " + it.id}
+                    className={"shrink-0 whitespace-nowrap rounded-lg border px-2 text-[11px] font-semibold transition disabled:opacity-40 sm:px-2.5 sm:text-[12px] " + focusRing + " " + (
+                      titleSave[it.id] === "saved"
+                        ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-200"
+                        : "border-[#2dd4bf]/40 bg-[#2dd4bf]/10 text-[#5eead4] hover:bg-[#2dd4bf]/20"
+                    )}
+                  >
+                    {titleSave[it.id] === "saved" ? "✓ Tersimpan" : titleSave[it.id] === "saving" ? "Menyimpan…" : "Simpan Judul"}
+                  </button>
+                </div>
+                {titleSave[it.id] === "local" ? (
+                  <p className="text-[11px] text-zinc-500">Tersimpan di HP/browser ini, belum di server.</p>
+                ) : titleSave[it.id] === "error" ? (
+                  <p className="text-[11px] text-red-300">Video ini sudah tidak ada di antrean.</p>
+                ) : null}
                 <p className="truncate font-mono text-[11px] text-zinc-500">{it.id}</p>
                 {it.flagged ? <p className="text-[11px] leading-snug text-amber-200/90">Cek dulu: judul mengandung kata sensitif ({it.reason})</p> : null}
                 {mark === "gagal" ? <p className="text-[11px] text-red-300">{itemReasons[it.id] || "Belum bisa dipastikan, coba lagi"}</p> : null}

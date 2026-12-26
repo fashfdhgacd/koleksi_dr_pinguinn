@@ -100,6 +100,8 @@ async function migrateSeen(db: D1DatabaseLike) {
   const qinfo = await db.prepare("pragma table_info(videy_queue)").all<{ name: string }>();
   const qnames = new Set((qinfo.results || []).map((r) => r.name));
   if (!qnames.has("gay")) await db.prepare("alter table videy_queue add column gay integer not null default 0").run();
+  // 1 = the owner typed this title in /pemilik; list shows it as typed (no numbered-fallback swap).
+  if (!qnames.has("title_edited")) await db.prepare("alter table videy_queue add column title_edited integer not null default 0").run();
 }
 
 export type QueueRow = {
@@ -115,6 +117,7 @@ export type QueueRow = {
   flagged: number;
   reason: string;
   gay: number;
+  title_edited?: number;
 };
 
 export async function getDailyCap(db: D1DatabaseLike): Promise<number> {
@@ -357,7 +360,7 @@ export async function queueRows(db: D1DatabaseLike, offset: number, limit: numbe
   const res = await db
     .prepare(
       `select id, num, title, coalesce(caption,'') as caption, coalesce(channel,'') as channel, coalesce(post_id,0) as post_id,
-              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason, coalesce(gay,0) as gay
+              coalesce(posted_at,0) as posted_at, added_at, coalesce(category,'videy') as category, flagged, coalesce(reason,'') as reason, coalesce(gay,0) as gay, coalesce(title_edited,0) as title_edited
        from videy_queue
        order by case
          when coalesce(gay,0) = 1 then 2
