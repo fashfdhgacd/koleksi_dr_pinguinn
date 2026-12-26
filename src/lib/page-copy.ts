@@ -173,8 +173,8 @@ const collectionNames: Record<string, [string, string]> = {
     "Drama AI Tiongkok"
   ],
   "awek-rempit-melayu": [
-    "Awek rempit dan couple Melayu",
-    "Awek rempit dan couple Melayu"
+    "Bokep Awek Rempit dan Malay Rempit",
+    "Bokep Awek Rempit dan Malay Rempit"
   ]
 };
 
@@ -185,9 +185,9 @@ const collectionNames: Record<string, [string, string]> = {
  */
 const collectionIntros: Record<string, [string, string]> = {
   "awek-rempit-melayu": [
-    "Awek rempit dan couple Melayu yang merakam sendiri, termasuk yang main dalam kereta, dikumpulkan di satu senarai. Tajuk disusun ikut jumlah tontonan, jadi yang paling popular berada di atas. Semua yang dipaparkan ialah dewasa 18+."
+    "Kalau anda cari bokep awek rempit atau bokep Malay rempit, video yang tajuknya menyebut rempit ada di depan senarai ini. Selepas itu ada awek Melayu lain dan couple Melayu, termasuk yang main dalam kereta. Semua yang dipaparkan ialah dewasa 18+."
     ,
-    "Awek rempit dan couple Melayu yang merekam sendiri, termasuk yang main di dalam mobil, dikumpulkan dalam satu daftar. Judul diurutkan dari jumlah tayangan, jadi yang paling populer ada di atas. Semua yang tampil sudah dewasa 18+."
+    "Kalau kamu mencari bokep awek rempit atau bokep Malay rempit, video yang judulnya menyebut rempit ada di depan daftar ini. Setelah itu ada awek Melayu lain dan couple Melayu, termasuk yang main di dalam mobil. Semua yang tampil sudah dewasa 18+."
   ],
   "malaysian-hijab": [
     "Video Melayu tudung dan bertudung, daripada awek tudung yang melancap hingga rakaman pasangan dewasa. Senarai ini hanya memuatkan tajuk yang memang bertudung atau berhijab, disusun ikut jumlah tontonan. Semua yang dipaparkan ialah dewasa 18+."

@@ -332,12 +332,12 @@ export const EN_LANDINGS: EnLandingDef[] = [
     slug: "awek-rempit-melayu",
     match:
       /^(?![\s\S]*\b(?:teen-18|college-18|adik|adek)\b)(?=[\s\S]*(?:\b(?:awek|rempit)\b|\bcouple\s+melayu\b|\bmelayu\s+couple\b))/i,
-    h1: "Malay Awek Rempit and Couple Videos",
-    title: "Malay Awek Rempit & Couple Videos",
+    h1: "Bokep Awek Rempit and Malay Couple Videos",
+    title: "Bokep Awek Rempit & Malay Rempit Videos",
     description:
-      "Malay awek and rempit videos plus Malay couple clips, including couples filmed in the car. Sorted by views. 18+ only.",
+      "Bokep awek rempit and Malay rempit videos first, then other Malay awek clips and Malay couples, including couples filmed in the car. 18+ only.",
     intro:
-      "Malay viewers look for awek rempit and couple Melayu clips, so this list keeps titles about Malay awek, rempit riders and adult Malay couples, some recorded in the car. It is narrower than the general Malay collection and sorted by views. Everyone shown is an adult, and each video plays in the browser.",
+      "Malay viewers search for bokep awek rempit and Malay rempit clips, so the videos whose titles say rempit are listed first here. After those come other Malay awek clips and adult Malay couples, some recorded in the car. This list is narrower than the general Malay collection, and everyone shown is an adult.",
   },
 ];
 

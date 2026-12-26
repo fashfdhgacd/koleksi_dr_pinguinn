@@ -57,6 +57,13 @@ function cardsForAllEn(
   for (const def of EN_LANDINGS) {
     const rows = buckets.get(def.slug) || [];
     rows.sort((a, b) => (b.card.views || 0) - (a.card.views || 0) || a.i - b.i);
+    // 2026-12-27 GSC 28 d: the Malay rempit searches ("bokep awek rempit" 21 imp pos 8.3,
+    // "malay bokep rempit" 21 imp pos 7.4, "awek rempit bokep" 19 imp pos 8.2) landed on one watch
+    // page, while this collection's first page was all tudung/couple clips sorted by views and the
+    // rempit titles sat on page 2. Put titles that actually say "rempit" first.
+    if (def.slug === "awek-rempit-melayu") {
+      rows.sort((a, b) => Number(/\brempit\b/i.test(b.card.title || "")) - Number(/\brempit\b/i.test(a.card.title || "")));
+    }
     out.set(def.slug, rows.map((r) => r.card));
   }
   memo.set(items, out);
