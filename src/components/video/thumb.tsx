@@ -153,6 +153,7 @@ export function VideoThumb({
       <img
         src={FALLBACK_POSTER}
         alt={alt}
+        title={alt}
         width={320}
         height={catalog ? 200 : 180}
         loading="lazy"
@@ -172,6 +173,7 @@ export function VideoThumb({
       ref={imgRef}
       src={poster ? FALLBACK_POSTER : current}
       alt={alt}
+      title={alt}
       width={320}
       height={catalog ? 200 : 180}
       loading={eager || warm ? "eager" : "lazy"}

@@ -59,12 +59,14 @@ import { Route as ApiVideyHitRouteImport } from './routes/api/videy-hit'
 import { Route as ApiVideySuggestRouteImport } from './routes/api/videy-suggest'
 import { Route as CariIndexRouteImport } from './routes/cari.index'
 import { Route as CariSlugRouteImport } from './routes/cari.$slug'
+import { Route as DurasiBucketRouteImport } from './routes/durasi.$bucket'
 import { Route as EnIndexRouteImport } from './routes/en.index'
 import { Route as EnSlugRouteImport } from './routes/en.$slug'
 import { Route as HalamanPageRouteImport } from './routes/halaman.$page'
 import { Route as KategoriIndexRouteImport } from './routes/kategori.index'
 import { Route as KategoriSlugRouteImport } from './routes/kategori.$slug'
 import { Route as OgIdRouteImport } from './routes/og.$id'
+import { Route as TerbaikMonthRouteImport } from './routes/terbaik.$month'
 import { Route as ThumbIdRouteImport } from './routes/thumb.$id'
 import { Route as VIdRouteImport } from './routes/v.$id'
 import { Route as WatchIdRouteImport } from './routes/watch.$id'
@@ -75,6 +77,8 @@ import { Route as ApiAnalyticsTrackRouteImport } from './routes/api/analytics.tr
 import { Route as ApiSatelitCatalogBlocklistDotjsonRouteImport } from './routes/api/satelit/catalog-blocklist[.]json'
 import { Route as ApiSatelitCatalogDotjsonRouteImport } from './routes/api/satelit/catalog[.]json'
 import { Route as ApiSatelitConfigDotjsonRouteImport } from './routes/api/satelit/config[.]json'
+import { Route as EnBestMonthRouteImport } from './routes/en.best.$month'
+import { Route as EnDurationBucketRouteImport } from './routes/en.duration.$bucket'
 import { Route as WatchIdSlugRouteImport } from './routes/watch.$id.$slug'
 import { Route as CariSlugHalamanPageRouteImport } from './routes/cari.$slug.halaman.$page'
 import { Route as EnSlugHalamanPageRouteImport } from './routes/en.$slug.halaman.$page'
@@ -330,6 +334,11 @@ const CariSlugRoute = CariSlugRouteImport.update({
   path: '/cari/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DurasiBucketRoute = DurasiBucketRouteImport.update({
+  id: '/durasi/$bucket',
+  path: '/durasi/$bucket',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EnIndexRoute = EnIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -358,6 +367,11 @@ const KategoriSlugRoute = KategoriSlugRouteImport.update({
 const OgIdRoute = OgIdRouteImport.update({
   id: '/og/$id',
   path: '/og/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerbaikMonthRoute = TerbaikMonthRouteImport.update({
+  id: '/terbaik/$month',
+  path: '/terbaik/$month',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThumbIdRoute = ThumbIdRouteImport.update({
@@ -411,6 +425,16 @@ const ApiSatelitConfigDotjsonRoute = ApiSatelitConfigDotjsonRouteImport.update({
   id: '/api/satelit/config.json',
   path: '/api/satelit/config.json',
   getParentRoute: () => rootRouteImport,
+} as any)
+const EnBestMonthRoute = EnBestMonthRouteImport.update({
+  id: '/best/$month',
+  path: '/best/$month',
+  getParentRoute: () => EnRoute,
+} as any)
+const EnDurationBucketRoute = EnDurationBucketRouteImport.update({
+  id: '/duration/$bucket',
+  path: '/duration/$bucket',
+  getParentRoute: () => EnRoute,
 } as any)
 const WatchIdSlugRoute = WatchIdSlugRouteImport.update({
   id: '/$slug',
@@ -483,10 +507,12 @@ export interface FileRoutesByFullPath {
   '/api/videy-hit': typeof ApiVideyHitRoute
   '/api/videy-suggest': typeof ApiVideySuggestRoute
   '/cari/$slug': typeof CariSlugRouteWithChildren
+  '/durasi/$bucket': typeof DurasiBucketRoute
   '/en/$slug': typeof EnSlugRouteWithChildren
   '/halaman/$page': typeof HalamanPageRoute
   '/kategori/$slug': typeof KategoriSlugRouteWithChildren
   '/og/$id': typeof OgIdRoute
+  '/terbaik/$month': typeof TerbaikMonthRoute
   '/thumb/$id': typeof ThumbIdRoute
   '/v/$id': typeof VIdRoute
   '/watch/$id': typeof WatchIdRouteWithChildren
@@ -500,6 +526,8 @@ export interface FileRoutesByFullPath {
   '/api/satelit/catalog-blocklist.json': typeof ApiSatelitCatalogBlocklistDotjsonRoute
   '/api/satelit/catalog.json': typeof ApiSatelitCatalogDotjsonRoute
   '/api/satelit/config.json': typeof ApiSatelitConfigDotjsonRoute
+  '/en/best/$month': typeof EnBestMonthRoute
+  '/en/duration/$bucket': typeof EnDurationBucketRoute
   '/watch/$id/$slug': typeof WatchIdSlugRoute
   '/cari/$slug/halaman/$page': typeof CariSlugHalamanPageRoute
   '/en/$slug/halaman/$page': typeof EnSlugHalamanPageRoute
@@ -553,10 +581,12 @@ export interface FileRoutesByTo {
   '/api/videy-hit': typeof ApiVideyHitRoute
   '/api/videy-suggest': typeof ApiVideySuggestRoute
   '/cari/$slug': typeof CariSlugRouteWithChildren
+  '/durasi/$bucket': typeof DurasiBucketRoute
   '/en/$slug': typeof EnSlugRouteWithChildren
   '/halaman/$page': typeof HalamanPageRoute
   '/kategori/$slug': typeof KategoriSlugRouteWithChildren
   '/og/$id': typeof OgIdRoute
+  '/terbaik/$month': typeof TerbaikMonthRoute
   '/thumb/$id': typeof ThumbIdRoute
   '/v/$id': typeof VIdRoute
   '/watch/$id': typeof WatchIdRouteWithChildren
@@ -570,6 +600,8 @@ export interface FileRoutesByTo {
   '/api/satelit/catalog-blocklist.json': typeof ApiSatelitCatalogBlocklistDotjsonRoute
   '/api/satelit/catalog.json': typeof ApiSatelitCatalogDotjsonRoute
   '/api/satelit/config.json': typeof ApiSatelitConfigDotjsonRoute
+  '/en/best/$month': typeof EnBestMonthRoute
+  '/en/duration/$bucket': typeof EnDurationBucketRoute
   '/watch/$id/$slug': typeof WatchIdSlugRoute
   '/cari/$slug/halaman/$page': typeof CariSlugHalamanPageRoute
   '/en/$slug/halaman/$page': typeof EnSlugHalamanPageRoute
@@ -626,10 +658,12 @@ export interface FileRoutesById {
   '/api/videy-hit': typeof ApiVideyHitRoute
   '/api/videy-suggest': typeof ApiVideySuggestRoute
   '/cari/$slug': typeof CariSlugRouteWithChildren
+  '/durasi/$bucket': typeof DurasiBucketRoute
   '/en/$slug': typeof EnSlugRouteWithChildren
   '/halaman/$page': typeof HalamanPageRoute
   '/kategori/$slug': typeof KategoriSlugRouteWithChildren
   '/og/$id': typeof OgIdRoute
+  '/terbaik/$month': typeof TerbaikMonthRoute
   '/thumb/$id': typeof ThumbIdRoute
   '/v/$id': typeof VIdRoute
   '/watch/$id': typeof WatchIdRouteWithChildren
@@ -643,6 +677,8 @@ export interface FileRoutesById {
   '/api/satelit/catalog-blocklist.json': typeof ApiSatelitCatalogBlocklistDotjsonRoute
   '/api/satelit/catalog.json': typeof ApiSatelitCatalogDotjsonRoute
   '/api/satelit/config.json': typeof ApiSatelitConfigDotjsonRoute
+  '/en/best/$month': typeof EnBestMonthRoute
+  '/en/duration/$bucket': typeof EnDurationBucketRoute
   '/watch/$id/$slug': typeof WatchIdSlugRoute
   '/cari/$slug/halaman/$page': typeof CariSlugHalamanPageRoute
   '/en/$slug/halaman/$page': typeof EnSlugHalamanPageRoute
@@ -700,10 +736,12 @@ export interface FileRouteTypes {
     | '/api/videy-hit'
     | '/api/videy-suggest'
     | '/cari/$slug'
+    | '/durasi/$bucket'
     | '/en/$slug'
     | '/halaman/$page'
     | '/kategori/$slug'
     | '/og/$id'
+    | '/terbaik/$month'
     | '/thumb/$id'
     | '/v/$id'
     | '/watch/$id'
@@ -717,6 +755,8 @@ export interface FileRouteTypes {
     | '/api/satelit/catalog-blocklist.json'
     | '/api/satelit/catalog.json'
     | '/api/satelit/config.json'
+    | '/en/best/$month'
+    | '/en/duration/$bucket'
     | '/watch/$id/$slug'
     | '/cari/$slug/halaman/$page'
     | '/en/$slug/halaman/$page'
@@ -770,10 +810,12 @@ export interface FileRouteTypes {
     | '/api/videy-hit'
     | '/api/videy-suggest'
     | '/cari/$slug'
+    | '/durasi/$bucket'
     | '/en/$slug'
     | '/halaman/$page'
     | '/kategori/$slug'
     | '/og/$id'
+    | '/terbaik/$month'
     | '/thumb/$id'
     | '/v/$id'
     | '/watch/$id'
@@ -787,6 +829,8 @@ export interface FileRouteTypes {
     | '/api/satelit/catalog-blocklist.json'
     | '/api/satelit/catalog.json'
     | '/api/satelit/config.json'
+    | '/en/best/$month'
+    | '/en/duration/$bucket'
     | '/watch/$id/$slug'
     | '/cari/$slug/halaman/$page'
     | '/en/$slug/halaman/$page'
@@ -842,10 +886,12 @@ export interface FileRouteTypes {
     | '/api/videy-hit'
     | '/api/videy-suggest'
     | '/cari/$slug'
+    | '/durasi/$bucket'
     | '/en/$slug'
     | '/halaman/$page'
     | '/kategori/$slug'
     | '/og/$id'
+    | '/terbaik/$month'
     | '/thumb/$id'
     | '/v/$id'
     | '/watch/$id'
@@ -859,6 +905,8 @@ export interface FileRouteTypes {
     | '/api/satelit/catalog-blocklist.json'
     | '/api/satelit/catalog.json'
     | '/api/satelit/config.json'
+    | '/en/best/$month'
+    | '/en/duration/$bucket'
     | '/watch/$id/$slug'
     | '/cari/$slug/halaman/$page'
     | '/en/$slug/halaman/$page'
@@ -915,8 +963,10 @@ export interface RootRouteChildren {
   ApiVideyHitRoute: typeof ApiVideyHitRoute
   ApiVideySuggestRoute: typeof ApiVideySuggestRoute
   CariSlugRoute: typeof CariSlugRouteWithChildren
+  DurasiBucketRoute: typeof DurasiBucketRoute
   HalamanPageRoute: typeof HalamanPageRoute
   OgIdRoute: typeof OgIdRoute
+  TerbaikMonthRoute: typeof TerbaikMonthRoute
   ThumbIdRoute: typeof ThumbIdRoute
   VIdRoute: typeof VIdRoute
   WatchIdRoute: typeof WatchIdRouteWithChildren
@@ -1282,6 +1332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CariSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/durasi/$bucket': {
+      id: '/durasi/$bucket'
+      path: '/durasi/$bucket'
+      fullPath: '/durasi/$bucket'
+      preLoaderRoute: typeof DurasiBucketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/en/': {
       id: '/en/'
       path: '/'
@@ -1322,6 +1379,13 @@ declare module '@tanstack/react-router' {
       path: '/og/$id'
       fullPath: '/og/$id'
       preLoaderRoute: typeof OgIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terbaik/$month': {
+      id: '/terbaik/$month'
+      path: '/terbaik/$month'
+      fullPath: '/terbaik/$month'
+      preLoaderRoute: typeof TerbaikMonthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/thumb/$id': {
@@ -1394,6 +1458,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSatelitConfigDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/en/best/$month': {
+      id: '/en/best/$month'
+      path: '/best/$month'
+      fullPath: '/en/best/$month'
+      preLoaderRoute: typeof EnBestMonthRouteImport
+      parentRoute: typeof EnRoute
+    }
+    '/en/duration/$bucket': {
+      id: '/en/duration/$bucket'
+      path: '/duration/$bucket'
+      fullPath: '/en/duration/$bucket'
+      preLoaderRoute: typeof EnDurationBucketRouteImport
+      parentRoute: typeof EnRoute
+    }
     '/watch/$id/$slug': {
       id: '/watch/$id/$slug'
       path: '/$slug'
@@ -1439,11 +1517,15 @@ const EnSlugRouteWithChildren =
 interface EnRouteChildren {
   EnSlugRoute: typeof EnSlugRouteWithChildren
   EnIndexRoute: typeof EnIndexRoute
+  EnBestMonthRoute: typeof EnBestMonthRoute
+  EnDurationBucketRoute: typeof EnDurationBucketRoute
 }
 
 const EnRouteChildren: EnRouteChildren = {
   EnSlugRoute: EnSlugRouteWithChildren,
   EnIndexRoute: EnIndexRoute,
+  EnBestMonthRoute: EnBestMonthRoute,
+  EnDurationBucketRoute: EnDurationBucketRoute,
 }
 
 const EnRouteWithChildren = EnRoute._addFileChildren(EnRouteChildren)
@@ -1547,8 +1629,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVideyHitRoute: ApiVideyHitRoute,
   ApiVideySuggestRoute: ApiVideySuggestRoute,
   CariSlugRoute: CariSlugRouteWithChildren,
+  DurasiBucketRoute: DurasiBucketRoute,
   HalamanPageRoute: HalamanPageRoute,
   OgIdRoute: OgIdRoute,
+  TerbaikMonthRoute: TerbaikMonthRoute,
   ThumbIdRoute: ThumbIdRoute,
   VIdRoute: VIdRoute,
   WatchIdRoute: WatchIdRouteWithChildren,

@@ -122,6 +122,7 @@ export const Route = createFileRoute("/watch/$id")({
             category: watchSynopsisCategory(findCategory(item.category)?.label || item.category, language),
             duration: item.duration,
             date: item.uploadDate,
+            source: item.creator,
           },
           language,
         );

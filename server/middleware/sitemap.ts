@@ -18,6 +18,8 @@ import { STATIC_PAGE_LASTMOD } from "../../src/lib/catalog/lastmod.js";
 import { listSitemapWatchEntries } from "../../src/lib/catalog/sitemap-entries";
 import { SITE_ORIGIN, publicWatchDescription, structuredVideoName, seoVideoThumbnail } from "../../src/lib/seo";
 import { formatVideoSitemapXml, sitemapVideoLocs, videoSitemapTags } from "../../src/lib/catalog/video-sitemap-tags";
+import { formatWatchUrlEntries, formatImageSitemapXml } from "../../src/lib/catalog/sitemap-format";
+import { DURATION_HUBS, rollingHubMonths } from "../../src/lib/catalog/seo-hubs-meta";
 
 interface SitemapEvent {
   url: URL;
@@ -132,6 +134,20 @@ function pageEntries(
   for (const landing of enLandings) {
     out.push(urlEntry(`${SITE_ORIGIN}${enHref(landing.slug, 1)}`, { changefreq: "daily", priority: "0.6" }));
   }
+  // Programmatic Duration & Auto-Rolling Monthly Best-Of hubs (/ms & /en)
+  const [curMonth, prevMonth] = rollingHubMonths();
+  for (const hubPath of [
+    DURATION_HUBS.long.msPath,
+    DURATION_HUBS.short.msPath,
+    DURATION_HUBS.long.enPath,
+    DURATION_HUBS.short.enPath,
+    `/ms/terbaik/${curMonth}`,
+    `/en/best/${curMonth}`,
+    `/ms/terbaik/${prevMonth}`,
+    `/en/best/${prevMonth}`,
+  ]) {
+    out.push(urlEntry(`${SITE_ORIGIN}${hubPath}`, { changefreq: "daily", priority: "0.7", lastmod: mods.all }));
+  }
   for (const path of LEGAL_PATHS) {
     out.push(urlEntry(`${SITE_ORIGIN}${path}`, { changefreq: "monthly", priority: "0.3", lastmod: STATIC_PAGE_LASTMOD[path] }));
   }
@@ -173,14 +189,9 @@ function watchEntries(
   start: number,
   end: number,
 ): string[] {
-  return entries.slice(start, end).map((item) => {
-    const base = urlEntry(SITE_ORIGIN + watchPath(item.id, item.title), {
-      changefreq: "weekly",
-      priority: "0.6",
-      lastmod: item.lastmod,
-    });
-    return base.replace(/\n  <\/url>$/, `\n${videoBlock(item)}\n  </url>`);
-  });
+  return entries.slice(start, end).flatMap((item) =>
+    formatWatchUrlEntries(item, SITE_ORIGIN, seoVideoThumbnail(item.id, item.thumbnail)),
+  );
 }
 
 function localizedEntries(entries: string[], indexableCollections?: Set<string>) {
@@ -205,7 +216,11 @@ function localizedEntries(entries: string[], indexableCollections?: Set<string>)
 }
 
 function wrapUrlset(body: string[], indexableCollections?: Set<string>): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${localizedEntries(body, indexableCollections).join("\n")}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${localizedEntries(body, indexableCollections).join("\n")}\n</urlset>\n`;
+}
+
+function wrapWatchUrlset(body: string[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${body.join("\n")}\n</urlset>\n`;
 }
 
 function wrapIndex(locs: Array<{ loc: string; lastmod?: string }>): string {
@@ -267,7 +282,7 @@ async function buildWatchXml(chunkIndex?: number): Promise<{ xml: string; total:
   const start = idx * WATCH_CHUNK;
   const end = Math.min(entries.length, start + WATCH_CHUNK);
   return {
-    xml: wrapUrlset(watchEntries(entries, start, end)),
+    xml: wrapWatchUrlset(watchEntries(entries, start, end)),
     total: entries.length,
     chunks,
   };
@@ -279,12 +294,18 @@ function maxLastmod(list: Array<{ lastmod?: string }>): string | undefined {
   return best;
 }
 
+async function buildImagesXml(): Promise<string> {
+  const entries = (await listSitemapWatchEntries()).slice(0, WATCH_CHUNK);
+  return formatImageSitemapXml(entries, SITE_ORIGIN, (item) => seoVideoThumbnail(item.id, item.thumbnail));
+}
+
 async function buildRootXml(): Promise<string> {
-  // Always a sitemap index: pages + watch chunks of ≤1000 URLs, ordered by popularity.
+  // Always a sitemap index: pages + images + watch chunks of ≤1000 URLs, ordered by popularity.
   const entries = await listSitemapWatchEntries();
   const watchChunks = Math.max(1, Math.ceil(Math.max(entries.length, 1) / WATCH_CHUNK));
   const locs: Array<{ loc: string; lastmod?: string }> = [
     { loc: `${SITE_ORIGIN}/sitemap-pages.xml`, lastmod: maxLastmod(entries) },
+    { loc: `${SITE_ORIGIN}/sitemap-images.xml`, lastmod: maxLastmod(entries.slice(0, WATCH_CHUNK)) },
   ];
   for (let i = 1; i <= watchChunks; i++) {
     const slice = entries.slice((i - 1) * WATCH_CHUNK, i * WATCH_CHUNK);
@@ -309,9 +330,10 @@ export default async function sitemapMiddleware(
   const path = event.url.pathname;
   const isRoot = path === "/sitemap.xml";
   const isPages = path === "/sitemap-pages.xml";
+  const isImages = path === "/sitemap-images.xml";
   const isWatch = path === "/sitemap-watch.xml";
   const watchChunkMatch = path.match(/^\/sitemap-watch-(\d+)\.xml$/);
-  if (!isRoot && !isPages && !isWatch && !watchChunkMatch) return next();
+  if (!isRoot && !isPages && !isImages && !isWatch && !watchChunkMatch) return next();
 
   // Edge cache (Cache API, per colo, 1 jam): bots hitting the sitemap don't rebuild it each time.
   const edge = edgeCache();
@@ -320,7 +342,7 @@ export default async function sitemapMiddleware(
   // The deploy version is part of the key, so a deploy (canonical/URL change, new uploads) never serves
   // the previous build's sitemap for up to an hour (seen after #390: stale /id URLs).
   const version = edge ? await deployVersionId() : null;
-  const key = new Request(`${SITE_ORIGIN}${path}?f=slug1${version ? `&v=${version}` : ""}`);
+  const key = new Request(`${SITE_ORIGIN}${path}?f=slug2${version ? `&v=${version}` : ""}`);
   if (edge) {
     const hit = await edge.match(key).catch(() => undefined);
     if (hit) {
@@ -338,6 +360,7 @@ export default async function sitemapMiddleware(
   try {
     let xml: string;
     if (isPages) xml = await buildPagesXml();
+    else if (isImages) xml = await buildImagesXml();
     else if (isWatch) xml = (await buildWatchXml(0)).xml;
     else if (watchChunkMatch) {
       const n = Number(watchChunkMatch[1]);

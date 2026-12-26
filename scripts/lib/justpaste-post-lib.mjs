@@ -52,25 +52,29 @@ export function decodeEntities(s = "") {
     .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
 }
 
-/** /watch/<id>[/<slug>] entries (not /ms|/en copies) of a sitemap-watch-N.xml: [{id,title,date,category,slug}]. */
+/** Watch entries of a sitemap-watch-N.xml: [{id,title,date,category,slug}]. Deduplicates by id, preferring /watch/<id> when present. */
 export function parseWatchSitemap(xml = "") {
-  const out = [];
-  const re = /<url>\s*<loc>https:\/\/koleksidrpinguin\.com\/watch\/([^<?#/]+)(?:\/([a-z0-9-]+))?<\/loc>([\s\S]*?)<\/url>/g;
+  const byId = new Map();
+  const re = /<url>\s*<loc>https:\/\/koleksidrpinguin\.com(?:\/(ms|en))?\/watch\/([^<?#/]+)(?:\/([a-z0-9-]+))?<\/loc>([\s\S]*?)<\/url>/g;
   for (const m of String(xml).matchAll(re)) {
-    const body = m[3];
+    const locale = m[1] || "id";
+    const body = m[4];
     const get = (tag) => (body.match(new RegExp(`<${tag}>([^<]*)</${tag}>`)) || [])[1] || "";
-    const id = decodeURIComponent(m[1]);
+    const id = decodeURIComponent(m[2]);
     const title = decodeEntities(get("video:title")).trim();
     if (!id || !title) continue;
-    out.push({
+    const prev = byId.get(id);
+    if (prev && prev._locale === "id") continue;
+    byId.set(id, {
       id,
       title,
       date: get("video:publication_date").slice(0, 10) || get("lastmod").slice(0, 10),
       category: decodeEntities((body.match(/<video:tag>([^<]*)</) || [])[1] || ""),
-      slug: m[2] || "",
+      slug: m[3] || "",
+      _locale: locale,
     });
   }
-  return out;
+  return [...byId.values()].map(({ _locale, ...rest }) => rest);
 }
 
 // ---- Safety: nothing minor-like, family, non-consent or leak-like is ever auto-posted ----------

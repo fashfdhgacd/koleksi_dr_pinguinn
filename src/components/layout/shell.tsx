@@ -1,4 +1,5 @@
-import { usePublicText } from "@/lib/public-ui";
+import { usePublicLanguage, usePublicText } from "@/lib/public-ui";
+import { rollingHubMonths } from "@/lib/catalog/seo-hubs-meta";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { AgeGate } from "@/components/age-gate";
@@ -15,6 +16,8 @@ export function Shell({
   category?: string;
 }) {
   const localText = usePublicText();
+  const language = usePublicLanguage();
+  const [curMonth] = rollingHubMonths();
   return (
     <AgeGate>
       <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -69,6 +72,15 @@ export function Shell({
                 <Link to="/teman" className="hover:text-white hover:underline">
                   {localText("Teman")}
                 </Link>
+                <a href={language === "en" ? "/en/duration/long-videos" : "/ms/durasi/panjang"} className="hover:text-white hover:underline">
+                  {language === "en" ? "Long Videos" : localText("Durasi Panjang")}
+                </a>
+                <a href={language === "en" ? "/en/duration/short-clips" : "/ms/durasi/ringkas"} className="hover:text-white hover:underline">
+                  {language === "en" ? "Short Clips" : localText("Klip Ringkas")}
+                </a>
+                <a href={language === "en" ? `/en/best/${curMonth}` : `/ms/terbaik/${curMonth}`} className="hover:text-white hover:underline">
+                  {language === "en" ? `Best ${curMonth}` : `Terbaik ${curMonth}`}
+                </a>
                 <a href="/en" hrefLang="en" lang="en" className="hover:text-white hover:underline">
                   English
                 </a>

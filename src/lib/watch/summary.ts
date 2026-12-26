@@ -27,6 +27,7 @@ export function watchSummary(item: VideoDetail, language: PublicLanguage, transl
       category: watchSynopsisCategory(findCategory(item.category)?.label || item.category, language),
       duration: item.duration,
       date: item.uploadDate,
+      source: item.creator,
     },
     language,
   );

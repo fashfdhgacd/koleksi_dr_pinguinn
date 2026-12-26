@@ -24,7 +24,7 @@ test("robots.txt allows major search crawlers and lists the sitemap", () => {
   // Yandex rejects utm_* wildcards; list the tracking params explicitly.
   const yandex = robots.split(/\n(?=User-agent:)/).find((b) => b.startsWith("User-agent: Yandex"));
   assert.ok(yandex);
-  assert.match(yandex, /^Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content$/m);
+  assert.match(yandex, /^Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&periode&sort&q$/m);
   // Exactly one catch-all group: Yandex errors on a second User-agent: *.
   // Rules must follow a User-agent line (RFC 9309 ABNF and Yandex).
   const firstDirective = robots.split(/\n/).find((l) => l && !l.startsWith("#"));

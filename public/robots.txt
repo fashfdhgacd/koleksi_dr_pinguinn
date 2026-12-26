@@ -49,7 +49,7 @@ Allow: /api/og
 Allow: /
 Disallow: /api/
 Disallow: /pemilik
-Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content
+Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&periode&sort&q
 
 User-agent: Bravebot
 Allow: /api/og

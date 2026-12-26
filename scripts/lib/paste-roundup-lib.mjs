@@ -139,54 +139,124 @@ export function dateLabel(now = new Date(), lang = "en") {
   return d.toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-const COPY = {
-  en: {
-    titles: [
-      (n, d) => `${n} New Free Indonesian, Malay & Asian Videos – ${d}`,
-      (n, d) => `Free Asian Amateur Videos Updated ${d} (${n} picks)`,
-      (n, d) => `Watch Free: ${n} Indonesian & Malay Amateur Clips – ${d}`,
-    ],
-    intro: (n) => `${n} free 18+ videos from Koleksi Dr. Pinguin, updated daily. Indonesian, Malay and Asian amateur clips that stream in the browser, no sign-up needed. All performers are adults.`,
-    others: [
-      ["ms", (n) => `Bahasa Melayu: ${n} video lucah Melayu, Indonesia dan Asia percuma, dikemas kini setiap hari. Semua pelakon ialah dewasa. `],
-      ["id", (n) => `Bahasa Indonesia: ${n} video bokep Indo, Melayu, dan Asia gratis, diperbarui setiap hari. Semua pemain sudah dewasa. `],
-    ],
-    listHead: "Today's picks",
-    home: "More free videos, updated daily",
-    hubsHead: "Browse by category",
-    indexHead: "Earlier lists",
+const PLATFORM_COPY = {
+  rentry: {
+    en: {
+      titles: [
+        (n, d) => `Curated Asian & Malay Digest (${n} Picks) – ${d}`,
+        (n, d) => `${n} Hand-Picked Indonesian & Malay Clips for ${d}`,
+        (n, d) => `Daily Southeast Asian Archive: ${n} Streams – ${d}`,
+      ],
+      intros: [
+        (n) => `A fresh editorial roundup of ${n} adult (18+) Indonesian, Malay, and Asian streams from Koleksi Dr. Pinguin. Every entry opens directly in the browser with no registration wall. All performers are consenting adults.`,
+        (n) => `Here are ${n} newly checked 18+ clips from across the Malay and Indonesian catalog, grouped for quick late-night browsing without pop-up sign-ups. Adults 18+ only.`,
+      ],
+      others: [
+        ["ms", (n) => `Versi Melayu: ${n} pilihan video Melayu, Indonesia dan Asia percuma untuk penonton dewasa 18+. `],
+        ["id", (n) => `Versi Indonesia: ${n} pilihan video Indo, Melayu, dan Asia gratis untuk penonton 18+. `],
+      ],
+      listHead: "Curated Stream List",
+      home: "Explore the full daily catalog",
+      hubsHead: "Jump to a Topic Shelf",
+      indexHead: "Archive of Past Digests",
+    },
+    ms: {
+      titles: [
+        (n, d) => `Himpunan Pilihan Melayu & Asia (${n} Klip) – ${d}`,
+        (n, d) => `${n} Tontonan Amatur Melayu & Indonesia Segar – ${d}`,
+        (n, d) => `Arkib Harian: ${n} Video Dewasa Pilihan ${d}`,
+      ],
+      intros: [
+        (n) => `Ringkasan pilihan harian memuatkan ${n} klip dewasa 18+ Melayu, Indonesia dan Asia daripada Koleksi Dr. Pinguin. Terus strim dalam pelayar tanpa pendaftaran. Semua pelakon adalah dewasa.`,
+        (n) => `Senarai ${n} video 18+ yang disemak hari ini untuk peminat koleksi Melayu dan serumpun—ringkas, pantas dibuka di telefon, dan tanpa akaun.`,
+      ],
+      others: [
+        ["en", (n) => `English edition: ${n} curated Malay, Indonesian and Asian 18+ clips, updated daily. `],
+        ["id", (n) => `Edisi Indonesia: ${n} rangkuman video Melayu, Indo, dan Asia 18+ terbaru. `],
+      ],
+      listHead: "Senarai Pilihan Terkini",
+      home: "Buka katalog penuh setiap hari",
+      hubsHead: "Pintas ke Rak Kategori",
+      indexHead: "Arkib Himpunan Lalu",
+    },
+    id: {
+      titles: [
+        (n, d) => `Kurasi Pilihan Indo & Melayu (${n} Video) – ${d}`,
+        (n, d) => `${n} Rekomendasi Klip Amatur Nusantara – ${d}`,
+        (n, d) => `Rangkuman Harian: ${n} Tontonan 18+ Terbaru ${d}`,
+      ],
+      intros: [
+        (n) => `Rangkuman editorial berisi ${n} video dewasa 18+ Indo, Melayu, dan Asia dari Koleksi Dr. Pinguin. Semua tautan langsung diputar di browser tanpa daftar akun. Seluruh pemeran adalah dewasa.`,
+        (n) => `Berikut ${n} pilihan klip 18+ terbaru yang siap tonton di HP maupun desktop, disusun ringkas biar nggak perlu cari satu per satu.`,
+      ],
+      others: [
+        ["en", (n) => `English edition: ${n} curated Indonesian, Malay and Asian 18+ clips, updated daily. `],
+        ["ms", (n) => `Edisi Melayu: ${n} himpunan video Indonesia, Melayu dan Asia 18+ terbaru. `],
+      ],
+      listHead: "Daftar Pilihan Hari Ini",
+      home: "Lihat katalog lengkap harian",
+      hubsHead: "Lompat ke Rak Kategori",
+      indexHead: "Arsip Rangkuman Sebelumnya",
+    },
   },
-  ms: {
-    titles: [
-      (n, d) => `${n} Video Lucah Melayu & Indonesia Percuma Terbaru – ${d}`,
-      (n, d) => `Video Amatur Asia Percuma ${d} (${n} pilihan)`,
-      (n, d) => `Tonton Percuma: ${n} Klip Amatur Melayu & Indonesia – ${d}`,
-    ],
-    intro: (n) => `${n} video 18+ percuma dari Koleksi Dr. Pinguin, dikemas kini setiap hari. Klip amatur Melayu, Indonesia dan Asia, strim dalam pelayar, tanpa daftar. Semua pelakon ialah dewasa.`,
-    others: [
-      ["en", (n) => `English: ${n} free Malay, Indonesian and Asian amateur videos, updated daily. All performers are adults. `],
-      ["id", (n) => `Bahasa Indonesia: ${n} video bokep Melayu, Indo, dan Asia gratis, diperbarui setiap hari. Semua pemain sudah dewasa. `],
-    ],
-    listHead: "Pilihan hari ini",
-    home: "Lebih banyak video percuma, dikemas kini setiap hari",
-    hubsHead: "Layari ikut kategori",
-    indexHead: "Senarai sebelum ini",
-  },
-  id: {
-    titles: [
-      (n, d) => `${n} Video Bokep Indo & Melayu Terbaru Gratis – ${d}`,
-      (n, d) => `Bokep Amatur Asia Gratis ${d} (${n} pilihan)`,
-      (n, d) => `Nonton Gratis: ${n} Klip Amatur Indo & Melayu – ${d}`,
-    ],
-    intro: (n) => `${n} video 18+ gratis dari Koleksi Dr. Pinguin, diperbarui setiap hari. Klip amatur Indo, Melayu, dan Asia, streaming langsung di browser, tanpa daftar. Semua pemain sudah dewasa.`,
-    others: [
-      ["en", (n) => `English: ${n} free Indonesian, Malay and Asian amateur videos, updated daily. All performers are adults. `],
-      ["ms", (n) => `Bahasa Melayu: ${n} video lucah Indonesia, Melayu dan Asia percuma, dikemas kini setiap hari. Semua pelakon ialah dewasa. `],
-    ],
-    listHead: "Pilihan hari ini",
-    home: "Lebih banyak video gratis, diperbarui setiap hari",
-    hubsHead: "Jelajahi per kategori",
-    indexHead: "Daftar sebelumnya",
+  pastelink: {
+    en: {
+      titles: [
+        (n, d) => `Direct Links: ${n} Malay & Indonesian Streams (${d})`,
+        (n, d) => `Watchlist ${d} – ${n} Free Asian Amateur Clips`,
+        (n, d) => `${n} Quick-Play SEA & Malay Adult Links – ${d}`,
+      ],
+      intros: [
+        (n) => `Clean direct links to ${n} streaming 18+ videos on Koleksi Dr. Pinguin (Malay, Indonesian, JAV, and Asian amateur). Tap any URL to play immediately in your mobile browser. 18+ adults only.`,
+        (n) => `Updated link sheet for ${n} working adult clips across our Malay and Indonesian shelves—no login or app install needed. All performers are adults.`,
+      ],
+      others: [
+        ["ms", (n) => `Pautan Bahasa Melayu: ${n} video Melayu & Indonesia terus main (18+). `],
+        ["id", (n) => `Tautan Bahasa Indonesia: ${n} video Indo & Melayu siap putar (18+). `],
+      ],
+      listHead: "Direct Watch Links",
+      home: "More streams updated every day",
+      hubsHead: "Category Shortcuts",
+      indexHead: "Previous Link Sheets",
+    },
+    ms: {
+      titles: [
+        (n, d) => `Pautan Terus: ${n} Video Melayu & Indo (${d})`,
+        (n, d) => `Senarai Tonton ${d} – ${n} Klip Amatur Asia`,
+        (n, d) => `${n} Link Cepat Video Melayu & Serumpun – ${d}`,
+      ],
+      intros: [
+        (n) => `Helaian pautan terus ke ${n} video 18+ yang aktif di Koleksi Dr. Pinguin (Melayu, Indonesia dan Asia). Klik mana-mana pautan untuk strim terus di telefon tanpa daftar.`,
+        (n) => `Kemas kini ${n} pautan tontonan dewasa 18+ pilihan hari ini—ringan dibuka dan tanpa perlu muat turun aplikasi. Semua pelakon adalah dewasa.`,
+      ],
+      others: [
+        ["en", (n) => `English links: ${n} direct Malay & Indonesian adult streams (18+). `],
+        ["id", (n) => `Tautan Indonesia: ${n} link langsung video Melayu & Indo (18+). `],
+      ],
+      listHead: "Pautan Terus Hari Ini",
+      home: "Lebih banyak video dikemas kini harian",
+      hubsHead: "Pintasan Kategori",
+      indexHead: "Helaian Pautan Sebelumnya",
+    },
+    id: {
+      titles: [
+        (n, d) => `Link Langsung: ${n} Video Indo & Melayu (${d})`,
+        (n, d) => `Daftar Putar ${d} – ${n} Klip Amatur Asia`,
+        (n, d) => `${n} Tautan Cepat Tontonan Indo & Melayu – ${d}`,
+      ],
+      intros: [
+        (n) => `Kumpulan tautan langsung ke ${n} video 18+ aktif di Koleksi Dr. Pinguin (Indo, Melayu, dan Asia). Klik link mana saja untuk langsung putar di browser HP tanpa login.`,
+        (n) => `Update ${n} link tontonan dewasa 18+ hari ini yang siap streaming tanpa ribet dan tanpa pasang aplikasi tambahan. Semua pemeran sudah dewasa.`,
+      ],
+      others: [
+        ["en", (n) => `English links: ${n} direct Indonesian & Malay adult streams (18+). `],
+        ["ms", (n) => `Pautan Melayu: ${n} link terus video Indonesia & Melayu (18+). `],
+      ],
+      listHead: "Link Putar Hari Ini",
+      home: "Tonton lebih banyak video harian",
+      hubsHead: "Pintasan Kategori",
+      indexHead: "Daftar Link Sebelumnya",
+    },
   },
 };
 
@@ -194,27 +264,55 @@ function mdSafe(s) {
   return String(s).replace(/([\[\]\\`*_<>])/g, "\\$1");
 }
 
+function copyFor(source, lang) {
+  const bank = PLATFORM_COPY[source] || PLATFORM_COPY.rentry;
+  return bank[lang] || bank.en;
+}
+
 /**
- * Build one roundup.
+ * Build one roundup with platform-distinct copy (rentry vs pastelink) so Google's
+ * anti-duplicate paste filter never collapses cross-posted pages.
  * @param format "md" (rentry Markdown) or "text" (pastelink plain text, bare URLs auto-linked)
  * @param hubs   verified hub links [{path,label}] for the lane
  * @param previous earlier post URLs for this paste site (latest first), optional
  */
-export function buildRoundup(items, { source, lane = "en", format = "md", hubs = [], previous = [], now = new Date(), random = Math.random } = {}) {
+export function buildRoundup(items, { source = "rentry", lane = "en", format = "md", hubs = [], previous = [], now = new Date(), random = Math.random } = {}) {
   const L = LANE_CYCLE.includes(lane) ? lane : "en";
-  const c = COPY[L];
+  const c = copyFor(source, L);
   const n = items.length;
   const title = c.titles[Math.floor(random() * c.titles.length)](n, dateLabel(now, L)).slice(0, 150);
+  const intro = c.intros[Math.floor(random() * c.intros.length)](n);
   const md = format === "md";
   const link = (label, url) => (md ? `[${mdSafe(label)}](${url})` : `${label}: ${url}`);
   const lines = [];
   lines.push(md ? `# ${title}` : title, "");
-  lines.push(c.intro(n), "");
+  lines.push(intro, "");
   for (const [lang, fn] of c.others) lines.push(link(fn(n).trim(), siteUrl("", source, lang)), "");
   lines.push(md ? `## ${c.listHead}` : `${c.listHead}:`, "");
-  items.forEach((it, i) => {
-    lines.push(md ? `${i + 1}. [${mdSafe(it.title)}](${watchUrl(it, source, L)})` : `${i + 1}. ${it.title}\n   ${watchUrl(it, source, L)}`);
-  });
+
+  // Group by topic/category on Markdown digests when 2+ categories appear; keep crisp numbered sheet on plain-text.
+  const groups = new Map();
+  if (md && items.length >= 4) {
+    for (const it of items) {
+      const key = (it.category || "Featured").trim() || "Featured";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(it);
+    }
+  }
+  if (md && groups.size >= 2) {
+    for (const [cat, list] of groups.entries()) {
+      lines.push(`### ${mdSafe(cat)}`, "");
+      list.forEach((it, i) => {
+        lines.push(`${i + 1}. [${mdSafe(it.title)}](${watchUrl(it, source, L)})`);
+      });
+      lines.push("");
+    }
+  } else {
+    items.forEach((it, i) => {
+      lines.push(md ? `${i + 1}. [${mdSafe(it.title)}](${watchUrl(it, source, L)})` : `${i + 1}. ${it.title}\n   ${watchUrl(it, source, L)}`);
+    });
+  }
+
   lines.push("", link(c.home, siteUrl("/", source, L)), "");
   if (hubs.length) {
     lines.push(md ? `## ${c.hubsHead}` : `${c.hubsHead}:`, "");
@@ -230,11 +328,17 @@ export function buildRoundup(items, { source, lane = "en", format = "md", hubs =
   return { title, body, lane: L };
 }
 
-/** Master index page listing every published roundup (latest first). */
-export function buildIndex(posts, { source, format = "md", siteName = "" } = {}) {
+/** Master index page listing every published roundup (latest first), distinct per platform. */
+export function buildIndex(posts, { source = "rentry", format = "md", siteName = "" } = {}) {
   const md = format === "md";
-  const title = "Koleksi Dr. Pinguin – Free Indonesian, Malay & Asian Video Lists";
-  const lines = [md ? `# ${title}` : title, "", "Daily lists of free 18+ Indonesian, Malay and Asian amateur videos. All performers are adults.", ""];
+  const isPastelink = source === "pastelink";
+  const title = isPastelink
+    ? "Koleksi Dr. Pinguin – Direct Watchlist Archive (Malay, Indo & Asian)"
+    : "Koleksi Dr. Pinguin – Curated Asian, Malay & Indonesian Video Digests";
+  const desc = isPastelink
+    ? "Updated archive of direct 18+ streaming link sheets across Malay, Indonesian, and Asian categories. Adults only."
+    : "Daily editorial digests of free 18+ Indonesian, Malay and Asian amateur videos. All performers are adults.";
+  const lines = [md ? `# ${title}` : title, "", desc, ""];
   lines.push(md ? `[koleksidrpinguin.com](${siteUrl("", source, "en")})` : siteUrl("", source, "en"), "");
   for (const p of posts.slice().reverse().slice(0, 150)) {
     const d = String(p.at || "").slice(0, 10);

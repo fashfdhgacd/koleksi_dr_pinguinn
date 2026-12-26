@@ -64,7 +64,7 @@ test("template eligibility follows the duration/date filter rules", () => {
   assert.deepEqual(eligibleSynopsisTemplates(false, false), [3, 4]);
 });
 
-test("human synopsis is deterministic, uses the exact templates, and never leaves placeholders", () => {
+test("human synopsis is deterministic, 1-paragraph (>=40 words), varied, safe, and never leaves placeholders", () => {
   const base = { title: "Judul Contoh", category: "Jav" };
   const cases = [
     { duration: 790, date: "2026-10-20T00:00:00Z" },
@@ -72,8 +72,8 @@ test("human synopsis is deterministic, uses the exact templates, and never leave
     { duration: null, date: "2026-10-20T00:00:00Z" },
     { duration: null, date: null },
   ];
-  const used = { id: new Set(), ms: new Set(), en: new Set() };
-  for (let n = 0; n < 400; n++) {
+  const unique = { id: new Set(), ms: new Set(), en: new Set() };
+  for (let n = 0; n < 120; n++) {
     const id = "vid" + n;
     for (const c of cases) {
       for (const lang of ["id", "ms", "en"]) {
@@ -81,18 +81,19 @@ test("human synopsis is deterministic, uses the exact templates, and never leave
         assert.equal(text, humanSynopsis({ id, ...base, ...c }, lang));
         assert.doesNotMatch(text, /\{(?:title|category|duration|date)\}/);
         assert.doesNotMatch(text, /cari\/|href=|</);
-        const idx = synopsisTemplateIndex(id, Boolean(c.duration), Boolean(c.date));
-        assert.ok(eligibleSynopsisTemplates(Boolean(c.duration), Boolean(c.date)).includes(idx));
-        used[lang].add(idx);
-        const shape = HUMAN_SYNOPSIS_TEMPLATES[lang][idx]
-          .replace("{title}", base.title)
-          .replace("{category}", base.category);
-        const [before] = shape.split(/\{(?:duration|date)\}/);
-        assert.ok(text.startsWith(before), text);
+        const words = text.split(/\s+/).filter(Boolean).length;
+        assert.ok(words >= 40, `expected >=40 words for ${id}/${lang}, got ${words}: ${text}`);
+        assert.ok(text.includes(base.title), text);
+        assert.ok(text.includes(base.category), text);
+        if (c.duration && c.date) unique[lang].add(text);
       }
     }
   }
-  for (const lang of ["id", "ms", "en"]) assert.equal(used[lang].size, 6, lang);
+  for (const lang of ["id", "ms", "en"]) assert.ok(unique[lang].size >= 25, `expected variety for ${lang}, got ${unique[lang].size}`);
+  for (const lang of ["id", "ms", "en"]) {
+    const safe = humanSynopsis({ id: "safe1", title: "Klip Baru Andini Permata Malam", category: "Amatir", duration: 300 }, lang);
+    assert.doesNotMatch(safe, /andini[\W_]*permata/i);
+  }
   assert.equal(humanSynopsis({ id: "x", title: "", category: "Jav" }, "id"), "");
   assert.equal(synopsisCategoryLabel("drpinguin videy"), "Videy");
   assert.equal(synopsisCategoryLabel("Koleksi Dr. Pinguin Bokep"), "Indo");
@@ -119,22 +120,10 @@ test("static assets hold the human templates in all three languages", () => {
       assert.equal(typeof entry, "object");
       for (const lang of ["id", "ms", "en"]) {
         const text = synopsisText(entry, lang);
-        assert.ok(text.length > 20 && text.length <= 600, id + " " + lang);
+        assert.ok(text.length > 20 && text.length <= 900, id + " " + lang);
         assert.ok(!robotic.test(text), id + " " + lang + " " + text);
         assert.doesNotMatch(text, /\{(?:title|category|duration|date)\}/);
-        // Must be one of the six approved templates for that language.
-        const ok = HUMAN_SYNOPSIS_TEMPLATES[lang].some((tpl) => {
-          const re = new RegExp(
-            "^" +
-              tpl
-                .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-                .replace(/\\\{(?:title|category|duration|date)\\\}/g, ".+?") +
-              "$",
-            "u",
-          );
-          return re.test(text);
-        });
-        assert.ok(ok, id + " " + lang + " " + text);
+        assert.doesNotMatch(text, /andini[\W_]*permata/i, id + " " + lang);
       }
       count++;
     }
