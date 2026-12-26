@@ -29,7 +29,7 @@ const MIRROR_FILE_HOSTS = new Set(["videil.com", "cdn.videil.com", "cdn.slicedrv
 /** Mirrors that put the Videy id in the path without a file extension. */
 const MIRROR_PATH_HOSTS = new Set(["videy.doodestream.com"]);
 const MIRROR_D_PATH_HOSTS = new Set(["doodestream.com"]);
-const MIRROR_QUERY_HOSTS = new Set(["videycomp.blogspot.com", "videil.com", "cdn.videil.com", "videt.biz.id", "videyaku.pages.dev", "cdn-videl-co.blogspot.com"]);
+const MIRROR_QUERY_HOSTS = new Set(["videycomp.blogspot.com", "videil.com", "cdn.videil.com", "videt.biz.id", "videyaku.pages.dev", "cdn-videl-co.blogspot.com", "v-dey.pages.dev"]);
 
 /**
  * Videy id from one link, or "". Accepts videy.co watch links (?id=), cdn*.videy.co files, and
@@ -54,7 +54,7 @@ export function videyIdFromUrl(raw, wrapperHosts = []) {
   else if (MIRROR_FILE_HOSTS.has(host)) id = (u.pathname.match(/^\/([A-Za-z0-9]{9})\.(?:mp4|mov)$/i) || [])[1] || "";
   else if (MIRROR_PATH_HOSTS.has(host)) id = (u.pathname.match(/^\/([A-Za-z0-9]{9})\/?$/) || [])[1] || "";
   else if (MIRROR_D_PATH_HOSTS.has(host)) id = (u.pathname.match(/^\/d\/([A-Za-z0-9]{9})\/?$/) || [])[1] || "";
-  if (!id && MIRROR_QUERY_HOSTS.has(host)) id = u.searchParams.get("id") || "";
+  if (!id && MIRROR_QUERY_HOSTS.has(host)) id = u.searchParams.get("id") || (u.search.match(/^\?id-([A-Za-z0-9]{9})(?:$|&)/i) || [])[1] || "";
   return isVideyId(id) ? id : "";
 }
 

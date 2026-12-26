@@ -606,6 +606,8 @@ test("public Videy mirrors yield the same file id", async () => {
   const { videyIdFromUrl } = await import("./core.js");
   assert.equal(videyIdFromUrl("https://videil.com/K9Gn9ZP01.mp4"), "K9Gn9ZP01");
   assert.equal(videyIdFromUrl("https://videycomp.blogspot.com/?id=ZAQ5wre01"), "ZAQ5wre01");
+  assert.equal(videyIdFromUrl("https://v-dey.pages.dev/?id=VzuNNDtg1"), "VzuNNDtg1");
+  assert.equal(videyIdFromUrl("https://v-dey.pages.dev/?id-9Svp9Bag1"), "9Svp9Bag1");
   assert.equal(videyIdFromUrl("https://cdn2.videy.co/hOnhD6EU1.mp4?fbclid=x"), "hOnhD6EU1");
   assert.equal(videyIdFromUrl("https://videil.com/short.mp4"), "");
   assert.equal(videyIdFromUrl("https://example.com/K9Gn9ZP01.mp4"), "");
