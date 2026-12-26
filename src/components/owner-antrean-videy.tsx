@@ -483,8 +483,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [batch, setBatch] = useState(1);
   const batchRef = useRef(1);
-  const [filter, setFilter] = useState<QueueFilter>("all");
-  const filterRef = useRef<QueueFilter>("all");
+  const [filter, setFilter] = useState<QueueFilter>("unedited");
+  const filterRef = useRef<QueueFilter>("unedited");
   const [mode, setMode] = useState<ReviewMode>("fokus");
   const [focusIndex, setFocusIndex] = useState(0);
   const [sessionDone, setSessionDone] = useState(0);
@@ -513,6 +513,11 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const initialTitles = useRef<Record<string, string>>({});
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const savedFlash = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // One in-flight save-title request per video id; newer text typed meanwhile is sent once after it finishes.
+  const inflightSave = useRef<Record<string, { title: string; promise: Promise<boolean> }>>({});
+  const resaveAfter = useRef<Record<string, boolean>>({});
+  // Which ids are already counted as Sudah Diedit (a ref, so optimistic count updates are exact).
+  const editedFlag = useRef<Record<string, boolean>>({});
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusVideoRef = useRef<HTMLVideoElement | null>(null);
   const focusTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -646,6 +651,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       batchRef.current = d.batch;
       setCapDraft(String(d.dailyCap));
       serverTitles.current = Object.fromEntries(d.items.map((i) => [i.id, i.title]));
+      for (const i of d.items) editedFlag.current[i.id] = Boolean(i.titleEdited);
       initialTitles.current = Object.fromEntries(d.items.map((i) => [i.id, i.title]));
       const merged: Record<string, string> = {};
       const resend: string[] = [];
@@ -682,6 +688,24 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   }, [secret, load]);
 
   const saveTitleRef = useRef<(id: string, force?: boolean) => Promise<boolean>>(async () => false);
+  // Mark a video as "Sudah Diedit" right away (before D1 answers) so tab counts never lag behind the list.
+  const markEditedNow = useCallback((id: string, title: string) => {
+    const first = editedFlag.current[id] !== true;
+    editedFlag.current[id] = true;
+    setItems((cur) => cur.map((it) => (it.id === id ? { ...it, title: title || it.title, titleEdited: true } : it)));
+    if (first) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              edited: (prev.edited ?? 0) + 1,
+              unedited: Math.max(0, (prev.unedited ?? prev.pending) - 1),
+            }
+          : prev,
+      );
+    }
+  }, []);
+
   const saveTitle = useCallback(
     async (id: string, force = false): Promise<boolean> => {
       const timer = saveTimers.current[id];
@@ -690,6 +714,17 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       const typed = titlesRef.current[id] ?? "";
       const title = typed.trim();
       if (!title) return false;
+      const running = inflightSave.current[id];
+      if (running) {
+        // Same text already on its way: share that request instead of sending a duplicate.
+        if (running.title === title) return running.promise;
+        // Different (newer) text: send it once, after the current request finishes.
+        resaveAfter.current[id] = true;
+        await running.promise;
+        if (!resaveAfter.current[id]) return true;
+        delete resaveAfter.current[id];
+        return saveTitleRef.current(id, force);
+      }
       const alreadySynced =
         !force &&
         title === (serverTitles.current[id] ?? "").trim() &&
@@ -699,67 +734,82 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         return true;
       }
       setTitleSave((m) => ({ ...m, [id]: "saving" }));
-      const d = await call<{ ok?: boolean; title?: string; titleEdited?: boolean; flagged?: boolean; reason?: string; error?: string }>(secret, {
-        action: "save-title",
-        id,
-        title,
-      });
-      if (d?.ok && typeof d.title === "string") {
-        serverTitles.current[id] = d.title;
-        const current = titlesRef.current[id] ?? "";
-        // Only mark synced if nothing newer was typed while the request was running.
-        if (current.trim() === title) {
-          writeTitleDraft(id, d.title, true);
-          if (current !== d.title) {
-            titlesRef.current = { ...titlesRef.current, [id]: d.title };
-            setTitles((t) => ({ ...t, [id]: d.title as string }));
+      const promise = (async (): Promise<boolean> => {
+        const d = await call<{ ok?: boolean; title?: string; titleEdited?: boolean; flagged?: boolean; reason?: string; error?: string }>(secret, {
+          action: "save-title",
+          id,
+          title,
+        });
+        if (d?.ok && typeof d.title === "string") {
+          serverTitles.current[id] = d.title;
+          const current = titlesRef.current[id] ?? "";
+          // Only mark synced if nothing newer was typed while the request was running.
+          if (current.trim() === title) {
+            writeTitleDraft(id, d.title, true);
+            if (current !== d.title) {
+              titlesRef.current = { ...titlesRef.current, [id]: d.title };
+              setTitles((t) => ({ ...t, [id]: d.title as string }));
+            }
           }
-        }
-        let becameEdited = false;
-        setItems((cur) =>
-          cur.map((it) => {
-            if (it.id !== id) return it;
-            if (!it.titleEdited) becameEdited = true;
-            return {
-              ...it,
-              title: d.title as string,
-              titleEdited: true,
-              flagged: d.flagged ? true : it.flagged,
-              reason: d.flagged && !it.flagged ? d.reason || it.reason : it.reason,
-            };
-          }),
-        );
-        if (becameEdited) {
-          setData((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  edited: (prev.edited ?? 0) + 1,
-                  unedited: Math.max(0, (prev.unedited ?? prev.pending) - 1),
-                }
-              : prev,
+          // Counts were already moved optimistically; only adjust if this id was not counted yet.
+          if (editedFlag.current[id] !== true) {
+            editedFlag.current[id] = true;
+            setData((prev) =>
+              prev ? { ...prev, edited: (prev.edited ?? 0) + 1, unedited: Math.max(0, (prev.unedited ?? prev.pending) - 1) } : prev,
+            );
+          }
+          setItems((cur) =>
+            cur.map((it) => {
+              if (it.id !== id) return it;
+              return {
+                ...it,
+                title: current.trim() === title ? (d.title as string) : it.title,
+                titleEdited: true,
+                flagged: d.flagged ? true : it.flagged,
+                reason: d.flagged && !it.flagged ? d.reason || it.reason : it.reason,
+              };
+            }),
           );
+          setTitleSave((m) => ({ ...m, [id]: "saved" }));
+          if (savedFlash.current[id]) clearTimeout(savedFlash.current[id]);
+          savedFlash.current[id] = setTimeout(() => {
+            setTitleSave((m) => {
+              if (m[id] !== "saved") return m;
+              const next = { ...m };
+              delete next[id];
+              return next;
+            });
+          }, 2000);
+          return true;
         }
-        setTitleSave((m) => ({ ...m, [id]: "saved" }));
-        if (savedFlash.current[id]) clearTimeout(savedFlash.current[id]);
-        savedFlash.current[id] = setTimeout(() => {
-          setTitleSave((m) => {
-            if (m[id] !== "saved") return m;
-            const next = { ...m };
-            delete next[id];
-            return next;
-          });
-        }, 2000);
-        return true;
+        // Item already approved/rejected elsewhere: drop the stale draft.
+        if (d?.error === "not_in_queue") clearTitleDraft(id);
+        // Otherwise the draft stays unsynced in localStorage and is retried on the next load.
+        setTitleSave((m) => ({ ...m, [id]: d?.error === "not_in_queue" ? "error" : "local" }));
+        return false;
+      })();
+      inflightSave.current[id] = { title, promise };
+      try {
+        return await promise;
+      } finally {
+        if (inflightSave.current[id]?.promise === promise) delete inflightSave.current[id];
       }
-      // Item already approved/rejected elsewhere: drop the stale draft.
-      if (d?.error === "not_in_queue") clearTitleDraft(id);
-      // Otherwise the draft stays unsynced in localStorage and is retried on the next load.
-      setTitleSave((m) => ({ ...m, [id]: d?.error === "not_in_queue" ? "error" : "local" }));
-      return false;
     },
     [secret],
   );
+
+  // Background save with one automatic retry; warns only if D1 still refuses.
+  const saveTitleBackground = useCallback(async (id: string) => {
+    let ok = await saveTitleRef.current(id);
+    if (!ok) {
+      await sleep(1200);
+      ok = await saveTitleRef.current(id);
+    }
+    // Gone from the queue (approved/rejected meanwhile): nothing to warn about.
+    if (!ok && !readTitleDraft(id)) return false;
+    if (!ok) ownerToast("Judul belum tersimpan ke server. Tersimpan di browser ini dan dicoba lagi otomatis.", "error");
+    return ok;
+  }, []);
 
   saveTitleRef.current = saveTitle;
 
@@ -769,7 +819,11 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     setTitles((t) => ({ ...t, [id]: value }));
     setTitleSave((m) => ({ ...m, [id]: "local" }));
     if (saveTimers.current[id]) clearTimeout(saveTimers.current[id]);
-    saveTimers.current[id] = setTimeout(() => void saveTitle(id), 600);
+    saveTimers.current[id] = setTimeout(() => {
+      const t = (titlesRef.current[id] ?? "").trim();
+      if (t && (t !== (serverTitles.current[id] ?? "").trim() || readTitleDraft(id)?.synced === false)) markEditedNow(id, t);
+      void saveTitle(id);
+    }, 600);
   }
 
   // Leaving the page: push any draft still waiting on its debounce to D1.
@@ -1113,24 +1167,42 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   );
 
   const handleFocusSaveAndNext = useCallback(
-    async (item: Item) => {
-      const ok = await saveTitle(item.id, true);
-      if (!ok) return;
-      initialTitles.current[item.id] = titlesRef.current[item.id] ?? item.title;
+    (item: Item) => {
+      const id = item.id;
+      // Enter / Simpan Judul: cancel the pending 600 ms autosave so it can't fire a second request.
+      const timer = saveTimers.current[id];
+      if (timer) clearTimeout(timer);
+      delete saveTimers.current[id];
+      const typed = titlesRef.current[id] ?? item.title;
+      const title = typed.trim();
+      if (!title) return;
+      const draft = readTitleDraft(id);
+      const unchanged = title === (serverTitles.current[id] ?? "").trim() && draft?.synced !== false;
+      const wasEdited = editedFlag.current[id] === true || Boolean(item.titleEdited);
+      if (!unchanged) {
+        writeTitleDraft(id, typed, false);
+        markEditedNow(id, title);
+      }
+      initialTitles.current[id] = typed;
       setSessionDone((n) => n + 1);
       setLastJump(null);
-      if (filterRef.current === "unedited") {
-        setItems((cur) => cur.filter((it) => it.id !== item.id));
+      // Advance immediately; the D1 save runs in the background (deduped per video id).
+      if (filterRef.current === "unedited" && (!unchanged || wasEdited)) {
+        setItems((cur) => cur.filter((it) => it.id !== id));
       } else {
         setFocusIndex((cur) => Math.min(items.length - 1, cur + 1));
       }
+      if (!unchanged) void saveTitleBackground(id);
     },
-    [items.length, saveTitle],
+    [items.length, markEditedNow, saveTitleBackground],
   );
 
   const handleFocusApprove = useCallback(
     async (item: Item) => {
       const currentTitle = (titlesRef.current[item.id] ?? item.title).trim() || item.title;
+      const pendingTimer = saveTimers.current[item.id];
+      if (pendingTimer) clearTimeout(pendingTimer);
+      delete saveTimers.current[item.id];
       await approveList([{ id: item.id, title: currentTitle, titleEdited: item.titleEdited }], { singleFocus: true });
     },
     [approveList],
@@ -1254,11 +1326,6 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
 
   const currentDead = currentItem ? marks[currentItem.id] === "mati" : false;
   const currentTitle = currentItem ? (titles[currentItem.id] ?? currentItem.title) : "";
-  const hasEditedCurrent = currentItem
-    ? currentTitle.trim() !== (initialTitles.current[currentItem.id] ?? currentItem.title).trim() ||
-      titleSave[currentItem.id] === "local" ||
-      titleSave[currentItem.id] === "saving"
-    : false;
 
   return (
     <div className="flex flex-col gap-3">
@@ -1748,48 +1815,27 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
 
                   {/* 3-Zone Misclick-Proof Button Stack */}
                   <div className="flex flex-col gap-2">
-                    {/* Zone 1: Primary */}
-                    {hasEditedCurrent ? (
+                    {/* Zone 1: Primary (label stays "Setujui Langsung"; an edited title is sent along with the approval) */}
+                    <button
+                      type="button"
+                      disabled={busy !== "" || currentDead}
+                      onClick={() => void handleFocusApprove(currentItem)}
+                      className={`h-10 w-full rounded-lg bg-[#2dd4bf] text-sm font-semibold text-zinc-950 transition hover:bg-[#5eead4] disabled:opacity-50 ${focusRing}`}
+                    >
+                      {busy === "approve-one" ? "Menerbitkan…" : "Setujui Langsung"}
+                    </button>
+
+                    {/* Zone 2: Secondary Row (labels stay steady while typing) */}
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         disabled={busy !== "" || currentDead || !currentTitle.trim()}
-                        onClick={() => void handleFocusSaveAndNext(currentItem)}
-                        className={`h-10 w-full rounded-lg bg-[#2dd4bf] text-sm font-semibold text-zinc-950 transition hover:bg-[#5eead4] disabled:opacity-50 ${focusRing}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => handleFocusSaveAndNext(currentItem)}
+                        className={`h-9 rounded-lg border border-[#2dd4bf]/40 bg-[#1a1a1e] px-2 text-xs font-medium text-[#5eead4] transition hover:bg-[#2dd4bf]/15 disabled:opacity-50 ${focusRing}`}
                       >
-                        Simpan Judul &amp; Lanjut
+                        Simpan Judul
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy !== "" || currentDead}
-                        onClick={() => void handleFocusApprove(currentItem)}
-                        className={`h-10 w-full rounded-lg bg-[#2dd4bf] text-sm font-semibold text-zinc-950 transition hover:bg-[#5eead4] disabled:opacity-50 ${focusRing}`}
-                      >
-                        {busy === "approve-one" ? "Menerbitkan…" : "Setujui Langsung"}
-                      </button>
-                    )}
-
-                    {/* Zone 2: Secondary Row */}
-                    <div className="grid grid-cols-2 gap-2">
-                      {hasEditedCurrent ? (
-                        <button
-                          type="button"
-                          disabled={busy !== "" || currentDead || !currentTitle.trim()}
-                          onClick={() => void handleFocusApprove(currentItem)}
-                          className={`h-9 rounded-lg border border-[#2dd4bf]/40 bg-[#1a1a1e] px-2 text-xs font-medium text-[#5eead4] transition hover:bg-[#2dd4bf]/15 disabled:opacity-50 ${focusRing}`}
-                        >
-                          {busy === "approve-one" ? "Menerbitkan…" : "Simpan & Terbitkan"}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busy !== "" || currentDead || !currentTitle.trim()}
-                          onClick={() => void handleFocusSaveAndNext(currentItem)}
-                          className={`h-9 rounded-lg border border-[#2dd4bf]/40 bg-[#1a1a1e] px-2 text-xs font-medium text-[#5eead4] transition hover:bg-[#2dd4bf]/15 disabled:opacity-50 ${focusRing}`}
-                        >
-                          Simpan Judul
-                        </button>
-                      )}
                       <button
                         type="button"
                         disabled={safeIndex >= items.length - 1}
@@ -1852,25 +1898,14 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
                 >
                   Lewati
                 </button>
-                {hasEditedCurrent ? (
-                  <button
-                    type="button"
-                    disabled={busy !== "" || currentDead || !currentTitle.trim()}
-                    onClick={() => void handleFocusSaveAndNext(currentItem)}
-                    className={`h-10 flex-1 rounded-lg bg-[#2dd4bf] px-3 text-xs font-semibold text-zinc-950 disabled:opacity-50 ${focusRing}`}
-                  >
-                    Simpan Judul &amp; Lanjut
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy !== "" || currentDead}
-                    onClick={() => void handleFocusApprove(currentItem)}
-                    className={`h-10 flex-1 rounded-lg bg-[#2dd4bf] px-3 text-xs font-semibold text-zinc-950 disabled:opacity-50 ${focusRing}`}
-                  >
-                    {busy === "approve-one" ? "Menerbitkan…" : "Setujui Langsung"}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={busy !== "" || currentDead}
+                  onClick={() => void handleFocusApprove(currentItem)}
+                  className={`h-10 flex-1 rounded-lg bg-[#2dd4bf] px-3 text-xs font-semibold text-zinc-950 disabled:opacity-50 ${focusRing}`}
+                >
+                  {busy === "approve-one" ? "Menerbitkan…" : "Setujui Langsung"}
+                </button>
               </div>
             </div>
           ) : null}

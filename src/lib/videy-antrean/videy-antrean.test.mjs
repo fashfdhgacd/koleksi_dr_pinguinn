@@ -646,7 +646,6 @@ test("Antrean Videy UX: filter tabs (Belum Diedit / Sudah Diedit / Semua) and un
   assert.ok(uiSrc.includes("Belum Diedit"));
   assert.ok(uiSrc.includes("Sudah Diedit"));
   assert.ok(uiSrc.includes("Terbitkan Semua Sudah Diedit"));
-  assert.ok(uiSrc.includes("Simpan Judul &amp; Lanjut"));
   assert.ok(uiSrc.includes("Setujui Langsung"));
   assert.ok(uiSrc.includes("undo-reject"));
   assert.ok(uiSrc.includes("Urungkan"));
@@ -686,4 +685,41 @@ test("Antrean filter SQL: unedited/edited/all partition the queue, NULL title_ed
   assert.equal(unedited, 2);
   assert.equal(edited + unedited, all);
   db.close();
+});
+
+test("Antrean title save: instant optimistic save, deduped requests, synced counts, steady labels, default Belum Diedit", async () => {
+  const fs = await import("node:fs");
+  const uiSrc = fs.readFileSync(new URL("../../components/owner-antrean-videy.tsx", import.meta.url), "utf8");
+
+  // Default tab on first load is "Belum Diedit".
+  assert.ok(uiSrc.includes('const [filter, setFilter] = useState<QueueFilter>("unedited")'));
+  assert.ok(uiSrc.includes('const filterRef = useRef<QueueFilter>("unedited")'));
+
+  // Enter / Simpan Judul cancels the pending 600 ms autosave and advances without awaiting D1.
+  const saveNext = uiSrc.slice(uiSrc.indexOf("const handleFocusSaveAndNext = useCallback("), uiSrc.indexOf("const handleFocusApprove = useCallback("));
+  assert.ok(saveNext.includes("clearTimeout(timer)"));
+  assert.ok(saveNext.includes("void saveTitleBackground(id)"));
+  assert.ok(!saveNext.includes("await saveTitle("));
+  assert.ok(saveNext.includes("markEditedNow(id, title)"));
+  assert.ok(saveNext.includes("writeTitleDraft(id, typed, false)"));
+
+  // One in-flight save-title request per video id; same text shares it.
+  assert.ok(uiSrc.includes("const inflightSave = useRef"));
+  assert.ok(uiSrc.includes("if (running.title === title) return running.promise;"));
+
+  // First edit moves the tab counts immediately.
+  const mark = uiSrc.slice(uiSrc.indexOf("const markEditedNow = useCallback("), uiSrc.indexOf("const saveTitle = useCallback("));
+  assert.ok(mark.includes("edited: (prev.edited ?? 0) + 1"));
+  assert.ok(mark.includes("unedited: Math.max(0, (prev.unedited ?? prev.pending) - 1)"));
+  assert.ok(mark.includes("titleEdited: true"));
+
+  // Background failure retries once and only then warns.
+  assert.ok(uiSrc.includes("const saveTitleBackground = useCallback"));
+
+  // Mode Fokus labels no longer morph while typing.
+  assert.ok(!uiSrc.includes("Simpan Judul &amp; Lanjut"));
+  assert.ok(!uiSrc.includes("Simpan & Terbitkan"));
+  assert.ok(!uiSrc.includes("hasEditedCurrent"));
+  assert.ok(uiSrc.includes("Simpan Judul"));
+  assert.ok(uiSrc.includes("Setujui Langsung"));
 });
