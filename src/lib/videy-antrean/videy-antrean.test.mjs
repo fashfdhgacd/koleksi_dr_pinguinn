@@ -622,3 +622,32 @@ test("videq-l.ink wrappers expose the 7-char page id, and the player page yields
   assert.equal(videyIdFromVideqPlayer("https://cdn.videy.co/298rDnHk1.mp4"), "298rDnHk1");
   assert.equal(videyIdFromVideqPlayer("no video"), "");
 });
+
+test("Antrean Videy UX: filter tabs (Belum Diedit / Sudah Diedit / Semua) and undo-reject contract", async () => {
+  const fs = await import("node:fs");
+  const storeSrc = fs.readFileSync(new URL("./store.ts", import.meta.url), "utf8");
+  const routeSrc = fs.readFileSync(new URL("../../routes/api/antrean-videy.ts", import.meta.url), "utf8");
+  const uiSrc = fs.readFileSync(new URL("../../components/owner-antrean-videy.tsx", import.meta.url), "utf8");
+
+  // Store exposes QueueFilter, edited/unedited counts, queueEditedRows, and title_edited in queueInsert
+  assert.ok(storeSrc.includes('QUEUE_FILTERS = ["all", "unedited", "edited"]'));
+  assert.ok(storeSrc.includes("sum(coalesce(title_edited,0)) as e"));
+  assert.ok(storeSrc.includes("export async function queueEditedRows"));
+  assert.ok(storeSrc.includes("title_edited?: boolean"));
+
+  // API route handles list filter, list-edited, and owner-only undo-reject preserving title_edited
+  assert.ok(routeSrc.includes('if (action === "list-edited") return await ownerListEdited();'));
+  assert.ok(routeSrc.includes('if (action === "undo-reject") return await ownerUndoReject(body);'));
+  assert.ok(routeSrc.includes("seen.status !== \"rejected\""));
+  assert.ok(routeSrc.includes("title_edited: titleEdited"));
+
+  // UI includes Mode Fokus, filter tabs, quick-jump, speed, and 5s Urungkan toast
+  assert.ok(uiSrc.includes("Mode Fokus"));
+  assert.ok(uiSrc.includes("Belum Diedit"));
+  assert.ok(uiSrc.includes("Sudah Diedit"));
+  assert.ok(uiSrc.includes("Terbitkan Semua Sudah Diedit"));
+  assert.ok(uiSrc.includes("Simpan Judul &amp; Lanjut"));
+  assert.ok(uiSrc.includes("Setujui Langsung"));
+  assert.ok(uiSrc.includes("undo-reject"));
+  assert.ok(uiSrc.includes("Urungkan"));
+});

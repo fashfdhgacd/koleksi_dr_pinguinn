@@ -30,11 +30,13 @@ import {
   historyCounts,
   historyRows,
   isHistoryStatus,
+  isQueueFilter,
   clearBlockAuthors,
   gayFilterRejected,
   nextNum,
   queueAllPending,
   queueDelete,
+  queueEditedRows,
   queueGet,
   queueIds,
   queueInsert,
@@ -50,6 +52,7 @@ import {
   todayBySource,
   unseenIds,
   type HistoryStatus,
+  type QueueFilter,
 } from "@/lib/videy-antrean/store";
 import { idsFromCatalogItem, classifyUploadResult } from "@/lib/kiriman-videy";
 import { MAIN_SITE } from "@/lib/satelit/config";
@@ -580,14 +583,20 @@ async function ownerList(body: Record<string, unknown>) {
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
   const requested = Number(body.batchSize);
   const size = REVIEW_SIZES.includes(requested) ? requested : VIDEY_ANTREAN.batchSize;
+  const filter: QueueFilter = isQueueFilter(body.filter) ? body.filter : "all";
   const [c, cap, channels] = await Promise.all([counts(db), getDailyCap(db), channelRows(db)]);
-  const batches = Math.max(1, Math.ceil(c.pending / size));
+  const filteredTotal = filter === "edited" ? c.edited : filter === "unedited" ? c.unedited : c.pending;
+  const batches = Math.max(1, Math.ceil(filteredTotal / size));
   const batch = Math.min(batches, Math.max(1, Math.floor(Number(body.batch) || 1)));
-  const rows = await queueRows(db, (batch - 1) * size, size);
+  const rows = await queueRows(db, (batch - 1) * size, size, filter);
   return json({
     ok: true,
     pending: c.pending,
     flagged: c.flagged,
+    edited: c.edited,
+    unedited: c.unedited,
+    filter,
+    filteredTotal,
     today: c.today,
     approvedToday: c.approvedToday,
     dailyCap: cap,
@@ -600,6 +609,7 @@ async function ownerList(body: Record<string, unknown>) {
       num: r.num,
       // Owner-typed titles are shown exactly as saved (a short title is not swapped for the numbered fallback).
       title: r.title_edited && String(r.title || "").trim() ? String(r.title).trim() : displayTitle(r.title, r.id, r.num),
+      titleEdited: Boolean(r.title_edited),
       caption: r.caption,
       hasCaption: isRealCaption(r.title, r.id) || isRealCaption(r.caption, r.id),
       channel: r.channel,
@@ -613,6 +623,21 @@ async function ownerList(body: Record<string, unknown>) {
       file: videyFileUrl(r.id),
     })),
     channels: channels.map((ch) => ({ name: ch.name, lastRun: ch.last_run, lastOk: ch.last_ok, error: ch.last_error, added: ch.added_total })),
+  });
+}
+
+/** Return all pending items whose title was edited by the owner (for "Terbitkan Semua Sudah Diedit"). */
+async function ownerListEdited() {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const rows = await queueEditedRows(db, 500);
+  return json({
+    ok: true,
+    items: rows.map((r) => ({
+      id: r.id,
+      title: String(r.title || "").trim() || displayTitle(r.title, r.id, r.num),
+      flagged: Boolean(r.flagged),
+    })),
   });
 }
 
@@ -648,7 +673,7 @@ async function ownerSaveTitle(body: Record<string, unknown>) {
     .prepare("update videy_queue set title = ?, title_edited = 1, flagged = ?, reason = ? where id_lc = ?")
     .bind(title, flagged ? 1 : 0, reason, id.toLowerCase())
     .run();
-  return json({ ok: true, id: row.id, title, flagged, reason });
+  return json({ ok: true, id: row.id, title, titleEdited: true, flagged, reason });
 }
 
 async function ownerApprove(body: Record<string, unknown>) {
@@ -842,6 +867,55 @@ async function ownerReject(body: Record<string, unknown>) {
   return json({ ok: true, removed: rows.length });
 }
 
+/**
+ * Restore a just-rejected item back to videy_queue (5-second "Urungkan" toast).
+ * Preserves title & title_edited and never weakens moderation flags.
+ */
+async function ownerUndoReject(body: Record<string, unknown>) {
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const snap = ((body.item && typeof body.item === "object" ? body.item : body) || {}) as Record<string, unknown>;
+  const id = String(snap.id || "").trim();
+  if (!isVideyId(id)) return json({ ok: false, error: "bad_id" }, 400);
+  const [existingQueue, seenRows] = await Promise.all([queueGet(db, [id]), seenGet(db, [id])]);
+  const seen = seenRows[0];
+  if (!seen || seen.status !== "rejected") return json({ ok: false, error: "not_rejected" }, 409);
+  const now = Date.now();
+  const titleEdited = Boolean(snap.titleEdited);
+  const rawTitle = cleanTitleInput(snap.title || seen.title || "");
+  if (existingQueue.length) {
+    await db.batch([seenRestoreToQueue(db, seen.id, { title: rawTitle || seen.title, postId: seen.post_id, now })]);
+    return json({ ok: true, id: seen.id, restored: true });
+  }
+  const providedNum = Math.floor(Number(snap.num) || 0);
+  let num = providedNum > 0 ? providedNum : (await nextNum(db)) + 1;
+  const title = rawTitle || displayTitle(seen.title, seen.id, num);
+  const verdict = classifyCaption(title, { useTitle: true });
+  const flagged = Boolean(snap.flagged) || Boolean(verdict.flagged) || Boolean(verdict.blocked);
+  const reason = String(snap.reason || "").trim() || (flagged ? verdict.reason || "" : "");
+  const stmts = [
+    queueInsert(db, {
+      id: seen.id,
+      num,
+      title,
+      caption: String(snap.caption || "").slice(0, 500),
+      channel: seen.channel || String(snap.channel || ""),
+      post_id: seen.post_id || Math.floor(Number(snap.post) || 0),
+      posted_at: Math.floor(Number(snap.at) || 0) || now,
+      category: String(snap.category || "videy") || "videy",
+      flagged,
+      reason,
+      now,
+      gay: Boolean(snap.gay),
+      title_edited: titleEdited,
+    }),
+    seenRestoreToQueue(db, seen.id, { title, postId: seen.post_id, now }),
+  ];
+  if (providedNum <= 0) stmts.push(setNum(db, num));
+  await db.batch(stmts);
+  return json({ ok: true, id: seen.id, restored: true, title, titleEdited });
+}
+
 
 const HISTORY_PAGE = 50;
 
@@ -1004,9 +1078,11 @@ export const Route = createFileRoute("/api/antrean-videy")({
           if (!owner) return json({ ok: false, error: "forbidden" }, 403);
           if (action === "start") return await ownerStart();
           if (action === "list") return await ownerList(body);
+          if (action === "list-edited") return await ownerListEdited();
           if (action === "save-title") return await ownerSaveTitle(body);
           if (action === "approve") return await ownerApprove(body);
           if (action === "reject") return await ownerReject(body);
+          if (action === "undo-reject") return await ownerUndoReject(body);
           if (action === "recheck") return await ownerRecheck(body);
           if (action === "frame") return await ownerFrame(body);
           if (action === "history") return await ownerHistory(body);
