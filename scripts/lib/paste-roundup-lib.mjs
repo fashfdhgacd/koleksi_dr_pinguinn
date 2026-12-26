@@ -17,8 +17,8 @@ export const ORIGIN = "https://koleksidrpinguin.com";
 export const MIN_ITEMS = 8;
 export const MAX_ITEMS = 12;
 export const STATE_POSTS_KEEP = 200;
-/** Language lanes rotate per post: English (/en), Malay (/ms), Indonesian (/). */
-export const LANE_CYCLE = ["en", "ms", "id"];
+/** Language lanes rotate per post: 80% foreign — 2 English (/en), 2 Malay (/ms), 1 Indonesian (/). */
+export const LANE_CYCLE = ["en", "ms", "en", "ms", "id"];
 
 const ANDINI_RE = /andini[\W_]*permata/i;
 const LULU_RE = /lulu\s*(?:stream|vdo|vido|play)|lulustream|lplaygo/i;
@@ -117,11 +117,15 @@ export function watchUrl(item, source, lang = "id") {
 /** Category hub candidates (checked live by the poster before use). */
 export const HUBS = {
   en: [
+    { path: "/duration/long-videos", label: "Long-duration videos (10+ min)" },
+    { path: "/best/2026-12", label: "Best picks of December 2026" },
     { path: "/kategori/amatir", label: "Indonesian amateur videos" },
     { path: "/kategori/jav", label: "Japanese JAV" },
     { path: "/kategori/malaysia", label: "Malay videos" },
   ],
   ms: [
+    { path: "/durasi/panjang", label: "Video durasi panjang (10+ minit)" },
+    { path: "/terbaik/2026-12", label: "Pilihan terbaik Disember 2026" },
     { path: "/kategori/malaysia", label: "Video Melayu" },
     { path: "/kategori/amatir", label: "Video amatur Indonesia" },
     { path: "/kategori/jav", label: "JAV Jepun" },

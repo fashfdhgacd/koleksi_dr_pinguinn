@@ -24,10 +24,10 @@ export const VIDEOS_PER_POST = 50;
 /** About this many proven-popular videos per post (rest = newest never-posted). */
 export const POPULAR_PER_POST = 12;
 /**
- * Language lanes, in rotation (state.laneCursor): 2 English (US/EU/global), 1 Malay (MY/SG), 2 Indonesian
- * per 5 posts. English notes link /en/watch/<id>/<slug>, Malay notes /ms/watch/<id>/<slug>.
+ * Language lanes, in rotation (state.laneCursor): 2 English (US/EU/global), 2 Malay (MY/SG), 1 Indonesian
+ * per 5 posts (80% foreign). English notes link /en/watch/<id>/<slug>, Malay notes /ms/watch/<id>/<slug>.
  */
-export const LANE_CYCLE = ["en", "id", "ms", "en", "id"];
+export const LANE_CYCLE = ["en", "ms", "en", "ms", "id"];
 /** Never two notes closer than this (minutes), even when GitHub runs delayed crons back to back. */
 export const MIN_GAP_MINUTES = 120;
 /** A post needs at least this many videos, else the run is skipped. */

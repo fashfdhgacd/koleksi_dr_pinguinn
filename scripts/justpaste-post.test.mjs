@@ -291,8 +291,8 @@ test("pickBatch lane en: real titles kept, English gloss only when readable, sit
   assert.ok(idLane.items.every((x) => x.gloss === undefined));
 });
 
-test("lane rotation: 2 English, 1 Malay, 2 Indonesian per 5 notes; cursor survives state trimming", () => {
-  assert.deepEqual(LANE_CYCLE, ["en", "id", "ms", "en", "id"]);
+test("lane rotation: 2 English, 2 Malay, 1 Indonesian per 5 notes (80% foreign); cursor survives state trimming", () => {
+  assert.deepEqual(LANE_CYCLE, ["en", "ms", "en", "ms", "id"]);
   const state = emptyState();
   const seen = [];
   for (let i = 0; i < 10; i++) {
@@ -301,7 +301,8 @@ test("lane rotation: 2 English, 1 Malay, 2 Indonesian per 5 notes; cursor surviv
   }
   assert.deepEqual(seen, [...LANE_CYCLE, ...LANE_CYCLE]);
   assert.equal(nextLane(normalizeState({})), "en");
-  assert.equal(nextLane(normalizeState({ laneCursor: 7 })), "ms");
+  assert.equal(nextLane(normalizeState({ laneCursor: 6 })), "ms");
+  assert.equal(nextLane(normalizeState({ laneCursor: 9 })), "id");
   assert.equal(normalizeState({ laneCursor: -3 }).laneCursor, 0);
   // 300 stored posts (trim limit) must not freeze the rotation
   const full = emptyState();
