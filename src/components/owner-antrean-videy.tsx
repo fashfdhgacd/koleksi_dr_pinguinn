@@ -121,20 +121,31 @@ function isWebSource(channel: string): boolean {
   return Boolean(WEB_SOURCE[String(channel || "").split("/")[0]]);
 }
 
-async function call<T>(secret: string, body: Record<string, unknown>): Promise<T | null> {
+/** Hard cap so a dropped connection can never leave a button stuck on "Menerbitkan…" forever. */
+const CALL_TIMEOUT_MS = 25_000;
+
+async function call<T>(secret: string, body: Record<string, unknown>, timeoutMs = CALL_TIMEOUT_MS): Promise<(T & { _status?: number }) | null> {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
     const res = await fetch("/api/antrean-videy", {
       method: "POST",
       headers: { "content-type": "application/json", "x-online-key": secret },
       body: JSON.stringify(body),
       cache: "no-store",
+      signal: ctrl?.signal,
     });
-    const data = (await res.json().catch(() => null)) as T | null;
-    return data;
+    const data = (await res.json().catch(() => null)) as (T & { _status?: number }) | null;
+    if (data && typeof data === "object") return { ...data, _status: res.status };
+    return { _status: res.status } as T & { _status?: number };
   } catch {
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function ago(ms: number): string {
   if (!ms) return "";
@@ -471,6 +482,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [data, setData] = useState<ListData | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [batch, setBatch] = useState(1);
+  const batchRef = useRef(1);
   const [filter, setFilter] = useState<QueueFilter>("all");
   const filterRef = useRef<QueueFilter>("all");
   const [mode, setMode] = useState<ReviewMode>("fokus");
@@ -592,24 +604,46 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     [secret],
   );
 
+  // Only the newest load() may apply its response (rapid tab switches can't be overwritten by an older reply).
+  const loadSeq = useRef(0);
+  const loadedFilter = useRef<QueueFilter | null>(null);
+
   const load = useCallback(
     async (b: number, batchSize = pageSize.current, nextFilter: QueueFilter = filterRef.current) => {
+      const seq = ++loadSeq.current;
       setError("");
       setBusy("list");
+      if (loadedFilter.current !== nextFilter) {
+        // Switching tab: drop the previous tab's rows so a stale list/empty state is never shown.
+        setItems([]);
+        setSel(new Set());
+      }
       filterRef.current = nextFilter;
       setFilter(nextFilter);
-      const d = await call<ListData>(secret, { action: "list", batch: b, batchSize, filter: nextFilter });
+      let d: (ListData & { _status?: number }) | null = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) await sleep(400);
+        d = await call<ListData>(secret, { action: "list", batch: b, batchSize, filter: nextFilter }, 15_000);
+        if (d?.ok) break;
+        // Retry once only for transient failures (network drop, timeout, 5xx, non-JSON edge error).
+        const transient = !d || !d._status || d._status >= 500 || d._status === 429;
+        if (!transient) break;
+      }
+      if (seq !== loadSeq.current) return;
       setBusy("");
       if (!d?.ok) {
-        setError("Gagal memuat antrean.");
+        const why = d?._status ? ` (HTTP ${d._status})` : "";
+        setError(`Gagal memuat antrean${why}. Coba muat ulang.`);
         return;
       }
+      loadedFilter.current = nextFilter;
       setData(d);
       setItems(d.items);
       setFocusIndex(0);
       setLastJump(null);
       pageSize.current = d.batchSize;
       setBatch(d.batch);
+      batchRef.current = d.batch;
       setCapDraft(String(d.dailyCap));
       serverTitles.current = Object.fromEntries(d.items.map((i) => [i.id, i.title]));
       initialTitles.current = Object.fromEntries(d.items.map((i) => [i.id, i.title]));
@@ -788,8 +822,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   }
 
   const approveList = useCallback(
-    async (targets: { id: string; title: string; titleEdited?: boolean }[], opts?: { singleFocus?: boolean }) => {
-      if (!targets.length) return;
+    async (targets: { id: string; title: string; titleEdited?: boolean }[], opts?: { singleFocus?: boolean }): Promise<{ ok: number; editedLeft: number | null }> => {
+      if (!targets.length) return { ok: 0, editedLeft: null };
       setProgress(0);
       setProgressTotal(targets.length);
       setBusy(opts?.singleFocus ? "approve-one" : "approve");
@@ -805,12 +839,17 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       let removedEdited = 0;
       let removedUnedited = 0;
 
+      try {
       for (let i = 0; i < targets.length; i += APPROVE_CHUNK) {
         const chunk = targets.slice(i, i + APPROVE_CHUNK);
+        const chunkAlive = new Set(chunk.map((it) => it.id).filter((id) => aliveIds.current.has(id)));
+        // Mode Fokus: if the player already decoded this video, tell the server so it skips the slow CDN probe.
+        const fv = focusVideoRef.current;
+        if (opts?.singleFocus && fv && fv.readyState >= 2 && chunk.length === 1) chunkAlive.add(chunk[0].id);
         const d = await call<{ ok?: boolean; results?: { id: string; status: "ok" | "mati" | "gagal" | "retry"; text?: string }[] }>(secret, {
           action: "approve",
           items: chunk.map((it) => ({ id: it.id, title: (titlesRef.current[it.id] ?? it.title).trim() || it.title })),
-          aliveIds: chunk.map((it) => it.id).filter((id) => aliveIds.current.has(id)),
+          aliveIds: [...chunkAlive],
         });
         setProgress(i + chunk.length);
         const results = d?.results || [];
@@ -859,7 +898,6 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
           : d,
       );
       if (ok > 0) setSessionDone((n) => n + ok);
-      setBusy("");
       setLastJump(null);
 
       if (opts?.singleFocus && ok > 0) {
@@ -869,6 +907,30 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
         setNote(parts.join(", ") + ".");
         ownerToast(parts.join(", ") + ".", gagal ? "error" : "ok");
       }
+      } catch {
+        setError("Gagal menerbitkan, coba lagi.");
+      } finally {
+        // Never leave the button stuck on "Menerbitkan…".
+        setBusy("");
+      }
+
+      // Re-sync counts with the server so "Sudah Diedit (N)" is never stale after publishing.
+      // Single approvals keep the current rows/position; bulk publishes take the server rows for this tab.
+      const syncFilter = filterRef.current;
+      const seq = loadSeq.current;
+      const fresh = await call<ListData>(secret, { action: "list", batch: batchRef.current, batchSize: pageSize.current, filter: syncFilter }, 15_000);
+      if (fresh?.ok && seq === loadSeq.current && syncFilter === filterRef.current) {
+        setData(fresh);
+        if (!opts?.singleFocus) {
+          loadedFilter.current = syncFilter;
+          setItems(fresh.items);
+          setBatch(fresh.batch);
+          batchRef.current = fresh.batch;
+          setFocusIndex(0);
+        }
+        return { ok, editedLeft: fresh.edited ?? 0 };
+      }
+      return { ok, editedLeft: null };
     },
     [marks, secret, showUndoToast],
   );
@@ -890,7 +952,12 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
       return;
     }
     const list = res.items.map((r) => ({ id: r.id, title: (titlesRef.current[r.id] ?? r.title).trim() || r.title, titleEdited: true }));
-    await approveList(list);
+    const wasEditedTab = filterRef.current === "edited";
+    const result = await approveList(list);
+    // Don't strand the owner on an empty "Sudah Diedit" tab: go to "Belum Diedit" once nothing edited is left.
+    if (wasEditedTab && filterRef.current === "edited" && (result.editedLeft === 0 || (result.editedLeft === null && (data?.edited ?? 0) === 0))) {
+      await load(1, pageSize.current, "unedited");
+    }
   }
 
   async function rejectSelected() {
@@ -1172,8 +1239,15 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   }
 
   const size = data?.batchSize || 100;
-  const filteredTotal = data?.filteredTotal ?? data?.pending ?? 0;
-  const totalBatches = Math.max(1, data?.batches || 1);
+  const filteredTotal = !data
+    ? 0
+    : filter === "edited"
+      ? (data.edited ?? 0)
+      : filter === "unedited"
+        ? (data.unedited ?? data.pending)
+        : data.pending;
+  const batchShown = data && loadedFilter.current === filter ? batch : 1;
+  const totalBatches = Math.max(1, Math.ceil(filteredTotal / size));
   const lastBatchCount = Math.max(0, filteredTotal - (totalBatches - 1) * size);
   const editedTotal = data?.edited ?? 0;
   const uneditedTotal = data?.unedited ?? Math.max(0, (data?.pending ?? 0) - editedTotal);
@@ -1331,7 +1405,7 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
               <select
                 aria-label="Pilih batch"
                 disabled={busy !== "" || !data}
-                value={batch}
+                value={Math.min(batchShown, totalBatches)}
                 onChange={(e) => void load(Number(e.target.value), pageSize.current, filter)}
                 className={`rounded-lg border border-white/10 bg-[#1a1a1e] px-2 py-1.5 text-xs tabular-nums text-zinc-200 ${focusRing}`}
               >
@@ -1401,7 +1475,20 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
           {error ? <p className="px-1 text-[13px] text-red-400">{error}</p> : null}
           {note ? <p role="status" className="px-1 text-[13px] text-zinc-400">{note}</p> : null}
 
-          {data && !items.length ? (
+          {error && !items.length && busy !== "list" ? (
+            <div className="rounded-xl border border-red-400/30 bg-[#101214] p-6 text-center">
+              <p className="text-sm text-red-300">{error}</p>
+              <button
+                type="button"
+                onClick={() => void load(1, pageSize.current, filter)}
+                className={`mt-3 rounded-lg border border-[#2dd4bf]/40 bg-[#2dd4bf]/10 px-3 py-1.5 text-xs font-medium text-[#5eead4] ${focusRing}`}
+              >
+                Coba Muat Ulang
+              </button>
+            </div>
+          ) : busy === "list" && !items.length ? (
+            <p className="px-1 text-[13px] text-zinc-500">Memuat antrean…</p>
+          ) : data && !items.length && !error ? (
             <div className="rounded-xl border border-white/[0.07] bg-[#101214] p-6 text-center">
               <p className="text-sm text-zinc-300">
                 {filter === "edited"

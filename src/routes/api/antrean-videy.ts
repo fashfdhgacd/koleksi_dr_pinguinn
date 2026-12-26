@@ -153,6 +153,24 @@ async function catalogIdSet(): Promise<Set<string>> {
  * Hint from the Worker to cdn.videy.co. The CDN often 404s Range requests from Workers while a
  * browser can still play the file, so a "dead" result here is only a hint — never enough to mark Mati.
  */
+/** Max time approve waits for the cdn.videy.co liveness hint before proceeding without it. */
+const APPROVE_HINT_BUDGET_MS = 4000;
+
+async function hintWithDeadline(
+  probe: Promise<"alive" | "dead" | "unknown">,
+  ms: number,
+): Promise<"alive" | "dead" | "unknown" | "timeout"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), ms);
+  });
+  try {
+    return await Promise.race([probe.catch(() => "unknown" as const), deadline]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function videyFileState(id: string): Promise<"alive" | "dead" | "unknown"> {
   let gone = 0;
   for (let t = 0; t < 3; t++) {
@@ -731,8 +749,14 @@ async function ownerApprove(body: Record<string, unknown>) {
   // Worker check is a hint only. A panel frame that already decoded is proof of life.
   // Never mark Mati and never drop from the queue based on this check alone.
   const needHint = upload.filter((u) => !clientAlive.has(u.id.toLowerCase()));
-  const hints = await Promise.all(needHint.map((u) => videyFileState(u.id)));
-  const hintOf = new Map(needHint.map((u, i) => [u.id.toLowerCase(), workerHint(hints[i])]));
+  // The probe is only a hint, but its 3 tries (8 s timeout each + 1.2 s gaps) could hold a single
+  // "Setujui Langsung" for ~26 s when cdn.videy.co is slow from the Worker. Cap the wait: if the probe
+  // has not answered in time, treat the item as not probed (same as a decoded panel frame: proceed).
+  const hints = await Promise.all(needHint.map((u) => hintWithDeadline(videyFileState(u.id), APPROVE_HINT_BUDGET_MS)));
+  const hintOf = new Map<string, ReturnType<typeof workerHint>>();
+  needHint.forEach((u, i) => {
+    if (hints[i] !== "timeout") hintOf.set(u.id.toLowerCase(), workerHint(hints[i]));
+  });
   const alive: typeof upload = [];
   for (const u of upload) {
     if (clientAlive.has(u.id.toLowerCase()) || hintOf.get(u.id.toLowerCase()) === "alive" || !hintOf.has(u.id.toLowerCase())) {

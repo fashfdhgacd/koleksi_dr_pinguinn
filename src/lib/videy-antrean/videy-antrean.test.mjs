@@ -651,3 +651,39 @@ test("Antrean Videy UX: filter tabs (Belum Diedit / Sudah Diedit / Semua) and un
   assert.ok(uiSrc.includes("undo-reject"));
   assert.ok(uiSrc.includes("Urungkan"));
 });
+
+test("Antrean load failure: retry + stale-response guard + no false empty state; approve hint has a time budget", async () => {
+  const fs = await import("node:fs");
+  const routeSrc = fs.readFileSync(new URL("../../routes/api/antrean-videy.ts", import.meta.url), "utf8");
+  const uiSrc = fs.readFileSync(new URL("../../components/owner-antrean-videy.tsx", import.meta.url), "utf8");
+
+  // Client: request timeout, one retry on transient failure, sequence guard, error card instead of empty state.
+  assert.ok(uiSrc.includes("AbortController"));
+  assert.ok(uiSrc.includes("const CALL_TIMEOUT_MS = 25_000"));
+  assert.ok(uiSrc.includes("const loadSeq = useRef(0)"));
+  assert.ok(uiSrc.includes("if (seq !== loadSeq.current) return;"));
+  assert.ok(uiSrc.includes("Coba Muat Ulang"));
+  assert.ok(uiSrc.includes("error && !items.length && busy !== \"list\""));
+  assert.ok(uiSrc.includes("const batchShown"));
+  assert.ok(uiSrc.includes('await load(1, pageSize.current, "unedited")'));
+
+  // Server: approve's CDN hint cannot hold the request for ~26 s.
+  assert.ok(routeSrc.includes("const APPROVE_HINT_BUDGET_MS = 4000"));
+  assert.ok(routeSrc.includes("hintWithDeadline(videyFileState(u.id), APPROVE_HINT_BUDGET_MS)"));
+});
+
+test("Antrean filter SQL: unedited/edited/all partition the queue, NULL title_edited counts as unedited", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec("create table videy_queue (id text primary key, title text not null, title_edited integer)");
+  db.exec("insert into videy_queue values ('a','A',0),('b','B',1),('c','C',null),('d','D',1)");
+  const n = (/** @type {string} */ where) => Number(db.prepare(`select count(*) as n from videy_queue ${where}`).get()?.n);
+  const all = n("");
+  const edited = n("where coalesce(title_edited,0) = 1");
+  const unedited = n("where coalesce(title_edited,0) = 0");
+  assert.equal(all, 4);
+  assert.equal(edited, 2);
+  assert.equal(unedited, 2);
+  assert.equal(edited + unedited, all);
+  db.close();
+});
