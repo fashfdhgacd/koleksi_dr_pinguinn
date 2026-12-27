@@ -139,7 +139,7 @@ export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost):
   return "later";
 }
 
-/** "ok" = TrafficStars opened, "exo" = ExoClick opened, "hta" = HilltopAds opened (Dec 27, 2026). "wynq" is legacy (Wynq removed Dec 13, 2026) and never returned. */
+/** "ok" = TrafficStars opened, "exo" = ExoClick opened. "hta" (HilltopAds, Dec 27, 2026) and "wynq" (Wynq, removed Dec 13, 2026) are legacy and never returned; HilltopAds left the rotation on Dec 27, 2026. */
 export type PopResult = "ok" | "exo" | "hta" | "wynq" | "block" | "skip";
 
 /**
@@ -174,19 +174,19 @@ export function clearLegacyPopBad(): void {
   }
 }
 
-// ---- 3-network rotation: ExoClick -> TrafficStars -> HilltopAds (Dec 27, 2026, Doni) ----
+// ---- 2-network rotation: ExoClick -> TrafficStars (Dec 27, 2026, Doni; HilltopAds 7787401 removed) ----
 // Every entitled tap (first play taps AND later Videy control taps #2-#5) starts from this browser's turn,
-// kept in localStorage kdp_pop_alt_v1 (in-memory fallback): turn exo -> [exo, ts, hta], ts -> [ts, hta, exo],
-// hta -> [hta, exo, ts]. The brands are tried synchronously in that order and the first confirmed-open tab
-// wins (ONE popunder per tap). When a tab opened, the turn moves to the brand after the scheduled turn
-// (exo -> ts -> hta -> exo), not after whichever brand ended up opening. A fully blocked tap keeps its turn.
-// A fresh browser starts at ExoClick. Old Dec 18 values "ts" / "exo" keep their meaning (migrate cleanly).
-// While ExoClick is capped (3 opens in the last 5 minutes) ExoClick is left out of the order, so a tap is
-// never spent on an ExoClick open that earns nothing.
+// kept in localStorage kdp_pop_alt_v1 (in-memory fallback): turn exo -> [exo, ts], ts -> [ts, exo].
+// The brands are tried synchronously in that order and the first confirmed-open tab wins (ONE popunder per
+// tap). When a tab opened, the turn moves to the brand after the scheduled turn (exo -> ts -> exo), not after
+// whichever brand ended up opening. A fully blocked tap keeps its turn. A fresh browser starts at ExoClick.
+// Old values: Dec 18 "ts" / "exo" keep their meaning; a stored 3-network "hta" (HilltopAds turn) is treated
+// as ExoClick. While ExoClick is capped (3 opens in the last 5 minutes) ExoClick is left out of the order, so a
+// tap is never spent on an ExoClick open that earns nothing. No daily cap.
 const ALT_KEY = "kdp_pop_alt_v1";
 /** Brand whose turn it is to go first on the next entitled tap. */
-export type AltBrand = "exo" | "ts" | "hta";
-const ROTATION: readonly AltBrand[] = ["exo", "ts", "hta"];
+export type AltBrand = "exo" | "ts";
+const ROTATION: readonly AltBrand[] = ["exo", "ts"];
 let altMem: AltBrand | null = null;
 
 /** Tests only: forget the in-memory rotation turn. */
@@ -194,8 +194,11 @@ export function resetPopAltMemory(): void {
   altMem = null;
 }
 
-function isAltBrand(v: unknown): v is AltBrand {
-  return v === "exo" || v === "ts" || v === "hta";
+/** Stored turn -> brand. "hta" (HilltopAds turn from the 3-network rotation) = ExoClick. */
+function storedTurn(v: unknown): AltBrand | null {
+  if (v === "exo" || v === "hta") return "exo";
+  if (v === "ts") return "ts";
+  return null;
 }
 
 /** Brand that goes first on the next entitled tap in this browser. Fresh browser: ExoClick. Never throws. */
@@ -203,7 +206,8 @@ export function nextFirstPlayBrand(): AltBrand {
   if (typeof window === "undefined") return "exo";
   try {
     const raw = localStorage.getItem(ALT_KEY);
-    if (isAltBrand(raw)) return raw;
+    const turn = storedTurn(raw);
+    if (turn) return turn;
     // Readable: a stored turn is the truth (shared by all tabs). Nothing stored (fresh, cleared, junk, or writes
     // failing) = what this page remembers, else ExoClick.
     return altMem ?? "exo";
@@ -223,20 +227,17 @@ function advanceTurn(current: AltBrand): void {
   }
 }
 
-/** HilltopAds direct link, Non-mainstream 18+ (zone 7787401). */
-export const HTA_ZONE = "7787401";
-const HTA_DIRECT_LINK = "https://naive-many.com/Alob0e";
-const BRAND_LINK: Record<AltBrand, string> = { exo: EXO_DIRECT_LINK, ts: DIRECT_LINK, hta: HTA_DIRECT_LINK };
-const BRAND_RESULT: Record<AltBrand, PopResult> = { exo: "exo", ts: "ok", hta: "hta" };
+const BRAND_LINK: Record<AltBrand, string> = { exo: EXO_DIRECT_LINK, ts: DIRECT_LINK };
+const BRAND_RESULT: Record<AltBrand, PopResult> = { exo: "exo", ts: "ok" };
 
-/** Candidate order for a tap: the 3 brands starting at the turn; ExoClick dropped while it is capped. */
+/** Candidate order for a tap: the 2 brands starting at the turn; ExoClick dropped while it is capped. */
 export function popOrder(turn: AltBrand, exoCapped: boolean): AltBrand[] {
   const i = Math.max(0, ROTATION.indexOf(turn));
   const order = ROTATION.map((_, k) => ROTATION[(i + k) % ROTATION.length]);
   return exoCapped ? order.filter((b) => b !== "exo") : order;
 }
 
-/** True when a tab opened (TrafficStars "ok", ExoClick "exo" or HilltopAds "hta"). */
+/** True when a tab opened (TrafficStars "ok" or ExoClick "exo"; legacy "hta" / "wynq" still count as opened). */
 export function popOpened(r: PopResult): boolean {
   return r === "ok" || r === "exo" || r === "hta" || r === "wynq";
 }
@@ -321,18 +322,13 @@ export function firePop(
       host,
       `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6",
     );
-    // Which brand opened it: pop_x whenever ExoClick opened, pop_h whenever HilltopAds opened; no row = TrafficStars.
+    // Which brand opened it: pop_x whenever ExoClick opened; no row = TrafficStars. pop_h (HilltopAds) is no
+    // longer written since HilltopAds left the rotation (Dec 27, 2026); /pemilik still counts old pop_h rows.
     if (result === "exo")
       sendPlayerLog(
         videoId,
         host,
         `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6",
-      );
-    else if (result === "hta")
-      sendPlayerLog(
-        videoId,
-        host,
-        `pop_h${n}` as "pop_h1" | "pop_h2" | "pop_h3" | "pop_h4" | "pop_h5" | "pop_h6",
       );
   }
   return result;

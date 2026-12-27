@@ -1,3 +1,4 @@
+// Removed from all public pages on Dec 27, 2026 (Doni): __root.tsx no longer mounts TsInPagePush, so this SDK is not loaded.
 // TrafficStars In-Page Push (spot 5211537) for public pages.
 // The play-tap popunder (card-popunder.ts) is a direct-link window.open, not this SDK,
 // so the two do not share a loader and cannot double-insert a TrafficStars script.

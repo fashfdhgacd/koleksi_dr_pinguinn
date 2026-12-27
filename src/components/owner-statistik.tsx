@@ -252,9 +252,10 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
       {window ? <p className="mt-2 text-[12px] text-zinc-500">Jendela: {window}</p> : null}
       <p className="mt-3 text-[12px] text-zinc-500">
         Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. Sejak 27 Des 2026 tiap browser
-        bergiliran: ExoClick, lalu TrafficStars, lalu HilltopAds, lalu ExoClick lagi (browser baru mulai dari
-        ExoClick), termasuk tap Videy ke-2 sampai ke-5. Kalau jaringan giliran diblokir browser, jaringan berikutnya
-        dicoba di tap yang sama. Kalau ExoClick sudah 3 kali terbuka dalam 5 menit, ExoClick dilewati. Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (ketiganya diblokir,
+        bergiliran: ExoClick, lalu TrafficStars, lalu ExoClick lagi (browser baru mulai dari
+        ExoClick), termasuk tap Videy ke-2 sampai ke-5. Kalau jaringan giliran diblokir browser, jaringan satunya
+        dicoba di tap yang sama. Kalau ExoClick sudah 3 kali terbuka dalam 5 menit, ExoClick dilewati. HilltopAds
+        dicabut dari rotasi 27 Des 2026 (angka HilltopAds cuma riwayat). Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (keduanya diblokir,
         tidak masuk jumlah popunder). Data Wynq 30 Nov–13 Des 2026. Data sebelum ExoClick cadangan dihitung sebagai
         TrafficStars. Videy maks {POP_MAX_VIDEY}× per video, dengan jeda minimal {POP_MIN_GAP_MS / 1000} detik
         antar popunder. Lainnya {POP_MAX_OTHER}× per video. Tontonan = halaman video dibuka. Tap play = tap play pertama yang
@@ -430,7 +431,7 @@ function VideoTable(props: {
             Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Ditonton = berapa kali halaman video dibuka (orang yang sama
             buka ulang ikut dihitung); Orang = pengunjung yang berbeda. Popunder cuma sekali per orang per video, Videy bisa beberapa kali (buka ulang tidak pop lagi), jadi bisa di bawah
             Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick, HilltopAds
-            dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
+            (riwayat, dicabut 27 Des 2026) dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
             menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>
         </>

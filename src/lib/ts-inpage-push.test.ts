@@ -258,15 +258,15 @@ test("hasAgeConsent reads the same cookie / localStorage key as the age gate", (
   }
 });
 
-test("sources: In-Page Push is mounted in the root, never the Video Slider, and does not hook page clicks", () => {
+test("sources: In-Page Push is NOT mounted in the root (removed Dec 27, 2026), never the Video Slider, and does not hook page clicks", () => {
   const here = new URL(".", import.meta.url);
   const lib = readFileSync(new URL("ts-inpage-push.ts", here), "utf8");
   const cmp = readFileSync(new URL("../components/ts-inpage-push.tsx", here), "utf8");
   const root = readFileSync(new URL("../routes/__root.tsx", here), "utf8");
   const pop = readFileSync(new URL("../components/card-popunder.ts", here), "utf8");
 
-  assert.match(root, /import \{ TsInPagePush \} from "@\/components\/ts-inpage-push"/);
-  assert.match(root, /<TsInPagePush \/>/);
+  assert.doesNotMatch(root, /ts-inpage-push/, "root no longer imports the In-Page Push");
+  assert.doesNotMatch(root, /TsInPagePush|scheduleInPagePush|inpage\.push/, "root no longer mounts the In-Page Push");
   assert.match(cmp, /scheduleInPagePush\(pathname\)/);
   assert.match(lib, /inpage\.push\.js/);
   assert.match(lib, /verticalPosition: "top"/);

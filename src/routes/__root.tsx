@@ -7,7 +7,6 @@ import { PresencePing } from "@/components/presence-ping";
 import { SwCleanup } from "@/components/sw-cleanup";
 import { DEFAULT_OG, HOME_DESCRIPTION, HOME_TITLE, OG_SITE_NAME } from "@/lib/seo";
 import { isOwnerAdminPath } from "@/lib/owner-admin-path";
-import { TsInPagePush } from "@/components/ts-inpage-push";
 import appCss from "../styles.css?url";
 import figtreeFont from "../assets/fonts/figtree-latin.woff2?url";
 import silkscreenFont from "../assets/fonts/silkscreen-latin-400.woff2?url";
@@ -110,7 +109,6 @@ function RootComponent() {
         <SwCleanup />
         <PreviewHostBridge />
         <PresencePing />
-        <TsInPagePush />
         <AuthProvider>
           <Outlet />
         </AuthProvider>
