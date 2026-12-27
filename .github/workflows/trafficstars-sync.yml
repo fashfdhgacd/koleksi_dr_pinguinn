@@ -1,13 +1,15 @@
-# Sinkron statistik TrafficStars 1x sehari (07:30 WIB), gratis di GitHub Actions, tanpa Grok Bot.
-# scripts/trafficstars-sync.mjs ambil 14 hari UTC terakhir (impressions, clicks, earnings) lewat REST API
-# TrafficStars dan tulis public/data/trafficstars.json. Commit cuma kalau angkanya berubah.
-# Butuh secret repo TRAFFICSTARS_API_KEY (Settings > Secrets and variables > Actions).
-# Tanpa env Worker baru; tidak ada request ke Cloudflare selain push biasa.
-name: TrafficStars sync
+# Sinkron pendapatan 3 jaringan iklan (TrafficStars, ExoClick, HilltopAds) tiap 3 jam, gratis di
+# GitHub Actions, tanpa Grok Bot. Menggantikan sinkron TrafficStars harian sebelumnya.
+# scripts/sync-ad-revenue.mjs menulis public/data/ad-revenue.json (dibaca kartu "Pendapatan Real
+# 3 Pengiklan" di /pemilik) dan menjaga public/data/trafficstars.json (format lama).
+# Kalau satu jaringan gagal, data lama jaringan itu dipertahankan (stale: true).
+# Secret repo: TRAFFICSTARS_API_KEY, EXOCLICK_API_TOKEN, HILLTOPADS_API_KEY.
+# File statis saja: tidak ada KV/Durable Objects baru.
+name: Ad revenue sync (3 jaringan)
 
 on:
   schedule:
-    - cron: "30 0 * * *"
+    - cron: "0 */3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -28,18 +30,20 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Fetch TrafficStars stats
+      - name: Fetch ad revenue (TrafficStars, ExoClick, HilltopAds)
         env:
           TRAFFICSTARS_API_KEY: ${{ secrets.TRAFFICSTARS_API_KEY }}
-        run: node scripts/trafficstars-sync.mjs
+          EXOCLICK_API_TOKEN: ${{ secrets.EXOCLICK_API_TOKEN }}
+          HILLTOPADS_API_KEY: ${{ secrets.HILLTOPADS_API_KEY }}
+        run: node scripts/sync-ad-revenue.mjs
 
       - name: Commit (only if changed)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add public/data/trafficstars.json
+          git add public/data/ad-revenue.json public/data/trafficstars.json
           git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
-          git commit -m "chore: sync TrafficStars stats ($(date -u '+%Y-%m-%d %H:%M') UTC)"
+          git commit -m "chore: sync ad revenue 3 jaringan ($(date -u '+%Y-%m-%d %H:%M') UTC)"
           for i in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
             sleep 10
