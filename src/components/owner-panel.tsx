@@ -41,6 +41,7 @@ import { OwnerComments, OwnerCommentsPreview } from "@/components/owner-comments
 import { OwnerReports } from "@/components/owner-reports";
 import { OwnerTelegramStatus } from "@/components/owner-telegram-status";
 import { OwnerTrafficStars } from "@/components/owner-trafficstars";
+import { OwnerAdRevenue } from "@/components/owner-ad-revenue";
 import type { PlayerLogData } from "@/components/owner-health";
 import { Button } from "@/components/ui/button";
 
@@ -521,6 +522,7 @@ export function OwnerDashboard() {
 
           {/* RINGKASAN */}
           <section className={show("ringkasan") + " flex-col gap-5"}>
+            <OwnerAdRevenue reloadKey={reloadKey} />
             <OwnerTrafficStars reloadKey={reloadKey} hero />
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {kpis.map((k) => (
