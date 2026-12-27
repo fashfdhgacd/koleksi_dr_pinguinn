@@ -33,6 +33,8 @@ export type WatchedVideo = {
   popsExo: number;
   /** Of `pops`, opened by the Wynq fallback (TrafficStars and ExoClick both blocked). */
   popsWynq: number;
+  /** Of `pops`, opened by HilltopAds (pop_h1..h6, since Dec 27, 2026). */
+  popsHta: number;
   /** Taps on this video where TrafficStars, ExoClick and Wynq all failed to open. */
   popsFail: number;
 };
@@ -48,6 +50,9 @@ export type PopTotals = {
   /** Of videy + other, opened by the Wynq fallback. */
   wynq: number;
   prevWynq: number;
+  /** Of videy + other, opened by HilltopAds. TrafficStars = total - exo - wynq - hta. */
+  hta: number;
+  prevHta: number;
   /** Taps where nothing opened (TrafficStars, ExoClick and Wynq all blocked). */
   fail: number;
   prevFail: number;
@@ -60,11 +65,12 @@ export type PopTotals = {
 };
 
 /** The outcomes shown in /pemilik: TrafficStars opened, ExoClick fallback opened, Wynq fallback opened, all failed. */
-export function popOutcomes(total: number, exo: number, fail: number, wynq = 0): { ts: number; exo: number; wynq: number; fail: number } {
+export function popOutcomes(total: number, exo: number, fail: number, wynq = 0, hta = 0): { ts: number; exo: number; wynq: number; hta: number; fail: number } {
   const t = Math.max(0, Math.round(Number(total) || 0));
   const e = Math.min(t, Math.max(0, Math.round(Number(exo) || 0)));
   const w = Math.min(t - e, Math.max(0, Math.round(Number(wynq) || 0)));
-  return { ts: t - e - w, exo: e, wynq: w, fail: Math.max(0, Math.round(Number(fail) || 0)) };
+  const h = Math.min(t - e - w, Math.max(0, Math.round(Number(hta) || 0)));
+  return { ts: t - e - w - h, exo: e, wynq: w, hta: h, fail: Math.max(0, Math.round(Number(fail) || 0)) };
 }
 
 export type WatchedList = {
@@ -108,12 +114,12 @@ export function watchId(path: string): string {
  */
 export function mergeWatched(
   viewRows: { path: string; views: number; uniq: number }[],
-  popRows: { id: string; n: number; exo?: number; wynq?: number; fail?: number }[],
+  popRows: { id: string; n: number; exo?: number; wynq?: number; hta?: number; fail?: number }[],
 ): WatchedVideo[] {
   const m = new Map<string, WatchedVideo>();
   const get = (id: string) => {
     let r = m.get(id);
-    if (!r) m.set(id, (r = { id, title: "", thumb: "", cat: "", server: "", up: 0, views: 0, uniq: 0, pops: 0, popsExo: 0, popsWynq: 0, popsFail: 0 }));
+    if (!r) m.set(id, (r = { id, title: "", thumb: "", cat: "", server: "", up: 0, views: 0, uniq: 0, pops: 0, popsExo: 0, popsWynq: 0, popsHta: 0, popsFail: 0 }));
     return r;
   };
   for (const v of viewRows) {
@@ -129,12 +135,14 @@ export function mergeWatched(
     // Per video: ExoClick <= opened, Wynq <= opened - ExoClick, so TrafficStars (n - exo - wynq) never goes negative.
     const exo = Math.min(n, Math.max(0, Math.round(Number(p.exo) || 0)));
     const wynq = Math.min(Math.max(0, n - exo), Math.max(0, Math.round(Number(p.wynq) || 0)));
+    const hta = Math.min(Math.max(0, n - exo - wynq), Math.max(0, Math.round(Number(p.hta) || 0)));
     const fail = Math.max(0, Math.round(Number(p.fail) || 0));
     if (!id || (!n && !fail)) continue;
     const r = get(id);
     r.pops += n;
     r.popsExo += exo;
     r.popsWynq += wynq;
+    r.popsHta += hta;
     r.popsFail += fail;
   }
   return [...m.values()].sort((a, b) => b.views - a.views || b.pops - a.pops);

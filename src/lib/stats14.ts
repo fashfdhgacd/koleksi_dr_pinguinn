@@ -219,7 +219,7 @@ export type RefPeriod = {
    * (pop_f1/f2), first entitled play taps (tap_e) and first play taps on a video already at its cap
    * (tap_r); null when not read.
    */
-  pops: { videy: number; other: number; prevVidey: number; prevOther: number; exo: number; prevExo: number; wynq: number; prevWynq: number; fail: number; prevFail: number; tap: number; prevTap: number; revisit: number; prevRevisit: number } | null;
+  pops: { videy: number; other: number; prevVidey: number; prevOther: number; exo: number; prevExo: number; wynq: number; prevWynq: number; hta: number; prevHta: number; fail: number; prevFail: number; tap: number; prevTap: number; revisit: number; prevRevisit: number } | null;
 };
 
 /** Distinct visitors over a multi-day period (and the one before), from one aggregate read. */
@@ -231,7 +231,7 @@ export type PeriodDistinct = Partial<Record<RefPeriod["key"], { cur: number; pre
  * `day` follows the TrafficStars / UTC calendar (reset 07.00 WIB) for pop/tap events written after
  * that change; older rows used the WIB calendar day.
  */
-export type PopDayRow = { day: string; host: string; n: number; exo?: number; wynq?: number; fail?: number; tap?: number; revisit?: number };
+export type PopDayRow = { day: string; host: string; n: number; exo?: number; wynq?: number; hta?: number; fail?: number; tap?: number; revisit?: number };
 /** Extra (optional) inputs for the per-period cards. */
 export type RefExtras = { dayTotals?: DayTotal[]; distinct?: PeriodDistinct; pops?: PopDayRow[] | null; /** UTC / TrafficStars day key used only for `pops`. */ popToday?: string };
 
@@ -526,12 +526,13 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
       const popEnd = def.key === "yesterday" ? popAll.length - 1 : popAll.length;
       const cs = new Set(popAll.slice(popEnd - def.len, popEnd));
       const ps = new Set(popAll.slice(Math.max(0, popEnd - 2 * def.len), popEnd - def.len));
-      pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
+      pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, hta: 0, prevHta: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
       for (const r of extras.pops) {
         const n = Math.max(0, Number(r.n) || 0);
         // Per row: a brand can never exceed what was opened (TrafficStars = n - exo - wynq stays >= 0).
         const exo = Math.min(n, Math.max(0, Number(r.exo) || 0));
         const wynq = Math.min(Math.max(0, n - exo), Math.max(0, Number(r.wynq) || 0));
+        const hta = Math.min(Math.max(0, n - exo - wynq), Math.max(0, Number(r.hta) || 0));
         const fail = Math.max(0, Number(r.fail) || 0);
         const tap = Math.max(0, Number(r.tap) || 0);
         const revisit = Math.max(0, Number(r.revisit) || 0);
@@ -541,6 +542,7 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
           else pops.other += n;
           pops.exo += exo;
           pops.wynq += wynq;
+          pops.hta += hta;
           pops.fail += fail;
           pops.tap += tap;
           pops.revisit += revisit;
@@ -549,6 +551,7 @@ export function buildRefPeriods(today: string, rows: BreakdownRow[], extras: Ref
           else pops.prevOther += n;
           pops.prevExo += exo;
           pops.prevWynq += wynq;
+          pops.prevHta += hta;
           pops.prevFail += fail;
           pops.prevTap += tap;
           pops.prevRevisit += revisit;

@@ -213,8 +213,8 @@ test("buildRefPeriods: people, countries and popunders per period", () => {
     { key: "ID", uniq: 4, views: 10, prevUniq: 8 },
     { key: "SG", uniq: 1, views: 3, prevUniq: 0 },
   ]);
-  assert.deepEqual(t.pops, { videy: 4, other: 2, prevVidey: 0, prevOther: 6, exo: 1, prevExo: 3, wynq: 1, prevWynq: 0, fail: 2, prevFail: 1, tap: 5, prevTap: 8, revisit: 3, prevRevisit: 4 });
-  assert.deepEqual(w.pops, { videy: 4, other: 8, prevVidey: 0, prevOther: 0, exo: 4, prevExo: 0, wynq: 1, prevWynq: 0, fail: 3, prevFail: 0, tap: 13, prevTap: 0, revisit: 7, prevRevisit: 0 });
+  assert.deepEqual(t.pops, { videy: 4, other: 2, prevVidey: 0, prevOther: 6, exo: 1, prevExo: 3, wynq: 1, prevWynq: 0, hta: 0, prevHta: 0, fail: 2, prevFail: 1, tap: 5, prevTap: 8, revisit: 3, prevRevisit: 4 });
+  assert.deepEqual(w.pops, { videy: 4, other: 8, prevVidey: 0, prevOther: 0, exo: 4, prevExo: 0, wynq: 1, prevWynq: 0, hta: 0, prevHta: 0, fail: 3, prevFail: 0, tap: 13, prevTap: 0, revisit: 7, prevRevisit: 0 });
   const [, , , f] = buildRefPeriods(today, rows, { dayTotals });
   assert.equal(f.people.exact, false);
   assert.equal(f.people.uniq, 16);
@@ -287,6 +287,8 @@ test("buildRefPeriods: popunders use popToday (UTC) when it differs from the WIB
     prevExo: 0,
     wynq: 0,
     prevWynq: 0,
+    hta: 0,
+    prevHta: 0,
     fail: 0,
     prevFail: 1,
     tap: 12,

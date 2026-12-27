@@ -8,6 +8,8 @@ export const POP_EVENTS = ["pop_n1", "pop_n2", "pop_n3", "pop_n4", "pop_n5", "po
 export const POP_EXO_EVENTS = ["pop_x1", "pop_x2", "pop_x3", "pop_x4", "pop_x5", "pop_x6"] as const;
 /** Same tabs, but only the ones the Wynq fallback opened (TrafficStars and ExoClick both blocked). */
 export const POP_WYNQ_EVENTS = ["pop_w1", "pop_w2", "pop_w3", "pop_w4", "pop_w5", "pop_w6"] as const;
+/** Same tabs, but only the ones HilltopAds opened (3-network rotation, Dec 27, 2026; old rows have none). */
+export const POP_HTA_EVENTS = ["pop_h1", "pop_h2", "pop_h3", "pop_h4", "pop_h5", "pop_h6"] as const;
 /** Taps where TrafficStars, ExoClick and Wynq all failed to open: 1st / 2nd failed try on a video. */
 export const POP_FAIL_EVENTS = ["pop_f1", "pop_f2"] as const;
 export const POP_TAP_EVENTS = ["tap_e"] as const;
@@ -15,6 +17,7 @@ export const POP_REVISIT_EVENTS = ["tap_r"] as const;
 const POP_IN = POP_EVENTS.map((e) => `'${e}'`).join(",");
 const POP_EXO_IN = POP_EXO_EVENTS.map((e) => `'${e}'`).join(",");
 const POP_WYNQ_IN = POP_WYNQ_EVENTS.map((e) => `'${e}'`).join(",");
+const POP_HTA_IN = POP_HTA_EVENTS.map((e) => `'${e}'`).join(",");
 const POP_FAIL_IN = POP_FAIL_EVENTS.map((e) => `'${e}'`).join(",");
 const POP_TAP_IN = POP_TAP_EVENTS.map((e) => `'${e}'`).join(",");
 const POP_REVISIT_IN = POP_REVISIT_EVENTS.map((e) => `'${e}'`).join(",");
@@ -22,6 +25,7 @@ const POP_REVISIT_IN = POP_REVISIT_EVENTS.map((e) => `'${e}'`).join(",");
 export const POP_SUMS = `sum(case when event in (${POP_IN}) then n else 0 end) as n,
        sum(case when event in (${POP_EXO_IN}) then n else 0 end) as exo,
        sum(case when event in (${POP_WYNQ_IN}) then n else 0 end) as wynq,
+       sum(case when event in (${POP_HTA_IN}) then n else 0 end) as hta,
        sum(case when event in (${POP_FAIL_IN}) then n else 0 end) as fail,
        sum(case when event in (${POP_TAP_IN}) then n else 0 end) as tap,
        sum(case when event in (${POP_REVISIT_IN}) then n else 0 end) as revisit`;
@@ -34,10 +38,11 @@ export const POP_SUMS = `sum(case when event in (${POP_IN}) then n else 0 end) a
 export const POP_CLAMPED_SUMS = `sum(n) as n,
        sum(min(exo, n)) as exo,
        sum(min(wynq, max(0, n - min(exo, n)))) as wynq,
+       sum(min(hta, max(0, n - min(exo, n) - min(wynq, max(0, n - min(exo, n)))))) as hta,
        sum(fail) as fail,
        sum(tap) as tap,
        sum(revisit) as revisit`;
-export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_FAIL_IN},${POP_TAP_IN},${POP_REVISIT_IN}`;
+export const POP_ALL_IN = `${POP_IN},${POP_EXO_IN},${POP_WYNQ_IN},${POP_HTA_IN},${POP_FAIL_IN},${POP_TAP_IN},${POP_REVISIT_IN}`;
 
 /**
  * One row per (day, video) with the POP_SUMS columns. The host is taken from the video's opened-tab rows

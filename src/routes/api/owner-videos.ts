@@ -22,7 +22,7 @@ import { mergeWatched, pageWatched, type WatchedList, type WatchedVideo } from "
  * cached copy. Loaded only when the owner opens the Statistik tab; no polling.
  */
 const CACHE_SEC = 600;
-const CACHE_PATH = "/api/owner-videos-cache-v3";
+const CACHE_PATH = "/api/owner-videos-cache-v4";
 const W = "coalesce(w, 1)";
 const TITLE_LOOKUP_TIMEOUT_MS = 2500;
 
@@ -97,17 +97,17 @@ async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()):
       )
       .bind(p0, c0)
       .first<{ n: number }>(),
-    all<{ id: string; n: number; exo: number; wynq: number; fail: number }>(
+    all<{ id: string; n: number; exo: number; wynq: number; hta: number; fail: number }>(
       db,
       `select id, ${POP_CLAMPED_SUMS} from (${POP_PER_VIDEO}) group by id`,
       cur[0],
       cur[cur.length - 1],
-    ).catch(() => [] as { id: string; n: number; exo: number; wynq: number; fail: number }[]),
+    ).catch(() => [] as { id: string; n: number; exo: number; wynq: number; hta: number; fail: number }[]),
     readPopDays(db, prev[0] || cur[0], cur[cur.length - 1]).catch(() => []),
   ]);
   const curSet = new Set(cur);
   const prevSet = new Set(prev);
-  const pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
+  const pops = { videy: 0, other: 0, prevVidey: 0, prevOther: 0, exo: 0, prevExo: 0, wynq: 0, prevWynq: 0, hta: 0, prevHta: 0, fail: 0, prevFail: 0, tap: 0, prevTap: 0, revisit: 0, prevRevisit: 0 };
   for (const r of popDays) {
     const v = r.host === "Videy";
     if (curSet.has(r.day)) {
@@ -115,6 +115,7 @@ async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()):
       else pops.other += r.n;
       pops.exo += r.exo || 0;
       pops.wynq += r.wynq || 0;
+      pops.hta += r.hta || 0;
       pops.fail += r.fail || 0;
       pops.tap += r.tap || 0;
       pops.revisit += r.revisit || 0;
@@ -123,6 +124,7 @@ async function compute(db: D1DatabaseLike, period: PeriodKey, now = Date.now()):
       else pops.prevOther += r.n;
       pops.prevExo += r.exo || 0;
       pops.prevWynq += r.wynq || 0;
+      pops.prevHta += r.hta || 0;
       pops.prevFail += r.fail || 0;
       pops.prevTap += r.tap || 0;
       pops.prevRevisit += r.revisit || 0;

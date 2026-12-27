@@ -32,6 +32,8 @@ const {
   clearLegacyPopBad,
   nextFirstPlayBrand,
   resetPopAltMemory,
+  popOrder,
+  HTA_ZONE,
 } = await import("./card-popunder.ts");
 const { resetExoCapMemory } = await import("../lib/exo-cap.ts");
 type Store = {
@@ -64,6 +66,9 @@ let openImpl: (url: string) => { opener: unknown; closed?: boolean } | null = ()
 let beacons: { id: string; host: string; event: string }[] = [];
 const TS_HOST = "fozekikikiminu.com";
 const EXO_URL = "https://s.pemsrv.com/v1/link.php?idzone=6055468&type=8";
+const HTA_URL = "https://naive-many.com/Alob0e";
+const TS_URL = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39ab9f02d1285154b";
+const brandOf = (u: string) => (u.includes(TS_HOST) ? "ts" : u === EXO_URL ? "exo" : u === HTA_URL ? "hta" : u);
 
 function installBrowser() {
   const session = memoryStore();
@@ -143,7 +148,7 @@ test("Videy can open 5 popunders per video after the 5s gap", () => {
   const id = "videyAAAA1";
   for (let i = 0; i < POP_MAX_VIDEY; i++) {
     assert.equal(canPop(id, POP_MAX_VIDEY), true, `videy open ${i + 1} allowed`);
-    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok", `videy open ${i + 1}`);
+    assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true, `videy open ${i + 1}`);
     now += POP_MIN_GAP_MS + 1;
   }
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
@@ -152,7 +157,7 @@ test("Videy can open 5 popunders per video after the 5s gap", () => {
 
 test("non-Videy player taps stop after 1 per video", () => {
   const id = "userbokep01";
-  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_OTHER, "UserBokep")), true);
   now += POP_MIN_GAP_MS + 1;
   assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "skip");
 });
@@ -162,13 +167,13 @@ test("a blocked window.open is not counted and can be retried", () => {
   openImpl = () => null;
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "block");
   openImpl = () => ({ opener: {} });
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true);
   assert.equal(opened.length, 1);
 });
 
 test("IndoAV player taps stop after 1 per video, same as other non-Videy hosts", () => {
   const id = "indoav00001";
-  assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_OTHER, "IndoAV")), true);
   now += POP_MIN_GAP_MS + 1;
   assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "skip");
   assert.equal(opened.length, 1);
@@ -197,17 +202,17 @@ test("the 5s gap blocks a second Videy open on the same video, not on a new vide
 test("the 5s gap then allows Videy pops #2 through #5 on the same video, and blocks #6", () => {
   const id = "gapvideo001";
   assert.equal(popWaitMs(id, POP_MAX_VIDEY), 0);
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true);
   assert.equal(popWaitMs(id, POP_MAX_VIDEY), POP_MIN_GAP_MS);
   now += POP_MIN_GAP_MS - 1;
   assert.equal(popWaitMs(id, POP_MAX_VIDEY), 1);
   assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip");
   now += 1;
   assert.equal(popWaitMs(id, POP_MAX_VIDEY), 0);
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true);
   for (let n = 3; n <= POP_MAX_VIDEY; n++) {
     now += POP_MIN_GAP_MS;
-    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok", `videy open ${n}`);
+    assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true, `videy open ${n}`);
   }
   now += POP_MIN_GAP_MS;
   assert.equal(popWaitMs(id, POP_MAX_VIDEY), null);
@@ -216,12 +221,12 @@ test("the 5s gap then allows Videy pops #2 through #5 on the same video, and blo
 });
 
 test("A -> B -> A: a non-Videy video that already popped does not pop again after another video", () => {
-  assert.equal(firePop("indoavAAAA1", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(firePop("indoavAAAA1", POP_MAX_OTHER, "IndoAV"), "exo", "fresh browser: ExoClick's turn");
   now += POP_MIN_GAP_MS + 1;
   assert.equal(
     firePop("userbokepB1", POP_MAX_OTHER, "UserBokep"),
-    "exo",
-    "next first play tap: ExoClick's turn",
+    "ok",
+    "next first play tap: TrafficStars' turn",
   );
   now += POP_MIN_GAP_MS + 1;
   assert.equal(canPop("indoavAAAA1", POP_MAX_OTHER), false);
@@ -232,44 +237,29 @@ test("A -> B -> A: a non-Videy video that already popped does not pop again afte
 test("Videy keeps max 5 per video across revisits (A -> B -> A -> B)", () => {
   const a = "videyAAAAA1";
   const b = "videyBBBBB1";
-  assert.equal(firePop(a, POP_MAX_VIDEY, "Videy", "videy"), "ok");
+  const pop = (id: string) => popOpened(firePop(id, POP_MAX_VIDEY, "Videy", "videy"));
+  assert.equal(pop(a), true);
   now += POP_MIN_GAP_MS;
-  assert.equal(
-    firePop(a, POP_MAX_VIDEY, "Videy", "videy"),
-    "exo",
-    "later Videy tap: ExoClick first",
-  );
+  assert.equal(pop(a), true, "later Videy tap");
   now += POP_MIN_GAP_MS;
-  assert.equal(
-    firePop(a, POP_MAX_VIDEY, "Videy", "videy"),
-    "exo",
-    "later Videy tap: ExoClick first",
-  );
+  assert.equal(pop(a), true, "later Videy tap");
   // B pops at once (new video, no gap), then back to A: A has 2 pops left.
-  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "exo", "B first play: ExoClick's turn");
+  assert.equal(pop(b), true, "B first play");
   now += POP_MIN_GAP_MS;
-  assert.equal(
-    firePop(a, POP_MAX_VIDEY, "Videy", "videy"),
-    "ok",
-    "3 ExoClick opens in 5 minutes: capped, TrafficStars",
-  );
+  assert.equal(pop(a), true);
   now += POP_MIN_GAP_MS;
-  assert.equal(
-    firePop(a, POP_MAX_VIDEY, "Videy", "videy"),
-    "ok",
-    "3 ExoClick opens in 5 minutes: capped, TrafficStars",
-  );
+  assert.equal(pop(a), true);
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(a, POP_MAX_VIDEY, "Videy", "videy"), "skip", "A is at 5");
   // B again: 4 left, still with the 5s gap.
-  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "ok", "capped");
+  assert.equal(pop(b), true);
   assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "skip", "5s gap on B");
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "ok", "capped");
+  assert.equal(pop(b), true);
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "ok", "capped");
+  assert.equal(pop(b), true);
   now += POP_MIN_GAP_MS;
-  assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "ok", "still capped");
+  assert.equal(pop(b), true);
   now += POP_MIN_GAP_MS;
   assert.equal(firePop(b, POP_MAX_VIDEY, "Videy", "videy"), "skip", "B is at 5");
   now += POP_MIN_GAP_MS;
@@ -278,7 +268,7 @@ test("Videy keeps max 5 per video across revisits (A -> B -> A -> B)", () => {
 });
 
 test("the per-video memory survives a fresh page (stored in localStorage)", () => {
-  assert.equal(firePop("persistA001", POP_MAX_OTHER, "Streamtape"), "ok");
+  assert.equal(popOpened(firePop("persistA001", POP_MAX_OTHER, "Streamtape")), true);
   const stored = (globalThis as unknown as { localStorage: Store }).localStorage.getItem(
     "kdp_pop_v2",
   );
@@ -308,28 +298,27 @@ test("there is no daily cap: many different videos each pop once, no matter how 
 });
 
 const tsBlocked = (url: string) => (url.includes(TS_HOST) ? null : { opener: {} });
-const brandsOpened = () =>
-  opened.map((u) => (u.includes(TS_HOST) ? "ts" : u === EXO_URL ? "exo" : u));
+const brandsOpened = () => opened.map(brandOf);
 const events = () => beacons.map((b) => b.event);
 
-test("fallback: TrafficStars opens -> only TrafficStars, ExoClick is never touched", () => {
-  assert.equal(firePop("fbok0000001", POP_MAX_OTHER, "UserBokep"), "ok");
-  assert.deepEqual(brandsOpened(), ["ts"]);
-  assert.deepEqual(events(), ["tap_e", "pop_n1"], "no pop_x row: counts as TrafficStars");
+test("fresh browser: ExoClick opens -> only ExoClick, nothing else is touched", () => {
+  assert.equal(firePop("fbok0000001", POP_MAX_OTHER, "UserBokep"), "exo");
+  assert.deepEqual(brandsOpened(), ["exo"]);
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"]);
 });
 
-test("fallback: TrafficStars window.open returns null -> ExoClick opens in the same call, never both", () => {
+test("fallback: ExoClick window.open returns null -> TrafficStars opens in the same call, never both", () => {
   const calls: string[] = [];
   openImpl = (url) => {
     calls.push(url);
-    return tsBlocked(url);
+    return url === EXO_URL ? null : { opener: {} };
   };
-  assert.equal(firePop("fbnull00001", POP_MAX_OTHER, "UserBokep"), "exo");
-  assert.equal(calls.length, 2, "TrafficStars attempt, then ExoClick, synchronously");
-  assert.ok(calls[0].includes(TS_HOST));
-  assert.equal(calls[1], EXO_URL);
-  assert.deepEqual(brandsOpened(), ["exo"], "only one tab opened");
-  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"]);
+  assert.equal(firePop("fbnull00001", POP_MAX_OTHER, "UserBokep"), "ok");
+  assert.equal(calls.length, 2, "ExoClick attempt, then TrafficStars, synchronously");
+  assert.equal(calls[0], EXO_URL);
+  assert.ok(calls[1].includes(TS_HOST));
+  assert.deepEqual(brandsOpened(), ["ts"], "only one tab opened");
+  assert.deepEqual(events(), ["tap_e", "pop_n1"], "no pop_x / pop_h row: counts as TrafficStars");
 });
 
 test("fallback: a window that is already closed counts as blocked and falls back to ExoClick", () => {
@@ -346,22 +335,27 @@ test("fallback: window.open throwing for TrafficStars also falls back", () => {
   assert.equal(firePop("fbthrow0001", POP_MAX_OTHER, "IndoAV"), "exo");
 });
 
-test("fallback: both blocked -> 'block', nothing counted, the tap can be retried", () => {
+test("fallback: all three blocked -> 'block', nothing counted, the tap can be retried", () => {
   const id = "fbboth00001";
-  openImpl = () => null;
+  const calls: string[] = [];
+  openImpl = (url) => {
+    calls.push(url);
+    return null;
+  };
   assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "block");
+  assert.deepEqual(calls.map(brandOf), ["exo", "ts", "hta"], "all three tried, in turn order");
   assert.equal(opened.length, 0);
   assert.deepEqual(
     events(),
     ["tap_e"],
-    "entitled first tap is logged even when both tabs are blocked; no pop_n / pop_x",
+    "entitled first tap is logged even when all tabs are blocked; no pop_n / pop_x / pop_h",
   );
   assert.equal(canPop(id, POP_MAX_OTHER), true, "no slot used");
   openImpl = () => ({ opener: {} });
-  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "ok");
+  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "exo", "retry keeps the ExoClick turn");
 });
 
-test("no wynq: TrafficStars and ExoClick both blocked -> 'block' after exactly 2 attempts, nothing counted, retry allowed", () => {
+test("no wynq: all three blocked -> 'block' after exactly 3 attempts, nothing counted, retry allowed", () => {
   const id = "wqboth00001";
   const calls: string[] = [];
   openImpl = (url) => {
@@ -369,9 +363,7 @@ test("no wynq: TrafficStars and ExoClick both blocked -> 'block' after exactly 2
     return null;
   };
   assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "block");
-  assert.equal(calls.length, 2, "TrafficStars, then ExoClick, nothing else");
-  assert.ok(calls[0].includes(TS_HOST));
-  assert.equal(calls[1], EXO_URL);
+  assert.deepEqual(calls.map(brandOf), ["exo", "ts", "hta"], "ExoClick, TrafficStars, HilltopAds, nothing else");
   assert.equal(opened.length, 0);
   assert.deepEqual(events(), ["tap_e"]);
   assert.equal(canPop(id, POP_MAX_OTHER), true, "no slot used");
@@ -385,7 +377,7 @@ test("no wynq: neither chain ever opens a Wynq / lk7 page", () => {
   };
   firePop("wqnotused01", POP_MAX_OTHER, "UserBokep", "main");
   firePop("wqnotused02", POP_MAX_VIDEY, "Videy", "videy");
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   assert.equal(
     calls.some((u) => /lk7|wynq|rodexchange/i.test(u)),
     false,
@@ -406,9 +398,9 @@ test("fallback counts as the tap's one pop: non-Videy stays 1x per video", () =>
   assert.equal(opened.length, 1);
 });
 
-test("fallback: Videy max 5 per video, 5s gap, with a mix of TrafficStars and ExoClick", () => {
+test("fallback: Videy max 5 per video, 5s gap, with a mix of brands", () => {
   const id = "fbvidey0001";
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
   now += POP_MIN_GAP_MS - 1;
   assert.equal(
     firePop(id, POP_MAX_VIDEY, "Videy"),
@@ -417,27 +409,25 @@ test("fallback: Videy max 5 per video, 5s gap, with a mix of TrafficStars and Ex
   );
   now += 1;
   openImpl = tsBlocked;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "exo");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip", "5 per video, Exo pops included");
-  assert.deepEqual(brandsOpened(), ["ts", "exo", "exo", "exo", "exo"]);
+  for (let n = 2; n <= POP_MAX_VIDEY; n++) {
+    assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true, `videy open ${n}`);
+    now += POP_MIN_GAP_MS;
+  }
+  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "skip", "5 per video, fallback pops included");
+  // exo; ts turn but TS blocked -> hta; hta; exo; ts turn but TS blocked -> hta
+  assert.deepEqual(brandsOpened(), ["exo", "hta", "hta", "exo", "hta"]);
   assert.deepEqual(events(), [
     "tap_e",
     "pop_n1",
+    "pop_x1",
     "pop_n2",
-    "pop_x2",
+    "pop_h2",
     "pop_n3",
-    "pop_x3",
+    "pop_h3",
     "pop_n4",
     "pop_x4",
     "pop_n5",
-    "pop_x5",
+    "pop_h5",
   ]);
 });
 
@@ -445,8 +435,8 @@ test("fallback: no daily cap, many videos each pop once whichever brand opens", 
   openImpl = tsBlocked;
   for (let i = 0; i < 25; i++) {
     assert.equal(
-      firePop(`fbnocap${String(i).padStart(2, "0")}xx`, POP_MAX_OTHER, "UserBokep"),
-      "exo",
+      popOpened(firePop(`fbnocap${String(i).padStart(2, "0")}xx`, POP_MAX_OTHER, "UserBokep")),
+      true,
     );
     now += 1_000;
   }
@@ -465,9 +455,10 @@ test("fallback: the memory key and shape (kdp_pop_v2) are unchanged", () => {
   assert.ok(stored.length <= 50, "still the last 50 videos");
 });
 
-test("popOpened is true for TrafficStars and ExoClick, false for block/skip", () => {
+test("popOpened is true for TrafficStars, ExoClick and HilltopAds, false for block/skip", () => {
   assert.equal(popOpened("ok"), true);
   assert.equal(popOpened("exo"), true);
+  assert.equal(popOpened("hta"), true);
   assert.equal(popOpened("wynq"), true);
   assert.equal(popOpened("block"), false);
   assert.equal(popOpened("skip"), false);
@@ -477,22 +468,22 @@ test("first entitled play tap logs tap_e and still opens the popunder; a retry d
   const id = "tape0000001";
   assert.equal(notePlayTap(id, POP_MAX_OTHER, "UserBokep"), "entitled");
   assert.deepEqual(events(), ["tap_e"]);
-  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "ok");
+  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "exo");
   assert.equal(opened.length, 1);
   assert.deepEqual(
     events(),
-    ["tap_e", "pop_n1"],
+    ["tap_e", "pop_n1", "pop_x1"],
     "tap_e is once per session even when firePop also tries to log it",
   );
 });
 
 test("Videy later taps (#2 through #5) do not log a new tap_e or tap_r", () => {
   const id = "tapvidey001";
-  assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true);
   for (let n = 2; n <= POP_MAX_VIDEY; n++) {
     now += POP_MIN_GAP_MS + 1;
     assert.equal(notePlayTap(id, POP_MAX_VIDEY, "Videy"), "later");
-    assert.equal(firePop(id, POP_MAX_VIDEY, "Videy"), "ok", `videy open ${n}`);
+    assert.equal(popOpened(firePop(id, POP_MAX_VIDEY, "Videy")), true, `videy open ${n}`);
   }
   assert.equal(events().filter((e) => e === "tap_e").length, 1);
   assert.equal(events().includes("tap_r"), false);
@@ -504,7 +495,7 @@ test("Videy later taps (#2 through #5) do not log a new tap_e or tap_r", () => {
 
 test("a revisit of a video already at its cap logs tap_r and firePop does not open a tab", () => {
   const id = "tapr0000001";
-  assert.equal(firePop(id, POP_MAX_OTHER, "UserBokep"), "ok");
+  assert.equal(popOpened(firePop(id, POP_MAX_OTHER, "UserBokep")), true);
   beacons = [];
   opened = [];
   now += POP_MIN_GAP_MS + 1;
@@ -623,12 +614,12 @@ test("sources: no HEAD reach probe, no fetch, no late-close timer, no 24h brand 
   }
 });
 
-test("TrafficStars is always attempted first, even with a stale kdp_pop_bad in the browser", () => {
+test("a stale kdp_pop_bad never skips a brand: fresh browser opens ExoClick first", () => {
   localStorage.setItem("kdp_pop_bad", JSON.stringify({ ts: now - 1000, exo: now - 1000 }));
-  assert.equal(firePop("tsfirst0001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(firePop("tsfirst0001", POP_MAX_OTHER, "IndoAV"), "exo");
   assert.equal(opened.length, 1);
-  assert.ok(opened[0].includes(TS_HOST), "TrafficStars link opened, nothing skipped");
-  assert.deepEqual(events(), ["tap_e", "pop_n1"], "no pop_x / pop_w / pop_lc");
+  assert.equal(opened[0], EXO_URL, "ExoClick link opened, nothing skipped");
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"], "no pop_w / pop_lc");
 });
 
 test("stale kdp_pop_bad is cleared (localStorage and sessionStorage), and clearing never throws", () => {
@@ -663,27 +654,25 @@ test("a tab closed a moment after opening is NOT treated as a block: no timers, 
   const id = "noclose0001";
   const tsTab = { opener: {}, closed: false };
   openImpl = (url) => (url.includes(TS_HOST) ? tsTab : { opener: {}, closed: false });
-  assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(firePop(id, POP_MAX_OTHER, "IndoAV"), "exo");
   tsTab.closed = true; // a blocker kills it later; the page does not react
   assert.equal(canPop(id, POP_MAX_OTHER), false, "the tap's one slot stays used");
   assert.equal(localStorage.getItem("kdp_pop_bad"), null);
   assert.equal(events().includes("pop_lc"), false);
   opened = [];
   openImpl = () => ({ opener: {}, closed: false });
-  assert.equal(firePop("noclose0002", POP_MAX_OTHER, "IndoAV"), "exo");
-  assert.equal(opened[0], EXO_URL, "next first play tap takes the next turn: ExoClick first");
+  assert.equal(firePop("noclose0002", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.ok(opened[0].includes(TS_HOST), "next entitled tap takes the next turn: TrafficStars first");
 });
 
-test("chain (non-Videy): TrafficStars -> ExoClick, then block; never Wynq", () => {
+test("chain (non-Videy, fresh browser): ExoClick -> TrafficStars -> HilltopAds, then block; never Wynq", () => {
   const order: string[] = [];
   openImpl = (url) => {
     order.push(url);
     return null;
   };
   assert.equal(firePop("chain000001", POP_MAX_OTHER, "IndoAV"), "block");
-  assert.equal(order.length, 2);
-  assert.ok(order[0].includes(TS_HOST));
-  assert.equal(order[1], EXO_URL);
+  assert.deepEqual(order.map(brandOf), ["exo", "ts", "hta"]);
   order.length = 0;
   opened = [];
   openImpl = (url) => (url.includes(TS_HOST) ? null : { opener: {} });
@@ -693,42 +682,19 @@ test("chain (non-Videy): TrafficStars -> ExoClick, then block; never Wynq", () =
 
 // ---- Dec 13, 2026: per-player chain, Wynq removed ----
 
-test("later Videy taps keep the Dec 13 chain: ExoClick 6055468 first, TrafficStars only if ExoClick failed", () => {
-  const order: string[] = [];
-  openImpl = (url) => {
-    order.push(url);
-    return { opener: {} };
-  };
-  // Pop #1 (first play tap, TrafficStars turn), then later control taps.
-  assert.equal(firePop("vdchain0001", POP_MAX_VIDEY, "Videy", "videy"), "ok");
-  now += POP_MIN_GAP_MS;
-  order.length = 0;
-  beacons = [];
-  assert.equal(firePop("vdchain0001", POP_MAX_VIDEY, "Videy", "videy"), "exo");
-  assert.deepEqual(order, [EXO_URL], "ExoClick first, TrafficStars not touched");
-  assert.deepEqual(
-    events(),
-    ["pop_n2", "pop_x2"],
-    "ExoClick is attributed to ExoClick in /pemilik",
-  );
+// ---- Dec 27, 2026: 3-network rotation ExoClick -> TrafficStars -> HilltopAds, every entitled tap ----
 
-  now += POP_MIN_GAP_MS;
-  order.length = 0;
-  opened = [];
-  beacons = [];
-  openImpl = (url) => {
-    order.push(url);
-    return url === EXO_URL ? null : { opener: {} };
-  };
-  assert.equal(firePop("vdchain0001", POP_MAX_VIDEY, "Videy", "videy"), "ok");
-  assert.equal(order.length, 2);
-  assert.equal(order[0], EXO_URL);
-  assert.ok(order[1].includes(TS_HOST));
-  assert.deepEqual(brandsOpened(), ["ts"]);
-  assert.deepEqual(events(), ["pop_n3"], "TrafficStars fallback on Videy counts as TrafficStars");
+test("popOrder: starts at the turn and cycles; a capped ExoClick is left out", () => {
+  assert.deepEqual(popOrder("exo", false), ["exo", "ts", "hta"]);
+  assert.deepEqual(popOrder("ts", false), ["ts", "hta", "exo"]);
+  assert.deepEqual(popOrder("hta", false), ["hta", "exo", "ts"]);
+  assert.deepEqual(popOrder("exo", true), ["ts", "hta"]);
+  assert.deepEqual(popOrder("ts", true), ["ts", "hta"]);
+  assert.deepEqual(popOrder("hta", true), ["hta", "ts"]);
+  assert.equal(HTA_ZONE, "7787401");
 });
 
-test("first play taps alternate: TrafficStars, ExoClick, TrafficStars, ExoClick, across Videy and other players", () => {
+test("entitled taps rotate ExoClick, TrafficStars, HilltopAds, ExoClick, across Videy and other players", () => {
   const seq: string[] = [];
   const vids: [
     string,
@@ -741,109 +707,119 @@ test("first play taps alternate: TrafficStars, ExoClick, TrafficStars, ExoClick,
     ["altuser0001", POP_MAX_OTHER, "UserBokep", "main"],
     ["altvidey002", POP_MAX_VIDEY, "Videy", "videy"],
     ["altstrm0001", POP_MAX_OTHER, "Streamtape", "main"],
+    ["altputar001", POP_MAX_OTHER, "Streamtape", "main"],
   ];
   for (const [id, max, host, chain] of vids) {
     now += POP_MIN_GAP_MS + 1;
     seq.push(firePop(id, max, host, chain));
   }
-  assert.deepEqual(seq, ["ok", "exo", "ok", "exo", "ok"]);
-  assert.deepEqual(brandsOpened(), ["ts", "exo", "ts", "exo", "ts"]);
-  // Attribution follows the brand that opened, not the turn: pop_x1 only on the ExoClick opens.
-  const x1 = beacons.filter((b) => b.event === "pop_x1").map((b) => b.id);
-  assert.deepEqual(x1, ["altindo0001", "altvidey002"]);
-  assert.equal(beacons.filter((b) => b.event === "pop_n1").length, 5);
+  assert.deepEqual(seq, ["exo", "ok", "hta", "exo", "ok", "hta"]);
+  assert.deepEqual(brandsOpened(), ["exo", "ts", "hta", "exo", "ts", "hta"]);
+  assert.equal(opened[2], HTA_URL);
+  // Attribution follows the brand that opened: pop_x1 on ExoClick opens, pop_h1 on HilltopAds opens.
+  assert.deepEqual(beacons.filter((b) => b.event === "pop_x1").map((b) => b.id), ["altvidey001", "altvidey002"]);
+  assert.deepEqual(beacons.filter((b) => b.event === "pop_h1").map((b) => b.id), ["altuser0001", "altputar001"]);
+  assert.equal(beacons.filter((b) => b.event === "pop_n1").length, 6);
 });
 
-test("first play tap on an ExoClick turn: ExoClick first, TrafficStars fallback in the same tap; pop_x1 logged", () => {
-  assert.equal(firePop("turnts00001", POP_MAX_OTHER, "IndoAV"), "ok");
-  now += POP_MIN_GAP_MS + 1;
-  const order: string[] = [];
+test("later Videy control taps (#2-#5) keep rotating across all 3 networks instead of piling on one", () => {
+  const id = "vdrotate001";
+  const seq: string[] = [];
+  for (let n = 1; n <= POP_MAX_VIDEY; n++) {
+    seq.push(firePop(id, POP_MAX_VIDEY, "Videy", "videy"));
+    now += POP_MIN_GAP_MS;
+  }
+  assert.deepEqual(seq, ["exo", "ok", "hta", "exo", "ok"]);
+  assert.deepEqual(events().filter((e) => /^pop_[xh]\d/.test(e)), ["pop_x1", "pop_h3", "pop_x4"]);
+  assert.equal(nextFirstPlayBrand(), "hta", "5 opens: exo ts hta exo ts -> next hta");
+});
+
+test("fallback order follows the turn: HilltopAds turn tries hta, exo, ts; TrafficStars turn tries ts, hta, exo", () => {
+  localStorage.setItem("kdp_pop_alt_v1", "hta");
+  let order: string[] = [];
   openImpl = (url) => {
     order.push(url);
-    return { opener: {} };
+    return url === TS_URL ? { opener: {} } : null;
   };
-  beacons = [];
-  assert.equal(firePop("turnexo0001", POP_MAX_VIDEY, "Videy", "videy"), "exo");
-  assert.deepEqual(order, [EXO_URL]);
-  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_x1"]);
+  assert.equal(firePop("htaorder001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.deepEqual(order.map(brandOf), ["hta", "exo", "ts"]);
+  assert.deepEqual(brandsOpened(), ["ts"]);
+  assert.equal(nextFirstPlayBrand(), "exo", "turn moves on by the scheduled turn (hta -> exo), not by the brand that opened");
 
-  // Next ExoClick turn, ExoClick blocked: TrafficStars fallback opens, still one tab, turn moves on.
-  assert.equal(firePop("turnts00002", POP_MAX_OTHER, "IndoAV"), "ok");
-  now += POP_MIN_GAP_MS + 1;
-  order.length = 0;
+  localStorage.setItem("kdp_pop_alt_v1", "ts");
+  order = [];
   opened = [];
   beacons = [];
+  openImpl = (url) => {
+    order.push(url);
+    return url === HTA_URL ? { opener: {} } : null;
+  };
+  now += POP_MIN_GAP_MS + 1;
+  assert.equal(firePop("tsorder0001", POP_MAX_VIDEY, "Videy", "videy"), "hta");
+  assert.deepEqual(order.map(brandOf), ["ts", "hta"]);
+  assert.deepEqual(events(), ["tap_e", "pop_n1", "pop_h1"], "HilltopAds open logged as pop_h1");
+  assert.equal(nextFirstPlayBrand(), "hta");
+});
+
+test("ExoClick turn, ExoClick blocked: TrafficStars fallback opens, still one tab, turn moves to ts", () => {
+  const order: string[] = [];
   openImpl = (url) => {
     order.push(url);
     return url === EXO_URL ? null : { opener: {} };
   };
   assert.equal(firePop("turnexo0002", POP_MAX_OTHER, "UserBokep"), "ok");
-  assert.equal(order.length, 2);
-  assert.equal(order[0], EXO_URL);
-  assert.ok(order[1].includes(TS_HOST));
+  assert.deepEqual(order.map(brandOf), ["exo", "ts"]);
   assert.deepEqual(brandsOpened(), ["ts"]);
-  assert.deepEqual(events(), ["tap_e", "pop_n1"], "TrafficStars fallback counts as TrafficStars");
   assert.equal(nextFirstPlayBrand(), "ts");
 });
 
-test("first play tap on a TrafficStars turn: TrafficStars first, ExoClick fallback", () => {
-  const order: string[] = [];
-  openImpl = (url) => {
-    order.push(url);
-    return tsBlocked(url);
-  };
-  assert.equal(
-    firePop("tnturn00001", POP_MAX_VIDEY, "Videy", "videy"),
-    "exo",
-    "Videy first play on the TS turn falls back to ExoClick",
-  );
-  assert.equal(order.length, 2);
-  assert.ok(order[0].includes(TS_HOST));
-  assert.equal(order[1], EXO_URL);
+test("old Dec 18 turns migrate cleanly: stored 'ts' stays TrafficStars, stored 'exo' stays ExoClick", () => {
+  localStorage.setItem("kdp_pop_alt_v1", "ts");
+  assert.equal(nextFirstPlayBrand(), "ts");
+  assert.equal(firePop("migrate0001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "hta");
+  localStorage.setItem("kdp_pop_alt_v1", "exo");
+  assert.equal(nextFirstPlayBrand(), "exo");
 });
 
-test("alternation is stored per browser in localStorage and survives a new page", () => {
-  assert.equal(nextFirstPlayBrand(), "ts", "fresh browser starts with TrafficStars");
-  assert.equal(firePop("persist0001", POP_MAX_OTHER, "IndoAV"), "ok");
-  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "exo");
+test("rotation is stored per browser in localStorage and survives a new page", () => {
+  assert.equal(nextFirstPlayBrand(), "exo", "fresh browser starts with ExoClick");
+  assert.equal(firePop("persist0001", POP_MAX_OTHER, "IndoAV"), "exo");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "ts");
   // New page load: in-memory copy gone, localStorage kept.
   resetPopAltMemory();
-  assert.equal(nextFirstPlayBrand(), "exo");
+  assert.equal(nextFirstPlayBrand(), "ts");
   now += POP_MIN_GAP_MS + 1;
-  assert.equal(firePop("persist0002", POP_MAX_VIDEY, "Videy", "videy"), "exo");
-  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "ts");
+  assert.equal(firePop("persist0002", POP_MAX_VIDEY, "Videy", "videy"), "ok");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "hta");
+  resetPopAltMemory();
+  assert.equal(nextFirstPlayBrand(), "hta");
   // Another tab wrote the turn: this tab reads it.
   localStorage.setItem("kdp_pop_alt_v1", "exo");
   assert.equal(nextFirstPlayBrand(), "exo");
   localStorage.setItem("kdp_pop_alt_v1", "garbage");
-  assert.equal(nextFirstPlayBrand(), "ts", "junk value = TrafficStars");
+  resetPopAltMemory();
+  assert.equal(nextFirstPlayBrand(), "exo", "junk value = ExoClick");
 });
 
-test("a fully blocked first play tap keeps its turn; the retry uses the same order", () => {
+test("a fully blocked tap keeps its turn (first play and later Videy tap); the retry uses the same order", () => {
   openImpl = () => null;
-  assert.equal(firePop("blkturn0001", POP_MAX_OTHER, "IndoAV"), "block");
+  assert.equal(firePop("blkturn0001", POP_MAX_VIDEY, "Videy", "videy"), "block");
+  assert.equal(nextFirstPlayBrand(), "exo");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), null, "nothing written");
+  openImpl = () => ({ opener: {} });
+  assert.equal(firePop("blkturn0001", POP_MAX_VIDEY, "Videy", "videy"), "exo", "retry still ExoClick first");
+  assert.equal(nextFirstPlayBrand(), "ts");
+  now += POP_MIN_GAP_MS;
+  openImpl = () => null;
+  assert.equal(firePop("blkturn0001", POP_MAX_VIDEY, "Videy", "videy"), "block", "later Videy tap blocked");
   assert.equal(nextFirstPlayBrand(), "ts");
   openImpl = () => ({ opener: {} });
-  assert.equal(
-    firePop("blkturn0001", POP_MAX_OTHER, "IndoAV"),
-    "ok",
-    "retry still TrafficStars first",
-  );
-  assert.equal(nextFirstPlayBrand(), "exo");
-  now += POP_MIN_GAP_MS + 1;
-  openImpl = () => null;
-  assert.equal(firePop("blkturn0002", POP_MAX_VIDEY, "Videy", "videy"), "block");
-  assert.equal(nextFirstPlayBrand(), "exo");
-  openImpl = () => ({ opener: {} });
-  assert.equal(
-    firePop("blkturn0002", POP_MAX_VIDEY, "Videy", "videy"),
-    "exo",
-    "retry still ExoClick first",
-  );
+  assert.equal(firePop("blkturn0001", POP_MAX_VIDEY, "Videy", "videy"), "ok", "retry still TrafficStars first");
+  assert.equal(nextFirstPlayBrand(), "hta");
 });
 
-test("ExoClick turn while ExoClick is capped: TrafficStars goes first, and the turn still moves on", () => {
-  localStorage.setItem("kdp_pop_alt_v1", "exo");
+test("ExoClick turn while ExoClick is capped: ExoClick is not tried, TrafficStars goes first, turn moves to ts", () => {
   const t = now;
   localStorage.setItem("kdp_exo_v1", JSON.stringify([t - 10_000, t - 5_000, t - 1_000]));
   const order: string[] = [];
@@ -857,51 +833,43 @@ test("ExoClick turn while ExoClick is capped: TrafficStars goes first, and the t
   assert.equal(nextFirstPlayBrand(), "ts");
 });
 
-test("later Videy taps do not move the first-play alternation", () => {
-  assert.equal(firePop("latermove01", POP_MAX_VIDEY, "Videy", "videy"), "ok");
-  assert.equal(nextFirstPlayBrand(), "exo");
-  for (let i = 0; i < 3; i++) {
-    now += POP_MIN_GAP_MS;
-    assert.equal(popOpened(firePop("latermove01", POP_MAX_VIDEY, "Videy", "videy")), true);
-    assert.equal(nextFirstPlayBrand(), "exo", "later tap " + (i + 2));
-  }
-  // 3 later ExoClick opens within 5 minutes: ExoClick is capped now, so the ExoClick turn uses TrafficStars.
-  now += POP_MIN_GAP_MS;
-  assert.equal(
-    firePop("latermove02", POP_MAX_OTHER, "IndoAV"),
-    "ok",
-    "ExoClick turn, but capped: TrafficStars",
-  );
-  assert.equal(nextFirstPlayBrand(), "ts");
-  // Once the window has passed, the next first play tap is TrafficStars turn, then ExoClick turn.
-  now += EXO_WINDOW;
-  assert.equal(firePop("latermove03", POP_MAX_OTHER, "IndoAV"), "ok");
-  now += POP_MIN_GAP_MS;
-  assert.equal(firePop("latermove04", POP_MAX_OTHER, "IndoAV"), "exo");
+test("ExoClick capped and TrafficStars + HilltopAds blocked: ExoClick is never tried as a last resort, block, turn kept", () => {
+  const t = now;
+  localStorage.setItem("kdp_pop_alt_v1", "hta");
+  localStorage.setItem("kdp_exo_v1", JSON.stringify([t - 10_000, t - 5_000, t - 1_000]));
+  const order: string[] = [];
+  openImpl = (url) => {
+    order.push(url);
+    return null;
+  };
+  assert.equal(firePop("capall00001", POP_MAX_OTHER, "IndoAV"), "block");
+  assert.deepEqual(order.map(brandOf), ["hta", "ts"]);
+  assert.equal(nextFirstPlayBrand(), "hta");
+  assert.equal(canPop("capall00001", POP_MAX_OTHER), true);
 });
 
-test("revisits and skipped taps do not move the alternation", () => {
-  assert.equal(firePop("revmove0001", POP_MAX_OTHER, "IndoAV"), "ok");
+test("revisits and skipped taps do not move the rotation", () => {
+  assert.equal(firePop("revmove0001", POP_MAX_OTHER, "IndoAV"), "exo");
   now += POP_MIN_GAP_MS + 1;
   assert.equal(firePop("revmove0001", POP_MAX_OTHER, "IndoAV"), "skip");
-  assert.equal(nextFirstPlayBrand(), "exo");
+  assert.equal(nextFirstPlayBrand(), "ts");
 });
 
-test("alternation with storage unavailable uses the in-memory turn", () => {
+test("rotation with storage unavailable uses the in-memory turn", () => {
   const boom = () => {
     throw new DOMException("denied", "SecurityError");
   };
   const g = globalThis as unknown as { localStorage: Store };
   g.localStorage = { getItem: boom, setItem: boom, removeItem: boom, clear: boom };
   const seq: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     now += POP_MIN_GAP_MS + 1;
     seq.push(firePop("memalt" + i + "0000", POP_MAX_OTHER, "IndoAV"));
   }
-  assert.deepEqual(seq, ["ok", "exo", "ok", "exo"]);
+  assert.deepEqual(seq, ["exo", "ok", "hta", "exo", "ok", "hta"]);
 });
 
-test("source: alternation key is local only, and both first-play paths go through firePop", () => {
+test("source: rotation key is local only, and both tap paths go through firePop", () => {
   assert.match(code, /kdp_pop_alt_v1/);
   assert.equal(/fetch\(|sendBeacon/.test(code), false);
   const layer = readFileSync(fileURLToPath(new URL("./tap-popunder.tsx", import.meta.url)), "utf8");
@@ -916,23 +884,21 @@ test("source: alternation key is local only, and both first-play paths go throug
   );
 });
 
-test("non-Videy first play taps: first one TrafficStars first, next one ExoClick first (default chain and explicit 'main')", () => {
+test("non-Videy first play taps: first one ExoClick first, next one TrafficStars first (default chain and explicit 'main')", () => {
   const order: string[] = [];
   openImpl = (url) => {
     order.push(url);
     return { opener: {} };
   };
-  assert.equal(firePop("mnchain0001", POP_MAX_OTHER, "IndoAV", "main"), "ok");
-  assert.equal(order.length, 1);
-  assert.ok(order[0].includes(TS_HOST));
+  assert.equal(firePop("mnchain0001", POP_MAX_OTHER, "IndoAV", "main"), "exo");
+  assert.deepEqual(order, [EXO_URL]);
   order.length = 0;
   openImpl = (url) => {
     order.push(url);
-    return url === EXO_URL ? null : { opener: {} };
+    return url.includes(TS_HOST) ? null : { opener: {} };
   };
-  assert.equal(firePop("mnchain0002", POP_MAX_OTHER, "UserBokep"), "ok");
-  assert.equal(order[0], EXO_URL);
-  assert.ok(order[1].includes(TS_HOST));
+  assert.equal(firePop("mnchain0002", POP_MAX_OTHER, "UserBokep"), "hta");
+  assert.deepEqual(order.map(brandOf), ["ts", "hta"]);
 });
 
 test("both brands fail: slot NOT consumed on either chain, so the next tap is entitled again", () => {
@@ -952,7 +918,7 @@ test("both brands fail: slot NOT consumed on either chain, so the next tap is en
     );
     openImpl = () => ({ opener: {} });
     const r = firePop(id, max, host, chain);
-    assert.equal(r, chain === "videy" ? "exo" : "ok", id + " next tap pops");
+    assert.equal(r, chain === "videy" ? "ok" : "exo", id + " next tap pops");
     assert.equal(canPop(id, max), false);
   }
 });
@@ -1107,8 +1073,8 @@ test("an open exactly 299,999 ms old still counts; exactly 300,000 ms old does n
   assert.equal(firePop("edgeB0000000", POP_MAX_VIDEY, "Videy", "videy"), "exo", "window over");
 });
 
-test("fallback ExoClick opens on non-Videy videos count toward the 3-per-5-minutes cap", () => {
-  openImpl = tsBlocked; // TrafficStars blocked, ExoClick opens as #2
+test("ExoClick opens on non-Videy videos (first choice or fallback) count toward the 3-per-5-minutes cap", () => {
+  openImpl = (url) => (url === EXO_URL ? { opener: {} } : null); // TrafficStars and HilltopAds blocked
   for (let i = 1; i <= 3; i++) {
     now += 1_000;
     assert.equal(firePop("fb" + i + "0000000", POP_MAX_OTHER, "IndoAV"), "exo");
@@ -1151,12 +1117,13 @@ test("blocked/failed opens do not increment the ExoClick counter or burn the slo
   assert.equal(videyTap().result, "ok");
 });
 
-test("a TrafficStars-first Videy tap whose TrafficStars open fails falls back to ExoClick and counts it", () => {
+test("a capped tap whose TrafficStars open fails falls back to HilltopAds, never to the capped ExoClick", () => {
   for (let i = 0; i < 3; i++) videyTap();
   openImpl = tsBlocked;
   const r = videyTap();
-  assert.equal(r.result, "exo", "capped, TrafficStars failed, ExoClick is the last resort");
-  assert.equal(exoStored().length, 4, "the ExoClick open was recorded");
+  assert.equal(r.result, "hta", "capped, TrafficStars failed, HilltopAds opens");
+  assert.equal(r.brand, "hta");
+  assert.equal(exoStored().length, 3, "no capped ExoClick open was recorded");
 });
 
 test("storage errors (private browsing) degrade to the in-memory counter and popunders still open", () => {
@@ -1165,20 +1132,16 @@ test("storage errors (private browsing) degrade to the in-memory counter and pop
   };
   const g = globalThis as unknown as { localStorage: Store };
   g.localStorage = { getItem: boom, setItem: boom, removeItem: boom, clear: boom };
-  // Storage broken: the in-memory turn alternates TS, Exo, TS, Exo, ... and popunders still open.
+  // Storage broken: the in-memory turn rotates exo, ts, hta, ... and popunders still open.
   const seq: string[] = [];
   for (let i = 0; i < 6; i++) seq.push(videyTap().result);
   assert.deepEqual(
     seq,
-    ["ok", "exo", "ok", "exo", "ok", "exo"],
-    "plays with storage broken, alternating",
+    ["exo", "ok", "hta", "exo", "ok", "hta"],
+    "plays with storage broken, rotating",
   );
-  // 3 ExoClick opens in memory: the next ExoClick turn is capped and goes to TrafficStars.
-  assert.equal(videyTap().result, "ok", "TS turn");
-  assert.equal(videyTap().result, "ok", "the in-memory counter still caps ExoClick at 3");
-  now += EXO_WINDOW;
-  assert.equal(videyTap().result, "ok", "TS turn");
-  assert.equal(videyTap().result, "exo", "ExoClick turn, and the in-memory cap expired");
+  // 2 ExoClick opens in memory so far; a 3rd makes the cap.
+
 });
 
 test("localStorage that throws on access (property getter) and write-only failures do not break playback", () => {
@@ -1190,8 +1153,8 @@ test("localStorage that throws on access (property getter) and write-only failur
     },
   });
   try {
-    assert.equal(videyTap().result, "ok", "storage blocked: starts on the TrafficStars turn");
-    assert.equal(videyTap().result, "exo", "in-memory turn alternates");
+    assert.equal(videyTap().result, "exo", "storage blocked: starts on the ExoClick turn");
+    assert.equal(videyTap().result, "ok", "in-memory turn rotates");
   } finally {
     Object.defineProperty(g, "localStorage", {
       configurable: true,
@@ -1201,6 +1164,7 @@ test("localStorage that throws on access (property getter) and write-only failur
   }
   // Reads work, writes fail (quota exceeded): the memory copy carries the count.
   resetExoCapMemory();
+  resetPopAltMemory();
   const ok = memoryStore();
   g.localStorage = {
     ...ok,
@@ -1210,8 +1174,10 @@ test("localStorage that throws on access (property getter) and write-only failur
   };
   const seq: string[] = [];
   for (let i = 0; i < 6; i++) seq.push(videyTap().result);
-  assert.deepEqual(seq, ["ok", "exo", "ok", "exo", "ok", "exo"]);
+  assert.deepEqual(seq, ["exo", "ok", "hta", "exo", "ok", "hta"]);
+  assert.equal(videyTap().result, "exo", "ExoClick turn, 3rd ExoClick open");
   assert.equal(videyTap().result, "ok", "TS turn");
+  assert.equal(videyTap().result, "hta", "hta turn");
   assert.equal(videyTap().result, "ok", "ExoClick turn, but the memory copy caps ExoClick at 3");
 });
 

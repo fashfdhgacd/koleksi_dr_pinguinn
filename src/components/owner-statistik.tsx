@@ -155,11 +155,11 @@ function tsWindow(key: PeriodKey): string {
 }
 
 /** TrafficStars / ExoClick / Wynq (riwayat, dihapus 13 Des 2026) / Gagal semua, small text under a popunder number. */
-function PopBrands(props: { total: number; exo?: number; wynq?: number; fail?: number; className?: string }) {
-  const o = popOutcomes(props.total, props.exo || 0, props.fail || 0, props.wynq || 0);
+function PopBrands(props: { total: number; exo?: number; wynq?: number; hta?: number; fail?: number; className?: string }) {
+  const o = popOutcomes(props.total, props.exo || 0, props.fail || 0, props.wynq || 0, props.hta || 0);
   return (
     <span className={props.className || "block text-[11px] text-zinc-500"}>
-      TrafficStars {fmt(o.ts)} · ExoClick {fmt(o.exo)}{o.wynq > 0 ? ` · Wynq (riwayat) ${fmt(o.wynq)}` : ""} · Gagal semua {fmt(o.fail)}
+      TrafficStars {fmt(o.ts)} · ExoClick {fmt(o.exo)} · HilltopAds {fmt(o.hta)}{o.wynq > 0 ? ` · Wynq (riwayat) ${fmt(o.wynq)}` : ""} · Gagal semua {fmt(o.fail)}
     </span>
   );
 }
@@ -170,8 +170,8 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
   if (!pops) return null;
   const total = pops.videy + pops.other;
   const prev = pops.prevVidey + pops.prevOther;
-  const now = popOutcomes(total, pops.exo, pops.fail, pops.wynq || 0);
-  const before = popOutcomes(prev, pops.prevExo, pops.prevFail, pops.prevWynq || 0);
+  const now = popOutcomes(total, pops.exo, pops.fail, pops.wynq || 0, pops.hta || 0);
+  const before = popOutcomes(prev, pops.prevExo, pops.prevFail, pops.prevWynq || 0, pops.prevHta || 0);
   const views = videos?.totals.views;
   const prevViews = videos?.totals.prevViews;
   const tap = pops.tap || 0;
@@ -228,6 +228,12 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
             {fmt(now.exo)} <span className="text-[11px] text-zinc-500">({fmt(before.exo)})</span>
           </span>
         </li>
+        <li className="flex justify-between gap-2">
+          <span className="text-zinc-400">HilltopAds</span>
+          <span className="tabular-nums text-zinc-200">
+            {fmt(now.hta)} <span className="text-[11px] text-zinc-500">({fmt(before.hta)})</span>
+          </span>
+        </li>
         {now.wynq > 0 || before.wynq > 0 ? (
         <li className="flex justify-between gap-2">
           <span className="text-zinc-400">Wynq (riwayat)</span>
@@ -245,9 +251,10 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
       </ul>
       {window ? <p className="mt-2 text-[12px] text-zinc-500">Jendela: {window}</p> : null}
       <p className="mt-3 text-[12px] text-zinc-500">
-        Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. Video Videy: ExoClick keluar dulu,
-        kalau diblokir browser TrafficStars keluar di tap yang sama. Video lainnya: TrafficStars keluar dulu, kalau
-        diblokir ExoClick keluar di tap yang sama. Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (keduanya diblokir,
+        Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. Sejak 27 Des 2026 tiap browser
+        bergiliran: ExoClick, lalu TrafficStars, lalu HilltopAds, lalu ExoClick lagi (browser baru mulai dari
+        ExoClick), termasuk tap Videy ke-2 sampai ke-5. Kalau jaringan giliran diblokir browser, jaringan berikutnya
+        dicoba di tap yang sama. Kalau ExoClick sudah 3 kali terbuka dalam 5 menit, ExoClick dilewati. Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (ketiganya diblokir,
         tidak masuk jumlah popunder). Data Wynq 30 Nov–13 Des 2026. Data sebelum ExoClick cadangan dihitung sebagai
         TrafficStars. Videy maks {POP_MAX_VIDEY}× per video, dengan jeda minimal {POP_MIN_GAP_MS / 1000} detik
         antar popunder. Lainnya {POP_MAX_OTHER}× per video. Tontonan = halaman video dibuka. Tap play = tap play pertama yang
@@ -335,7 +342,7 @@ function VideoTable(props: {
                     <b style={{ color: TEAL }}>{fmt(r.views)}</b> ditonton · <b className="text-zinc-100">{fmt(r.uniq)}</b> orang · <b className="text-zinc-100">{fmt(r.pops)}</b> popunder
                   </p>
                   <p className="text-[11px] tabular-nums text-zinc-500">
-                    <PopBrands total={r.pops} exo={r.popsExo} wynq={r.popsWynq} fail={r.popsFail} className="" />
+                    <PopBrands total={r.pops} exo={r.popsExo} wynq={r.popsWynq} hta={r.popsHta} fail={r.popsFail} className="" />
                   </p>
                   <p className="text-[11px] text-zinc-500">
                     {dateWib(r.up)}
@@ -385,7 +392,7 @@ function VideoTable(props: {
                     <td className="py-2 pl-3 text-right tabular-nums text-zinc-300">{fmt(r.uniq)}</td>
                     <td className="py-2 pl-3 text-right tabular-nums text-zinc-200">
                       {fmt(r.pops)}
-                      <PopBrands total={r.pops} exo={r.popsExo} wynq={r.popsWynq} fail={r.popsFail} />
+                      <PopBrands total={r.pops} exo={r.popsExo} wynq={r.popsWynq} hta={r.popsHta} fail={r.popsFail} />
                     </td>
                     <td className="whitespace-nowrap py-2 pl-3 text-zinc-400">{dateWib(r.up)}</td>
                     <td className="py-2 pl-3 text-[12px] text-zinc-400">
@@ -422,7 +429,7 @@ function VideoTable(props: {
           <p className="mt-3 text-[12px] text-zinc-500">
             Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Ditonton = berapa kali halaman video dibuka (orang yang sama
             buka ulang ikut dihitung); Orang = pengunjung yang berbeda. Popunder cuma sekali per orang per video, Videy bisa beberapa kali (buka ulang tidak pop lagi), jadi bisa di bawah
-            Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick
+            Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick, HilltopAds
             dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
             menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>

@@ -35,13 +35,19 @@
     {
       "name": "TrafficStars",
       "status": "aktif",
-      "note": "popunder 5210859 (tap pemutar saja; Videy 5x / host lain 1x), In-Page Push 5211537",
+      "note": "popunder 5210859 (tap pemutar saja; Videy 5x / host lain 1x; sejak 27 Des 2026 giliran ExoClick -> TrafficStars -> HilltopAds per browser), In-Page Push 5211537",
       "earningsUsd": null
     },
     {
       "name": "ExoClick",
       "status": "aktif",
-      "note": "banner grid 6053864",
+      "note": "banner grid 6053864; popunder 6055468 (giliran #1 di rotasi 3 jaringan sejak 27 Des 2026)",
+      "earningsUsd": null
+    },
+    {
+      "name": "HilltopAds",
+      "status": "aktif",
+      "note": "popunder direct link 7787401 (giliran #3 di rotasi 3 jaringan sejak 27 Des 2026)",
       "earningsUsd": null
     },
     {

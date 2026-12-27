@@ -240,7 +240,7 @@ export {
  * per visit.
  */
 export async function readPopDays(db: D1DatabaseLike, first: string, last: string): Promise<PopDayRow[]> {
-  const rows = await all<{ day: string; host: string; n: number; exo: number; wynq: number; fail: number; tap: number; revisit: number }>(
+  const rows = await all<{ day: string; host: string; n: number; exo: number; wynq: number; hta: number; fail: number; tap: number; revisit: number }>(
     db,
     `select day, host, ${POP_CLAMPED_SUMS} from (${POP_PER_VIDEO}) group by day, host`,
     first,
@@ -252,6 +252,7 @@ export async function readPopDays(db: D1DatabaseLike, first: string, last: strin
     n: Number(r.n) || 0,
     exo: Number(r.exo) || 0,
     wynq: Number(r.wynq) || 0,
+    hta: Number(r.hta) || 0,
     fail: Number(r.fail) || 0,
     tap: Number(r.tap) || 0,
     revisit: Number(r.revisit) || 0,

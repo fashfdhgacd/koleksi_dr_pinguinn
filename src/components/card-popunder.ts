@@ -139,8 +139,8 @@ export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost):
   return "later";
 }
 
-/** "ok" = TrafficStars opened, "exo" = ExoClick opened. "wynq" is legacy (Wynq removed Dec 13, 2026) and never returned. */
-export type PopResult = "ok" | "exo" | "wynq" | "block" | "skip";
+/** "ok" = TrafficStars opened, "exo" = ExoClick opened, "hta" = HilltopAds opened (Dec 27, 2026). "wynq" is legacy (Wynq removed Dec 13, 2026) and never returned. */
+export type PopResult = "ok" | "exo" | "hta" | "wynq" | "block" | "skip";
 
 /**
  * Player kind. Since Dec 18, 2026 the first play tap of a video alternates for both kinds; the kind only
@@ -174,34 +174,47 @@ export function clearLegacyPopBad(): void {
   }
 }
 
-// ---- First play tap alternates TrafficStars / ExoClick (Dec 18, 2026) ----
+// ---- 3-network rotation: ExoClick -> TrafficStars -> HilltopAds (Dec 27, 2026, Doni) ----
+// Every entitled tap (first play taps AND later Videy control taps #2-#5) starts from this browser's turn,
+// kept in localStorage kdp_pop_alt_v1 (in-memory fallback): turn exo -> [exo, ts, hta], ts -> [ts, hta, exo],
+// hta -> [hta, exo, ts]. The brands are tried synchronously in that order and the first confirmed-open tab
+// wins (ONE popunder per tap). When a tab opened, the turn moves to the brand after the scheduled turn
+// (exo -> ts -> hta -> exo), not after whichever brand ended up opening. A fully blocked tap keeps its turn.
+// A fresh browser starts at ExoClick. Old Dec 18 values "ts" / "exo" keep their meaning (migrate cleanly).
+// While ExoClick is capped (3 opens in the last 5 minutes) ExoClick is left out of the order, so a tap is
+// never spent on an ExoClick open that earns nothing.
 const ALT_KEY = "kdp_pop_alt_v1";
-/** Brand whose turn it is to go first on the next first play tap. */
-export type AltBrand = "ts" | "exo";
+/** Brand whose turn it is to go first on the next entitled tap. */
+export type AltBrand = "exo" | "ts" | "hta";
+const ROTATION: readonly AltBrand[] = ["exo", "ts", "hta"];
 let altMem: AltBrand | null = null;
 
-/** Tests only: forget the in-memory alternation turn. */
+/** Tests only: forget the in-memory rotation turn. */
 export function resetPopAltMemory(): void {
   altMem = null;
 }
 
-/** Brand that goes first on the next first play tap in this browser. Fresh browser: TrafficStars. Never throws. */
+function isAltBrand(v: unknown): v is AltBrand {
+  return v === "exo" || v === "ts" || v === "hta";
+}
+
+/** Brand that goes first on the next entitled tap in this browser. Fresh browser: ExoClick. Never throws. */
 export function nextFirstPlayBrand(): AltBrand {
-  if (typeof window === "undefined") return "ts";
+  if (typeof window === "undefined") return "exo";
   try {
     const raw = localStorage.getItem(ALT_KEY);
-    if (raw === "ts" || raw === "exo") return raw;
-    // Readable: a stored turn is the truth (shared by all tabs). Nothing stored (fresh, cleared, or writes
-    // failing) = what this page remembers, else TrafficStars.
-    return altMem ?? "ts";
+    if (isAltBrand(raw)) return raw;
+    // Readable: a stored turn is the truth (shared by all tabs). Nothing stored (fresh, cleared, junk, or writes
+    // failing) = what this page remembers, else ExoClick.
+    return altMem ?? "exo";
   } catch {
-    return altMem ?? "ts";
+    return altMem ?? "exo";
   }
 }
 
-/** A first play tap opened its tab: hand the next first play tap to the other brand. Never throws. */
-function advanceFirstPlayTurn(current: AltBrand): void {
-  const next: AltBrand = current === "ts" ? "exo" : "ts";
+/** A tap opened its tab: hand the next entitled tap to the brand after the scheduled turn. Never throws. */
+function advanceTurn(current: AltBrand): void {
+  const next = ROTATION[(ROTATION.indexOf(current) + 1) % ROTATION.length];
   altMem = next;
   try {
     localStorage.setItem(ALT_KEY, next);
@@ -210,9 +223,22 @@ function advanceFirstPlayTurn(current: AltBrand): void {
   }
 }
 
-/** True when a tab opened (TrafficStars "ok" or ExoClick "exo"). */
+/** HilltopAds direct link, Non-mainstream 18+ (zone 7787401). */
+export const HTA_ZONE = "7787401";
+const HTA_DIRECT_LINK = "https://naive-many.com/Alob0e";
+const BRAND_LINK: Record<AltBrand, string> = { exo: EXO_DIRECT_LINK, ts: DIRECT_LINK, hta: HTA_DIRECT_LINK };
+const BRAND_RESULT: Record<AltBrand, PopResult> = { exo: "exo", ts: "ok", hta: "hta" };
+
+/** Candidate order for a tap: the 3 brands starting at the turn; ExoClick dropped while it is capped. */
+export function popOrder(turn: AltBrand, exoCapped: boolean): AltBrand[] {
+  const i = Math.max(0, ROTATION.indexOf(turn));
+  const order = ROTATION.map((_, k) => ROTATION[(i + k) % ROTATION.length]);
+  return exoCapped ? order.filter((b) => b !== "exo") : order;
+}
+
+/** True when a tab opened (TrafficStars "ok", ExoClick "exo" or HilltopAds "hta"). */
 export function popOpened(r: PopResult): boolean {
-  return r === "ok" || r === "exo" || r === "wynq";
+  return r === "ok" || r === "exo" || r === "hta" || r === "wynq";
 }
 
 /** Real clock for the confirm window (tests freeze Date.now). */
@@ -265,29 +291,26 @@ export function firePop(
   videoId: string,
   max: number,
   host?: PlayerLogHost,
-  chain: PopChain = "main",
+  _chain: PopChain = "main",
 ): PopResult {
   if (!canPop(videoId, max)) return "skip";
   // Browsers poisoned by PR #372 (kdp_pop_bad): drop the stale key.
   clearLegacyPopBad();
   // First entitled play tap (n == 0) logs tap_e. Videy later entitled taps (n > 0) do not.
-  const t0 = Date.now();
-  const firstPlay = (popEntry(readMemory(t0), videoId, t0)?.n ?? 0) <= 0;
   notePlayTap(videoId, max, host);
-  const turn = firstPlay ? nextFirstPlayBrand() : null;
-  const wantsExo = firstPlay ? turn === "exo" : chain === "videy";
-  const exoFirst = wantsExo && !exoCapReachedNow(Date.now());
-  const first = exoFirst ? EXO_DIRECT_LINK : DIRECT_LINK;
-  const second = exoFirst ? DIRECT_LINK : EXO_DIRECT_LINK;
-  const firstResult: PopResult = exoFirst ? "exo" : "ok";
-  const secondResult: PopResult = exoFirst ? "ok" : "exo";
-  let result: PopResult;
-  if (openTab(first)) result = firstResult;
-  else if (openTab(second)) result = secondResult;
-  else return "block";
+  // Dec 27, 2026: every entitled tap (first play and later Videy taps) follows the 3-network rotation.
+  const turn = nextFirstPlayBrand();
+  const order = popOrder(turn, exoCapReachedNow(Date.now()));
+  let result: PopResult | null = null;
+  for (const brand of order) {
+    if (openTab(BRAND_LINK[brand])) {
+      result = BRAND_RESULT[brand];
+      break; // ONE popunder per entitled tap
+    }
+  }
+  if (!result) return "block"; // all failed: no slot used, turn not advanced
   const now = Date.now();
-  // The turn moves on by the scheduled order, not by which brand ended up opening (a fallback still used the turn).
-  if (turn) advanceFirstPlayTurn(turn);
+  advanceTurn(turn);
   if (result === "exo") recordExoOpen(now);
   const list = recordPop(readMemory(now), videoId, now);
   writeMemory(list);
@@ -298,12 +321,18 @@ export function firePop(
       host,
       `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6",
     );
-    // Which brand opened it: pop_x whenever ExoClick opened (also as #1 on Videy); no row = TrafficStars.
+    // Which brand opened it: pop_x whenever ExoClick opened, pop_h whenever HilltopAds opened; no row = TrafficStars.
     if (result === "exo")
       sendPlayerLog(
         videoId,
         host,
         `pop_x${n}` as "pop_x1" | "pop_x2" | "pop_x3" | "pop_x4" | "pop_x5" | "pop_x6",
+      );
+    else if (result === "hta")
+      sendPlayerLog(
+        videoId,
+        host,
+        `pop_h${n}` as "pop_h1" | "pop_h2" | "pop_h3" | "pop_h4" | "pop_h5" | "pop_h6",
       );
   }
   return result;
