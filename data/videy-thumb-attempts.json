@@ -1,19 +1,22 @@
 {
   "36ptjDm91": {
-    "fails": 220,
+    "fails": 221,
     "gave_up": true,
-    "updated": 1798382022
+    "updated": 1798384286
   },
   "EJhEZB9I1": {
-    "fails": 2,
-    "updated": 1798382022
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1798384286
   },
   "erFVYEzj1": {
-    "fails": 2,
-    "updated": 1798381959
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1798384223
   },
   "wZcNWqAd1": {
-    "fails": 2,
-    "updated": 1798381964
+    "fails": 3,
+    "gave_up": true,
+    "updated": 1798384228
   }
 }
