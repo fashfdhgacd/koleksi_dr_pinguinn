@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmt, ownerToast, wibDateTime } from "@/components/owner-dashboard-shared";
 import { APPROVE_CHUNK, REVIEW_SIZES } from "@/lib/videy-antrean/decide.js";
+import { X_BYTES, X_MAX } from "@/lib/videy-antrean/x-batch.js";
 
 /**
  * /pemilik tab "Antrean Videy": links the collector bot found on public Telegram channels.
@@ -502,6 +503,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const xFile = useRef<HTMLInputElement>(null);
+  const [xLink, setXLink] = useState("");
   const [capDraft, setCapDraft] = useState("");
   const [view, setView] = useState<"antrean" | "riwayat">("antrean");
   const [undoToast, setUndoToast] = useState<UndoState | null>(null);
@@ -1291,6 +1294,38 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
     ownerToast(`Batas per hari: ${d.dailyCap}.`, "ok");
   }
 
+  async function importX(file: File) {
+    setNote("");
+    setError("");
+    setXLink("");
+    setBusy("import-x");
+    try {
+      if (file.size > X_BYTES) return setError("Berkas terlalu besar. Pilih lebih sedikit link.");
+      const { items } = JSON.parse(await file.text()) ?? {};
+      if (!Array.isArray(items) || !items.length || items.length > X_MAX) return setError("Berkas X kosong atau melebihi batas.");
+      if (!window.confirm("Kirim " + items.length + " kandidat untuk disaring? ID, keterangan, akun, waktu dan URL postingan yang lolos akan disimpan di riwayat GitHub PUBLIK. Lanjutkan hanya jika punya izin berbagi dan semua pihak sudah dipastikan dewasa serta setuju.")) return;
+      const result = await call<{ ok: boolean; count?: number; url?: string; error?: string }>(
+        secret, { action: "import-x", items, confirmPublic: true }, 65000,
+      );
+      if (result?.url) setXLink(result.url);
+      if (result?.ok) {
+        setNote(result.count ? result.count + " kandidat baru di PR. Setelah CI hijau dan PR digabung, bot akan memeriksa link." : "Tidak ada link baru yang lolos pemeriksaan.");
+      } else if (result?.error === "pr_unconfirmed") {
+        setError("Branch sudah dibuat. Periksa atau buka PR lewat tautan GitHub.");
+      } else if (!result || result.error === "seed_failed") {
+        setError("PR belum terkonfirmasi. Periksa branch dan PR GitHub sebelum mencoba kembali.");
+      } else if (result.error === "github_token_unavailable") {
+        setError("Akses GitHub untuk bot belum tersedia.");
+      } else {
+        setError("Impor gagal. Periksa berkas X dan akses pemilik.");
+      }
+    } catch {
+      setError("Berkas JSON dari ekstensi tidak terbaca.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function startCollector() {
     setBusy("start");
     setError("");
@@ -1397,6 +1432,19 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
               className={`rounded-lg border border-white/10 bg-[#1a1a1e] px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06] disabled:opacity-50 ${focusRing}`}
             >
               Muat ulang
+            </button>
+            <input type="file" ref={xFile} accept=".json,application/json" hidden onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void importX(file);
+            }} />
+            <button
+              type="button"
+              onClick={() => xFile.current?.click()}
+              disabled={busy !== ""}
+              className="rounded-lg border border-white/10 bg-[#1a1a1e] px-2.5 py-1.5 text-xs text-zinc-200 disabled:opacity-50"
+            >
+              {busy === "import-x" ? "Memeriksa…" : "Impor X"}
             </button>
             <button
               type="button"
@@ -1541,6 +1589,8 @@ export function OwnerAntreanVidey({ secret }: { secret: string }) {
 
           {error ? <p className="px-1 text-[13px] text-red-400">{error}</p> : null}
           {note ? <p role="status" className="px-1 text-[13px] text-zinc-400">{note}</p> : null}
+
+          {xLink ? <a className="text-sm text-teal-300 underline" href={xLink} target="_blank" rel="noreferrer">Lihat di GitHub</a> : null}
 
           {error && !items.length && busy !== "list" ? (
             <div className="rounded-xl border border-red-400/30 bg-[#101214] p-6 text-center">

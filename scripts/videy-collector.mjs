@@ -31,6 +31,7 @@ import { parseBskySearch, parseLemmySearch, parseMastoStatuses, parseNostrEvents
 
 const BASE = (process.env.SITE_BASE || "https://koleksidrpinguin.com").replace(/\/+$/, "");
 const DRY = process.env.DRY_RUN === "1";
+const SEED_BEFORE = process.env.VIDEY_SEED_BEFORE;
 const MANUAL_RUN = (process.env.VIDEY_MANUAL_RUN || "").trim();
 const runRequest = MANUAL_RUN ? { manualRun: MANUAL_RUN } : {};
 const TOKEN = (process.env.GITHUB_TOKEN || "").trim();
@@ -298,6 +299,11 @@ function readSeed(cfg) {
     const raw = JSON.parse(fs.readFileSync(new URL("../" + cfg.file, import.meta.url), "utf8"));
     const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
     const seen = new Set();
+    if (SEED_BEFORE) {
+      const previous = JSON.parse(fs.readFileSync(SEED_BEFORE, "utf8"));
+      if (!Array.isArray(raw?.items) || !Array.isArray(previous?.items)) throw new Error("Invalid seed snapshot");
+      for (const item of previous.items) seen.add(String(item.id).toLowerCase());
+    }
     for (const it of list) {
       const id = String(it?.id || "");
       if (!/^[A-Za-z0-9]{8}[12]$/.test(id) || seen.has(id.toLowerCase())) continue;
@@ -309,6 +315,7 @@ function readSeed(cfg) {
     }
   } catch (err) {
     res.error = String(err?.message || err);
+    if (SEED_BEFORE) throw new Error("Could not compare seed snapshots");
     warn("Seed: " + res.error);
   }
   return res;
@@ -538,7 +545,7 @@ async function main() {
   if (!TOKEN && !DRY) throw new Error("GITHUB_TOKEN missing");
   const stats = { pendingChecked: 0, pendingDead: 0, rescued: 0, posts: 0, links: 0, known: 0, site: 0, blocked: 0, rejected: 0, swept: 0, released: 0, checked: 0, alive: 0, dead: 0, broken: 0, unknown: 0, queued: 0, flagged: 0 };
   let sweepInfo = { dry: true, total: 0, removed: {}, reasons: {}, pendingLeft: 0, scanned: 0 };
-  if (!(DRY && !TOKEN)) {
+  if (!SEED_BEFORE && !(DRY && !TOKEN)) {
     sweepInfo = await api("bot-sweep", { dry: DRY });
     stats.swept = Number(sweepInfo.total) || 0;
     stats.released = Number(sweepInfo.released) || 0;
@@ -554,7 +561,7 @@ async function main() {
   console.log(`State: no daily cap (setting ${state.dailyCap}, 0 = paused), today ${state.today}, pending ${state.pending}, allowance ${state.allowance.allowed} ${state.allowance.reason}`);
 
   // 0) Re-check recent Mati rows (Range-only 404s were often false deads) and restore live ones.
-  const deadList = Array.isArray(state.deadIds) ? state.deadIds : [];
+  const deadList = !SEED_BEFORE && Array.isArray(state.deadIds) ? state.deadIds : [];
   if (deadList.length) {
     const rescueRes = await pool(deadList, 6, (row) => checkOne(row.id || row));
     const aliveRescue = deadList.filter((_, i) => rescueRes[i] === "alive").map((row) => (typeof row === "string" ? { id: row } : row));
@@ -567,7 +574,7 @@ async function main() {
   }
 
   // 1) Re-check queued files. Drop only when HTTP and ffmpeg both fail.
-  const pendingIds = (state.pendingIds || []).slice(0, 2000);
+  const pendingIds = SEED_BEFORE ? [] : (state.pendingIds || []).slice(0, 2000);
   const pendingStates = await pool(pendingIds, 8, (id) => checkOne(id));
   const deadNow = pendingIds.filter((_, i) => pendingStates[i] === "dead");
   stats.pendingChecked = pendingIds.length;
@@ -584,7 +591,7 @@ async function main() {
   }
 
   // 2) Read sources in rotated order (one failing source never stops the run).
-  const sources = rotateSources(VIDEY_ANTREAN.sources);
+  const sources = SEED_BEFORE ? VIDEY_ANTREAN.sources.filter((s) => s.kind === "seed") : rotateSources(VIDEY_ANTREAN.sources);
   const { budget, ceiling } = sourceBudgets({
     dailyCap: state.dailyCap,
     todayBySource: state.todayBySource || {},
@@ -874,7 +881,7 @@ function finish(stats, state, items = []) {
   const checkedFiles = stats.alive + stats.dead + stats.broken;
   const deadRate = checkedFiles ? Math.round(((stats.dead + stats.broken) / checkedFiles) * 100) : 0;
   const lines = [
-    "## Antrean Videy",
+    SEED_BEFORE ? "## Antrean Videy · seed baru" : "## Antrean Videy",
     `- Antrean menunggu (sebelum pengumpulan): ${state.pending}, hari ini sudah masuk: ${state.today} (tanpa batas jumlah)`,
     `- Cek ulang antrean: ${stats.pendingChecked} dicek, ${stats.pendingDead} mati dibuang`,
     `- Rescue Mati: ${stats.rescued} dikembalikan ke antrean`,

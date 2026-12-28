@@ -17,6 +17,8 @@ import {
 import { classifyCaption } from "@/lib/videy-antrean/classify";
 import { cleanAntreanTitle, hasLinkText, stripTitleLinks } from "@/lib/videy-antrean/title-links.js";
 import { dropReason, isGayItem, isBotGayRejectReason } from "@/lib/videy-antrean/content-filter.js";
+import { openXSeedPr } from "@/lib/videy-antrean/x-seed-pr";
+import { screenXItems, X_MAX, X_BYTES } from "@/lib/videy-antrean/x-batch.js";
 import { dispatchVideyCollector } from "@/lib/videy-antrean/dispatch";
 import {
   antreanDb,
@@ -1066,6 +1068,27 @@ async function ownerSettings(body: Record<string, unknown>) {
   return json({ ok: true, dailyCap });
 }
 
+async function ownerImportX(body: Record<string, unknown>) {
+  const { items } = body;
+  if (body.confirmPublic !== true || !Array.isArray(items) || !items.length || items.length > X_MAX ||
+      new TextEncoder().encode(JSON.stringify({ items })).length > X_BYTES) {
+    return json({ ok: false, error: "bad_batch" }, 400);
+  }
+  const clean = screenXItems(items).filter((it) => {
+    const verdict = classifyCaption(it.caption, { useTitle: false });
+    return !verdict.blocked && !verdict.flagged && !contentDropOf(it);
+  });
+  if (!clean.length) return json({ ok: true, count: 0 });
+  const db = await antreanDb();
+  if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
+  const [catalog, unseen] = await Promise.all([catalogIdSet(), unseenIds(db, clean.map((it) => it.id))]);
+  if (!catalog.size) return json({ ok: false, error: "catalog_unavailable" }, 503);
+  const fresh = clean.filter((it) => unseen.has(it.id) && !catalog.has(it.id.toLowerCase()));
+  if (!fresh.length) return json({ ok: true, count: 0 });
+  const result = await openXSeedPr(fresh);
+  return json(result, result.ok ? 200 : 502);
+}
+
 async function ownerStart() {
   const db = await antreanDb();
   if (!db) return json({ ok: false, error: "d1_unavailable" }, 503);
@@ -1100,6 +1123,7 @@ export const Route = createFileRoute("/api/antrean-videy")({
             return await botDead(body);
           }
           if (!owner) return json({ ok: false, error: "forbidden" }, 403);
+          if (action === "import-x") return await ownerImportX(body);
           if (action === "start") return await ownerStart();
           if (action === "list") return await ownerList(body);
           if (action === "list-edited") return await ownerListEdited();

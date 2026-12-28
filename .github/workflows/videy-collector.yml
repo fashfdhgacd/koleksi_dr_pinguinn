@@ -6,6 +6,9 @@
 name: Videy collector
 
 on:
+  push:
+    branches: [main]
+    paths: ['src/lib/videy-antrean/seed.json']
   schedule:
     - cron: "41 0 * * *"
   repository_dispatch:
@@ -30,6 +33,18 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Identify newly merged seeds
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git fetch --depth=1 origin "$BEFORE"
+          fi
+          git show "$BEFORE:src/lib/videy-antrean/seed.json" > "$RUNNER_TEMP/seed-before.json"
+          echo "VIDEY_SEED_BEFORE=$RUNNER_TEMP/seed-before.json" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
