@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Antrean Videy</title>
+<style>
+*{box-sizing:border-box}body{width:355px;margin:0;padding:18px;background:#101416;color:#eee;font:14px/1.45 system-ui,sans-serif;color-scheme:dark}
+header,section{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:650;font-size:16px}a{color:#74e6cd;text-decoration:none;font-size:12px}strong{font-weight:650;font-size:36px;letter-spacing:-1px;color:#76ebd0;margin-right:6px}
+p,small{font-size:12px;color:#b3bec3}p{margin:8px 0 14px}button{cursor:pointer;border:1px solid #354044;border-radius:8px;background:#1d2529;font:600 13px system-ui;color:#edf2f2;padding:9px 13px}
+#toggle{background:#67dfc5;color:#062421;border-color:#67dfc5}button:disabled{opacity:.5;cursor:default}button:hover:enabled{filter:brightness(1.14)}input{accent-color:#5eead4}hr{border:0;border-top:1px solid #344046;margin:14px 0}
+#list{max-height:166px;overflow:auto}label{display:block;font-size:12px;margin:7px 0;overflow-wrap:anywhere}#list label{padding:6px 0;border-bottom:1px solid #232a2e;margin:0}#list span{display:block;margin-left:24px;color:#aebec5;white-space:pre-wrap}
+select{margin-top:10px;width:100%;padding:7px 8px;background:#1d2529;border:1px solid #354044;border-radius:7px;color:#dae3e7}
+#status{color:#ffdb9d;margin:6px 0 0}#export{flex:1}details{margin:10px 0}summary{cursor:pointer}
+</style>
+</head>
+<body>
+<header>Antrean Videy <a id="search" target="_blank" rel="noreferrer">Cari di X ↗</a></header>
+<select id="query" aria-label="Kueri pencarian X"></select>
+<section><div><strong id="count">0</strong> link unik</div><button id="toggle" disabled>Mulai</button></section>
+<p id="info">Hasil publik 7 hari terakhir. Data hanya tersimpan selama sesi Chrome.</p>
+<div id="review" hidden>
+  <details><summary>Periksa pilihan</summary><label><input id="all" type="checkbox" checked> Pilih semua di berkas ini</label><div id="list"></div></details>
+  <label><input id="consent" type="checkbox"> Saya punya izin membagikan tautan terpilih dan sudah memeriksa usia dewasa serta persetujuan semua pihak.</label>
+  <small>PR akan menyimpan ID, keterangan, akun, waktu, dan URL postingan di GitHub publik.</small>
+  <hr>
+  <section><button id="export" disabled>Unduh JSON</button><button id="clear">Kosongkan</button></section>
+  <button id="next" hidden>Keluarkan pilihan tersimpan dari daftar</button>
+</div>
+<p id="status" role="status"></p>
+<script src="popup.js"></script>
+</body>
+</html>

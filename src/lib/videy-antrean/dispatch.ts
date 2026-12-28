@@ -1,10 +1,14 @@
-/** Start the collector using the GitHub credential already used by the Worker. */
-export async function dispatchVideyCollector(manualRun: string) {
+export function collectorCredential() {
   const env = (globalThis as { __env__?: NodeJS.ProcessEnv }).__env__;
-  const token = (env?.GITHUB_TOKEN || env?.GH_TOKEN || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "")
+  return (env?.GITHUB_TOKEN || env?.GH_TOKEN || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "")
     .trim()
     .replace(/^GH_TOKEN\s*=\s*/i, "")
     .trim();
+}
+
+/** Start the collector using the GitHub credential already used by the Worker. */
+export async function dispatchVideyCollector(manualRun: string) {
+  const token = collectorCredential();
   if (!token) return { ok: false, error: "github_token_unavailable" };
 
   try {

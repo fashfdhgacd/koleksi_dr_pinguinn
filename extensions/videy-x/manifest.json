@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Antrean Videy · X",
+  "version": "1.0.0",
+  "minimum_chrome_version": "112",
+  "description": "Kumpulkan metadata tautan Videy dari hasil pencarian publik yang dibuka sendiri, lalu periksa satu batch.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html", "default_title": "Antrean Videy" },
+  "background": { "service_worker": "worker.js" }
+}
