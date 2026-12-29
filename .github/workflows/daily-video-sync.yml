@@ -382,7 +382,7 @@ jobs:
             echo "No catalog changes."
             exit 0
           fi
-          git commit -m "chore(sync): daily video titles + posters"
+          git commit -m "chore(sync): daily video titles + posters [skip ci]"
           for i in 1 2 3 4 5; do
             git pull --rebase origin main || true
             if git push origin HEAD:main; then
