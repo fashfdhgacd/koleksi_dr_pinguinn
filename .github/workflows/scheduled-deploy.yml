@@ -1,0 +1,42 @@
+name: Scheduled deploy
+
+# Dec 29, 2026 (hemat CPU Cloudflare): commit data dari bot (statistik, poster, thumbnail, sync iklan, dll.)
+# sekarang pakai [skip ci] supaya tidak deploy satu per satu. Setiap deploy mengosongkan cache halaman di
+# semua data center Cloudflare (render ulang ~2 detik CPU per halaman). Workflow ini mendeploy semua
+# perubahan bot yang tertunda sekaligus, 2x sehari, dan hanya kalau memang ada yang tertunda.
+# Upload video dari pemilik/bot Telegram tetap langsung deploy seperti biasa.
+on:
+  schedule:
+    - cron: "5 5,17 * * *" # 12.05 dan 00.05 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scheduled-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Deploy kalau commit terakhir masih [skip ci]
+        run: |
+          set -euo pipefail
+          msg="$(git log -1 --format=%B)"
+          if ! grep -qiE '\[(skip ci|ci skip)\]' <<<"$msg"; then
+            echo "Commit terakhir sudah memicu deploy; tidak ada yang tertunda."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "chore: deploy terjadwal (perubahan bot yang tertunda)"
+          for i in 1 2 3; do
+            git pull --rebase --quiet && git push && exit 0
+            sleep 5
+          done
+          exit 1

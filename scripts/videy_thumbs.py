@@ -240,7 +240,7 @@ def commit_batch(label):
     git("add", "-A", OUT, HIDDEN_FILE, ATTEMPTS_FILE)
     if git("diff", "--cached", "--quiet").returncode == 0:
         return
-    git("commit", "-m", f"chore: Videy thumbnails ({label}; dead Videy files hidden, never deleted)")
+    git("commit", "-m", f"chore: Videy thumbnails ({label}; dead Videy files hidden, never deleted) [skip ci]")
     for n in range(4):
         git("pull", "--rebase", "--quiet", "--autostash")
         if git("push").returncode == 0:

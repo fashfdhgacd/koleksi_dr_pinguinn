@@ -51,7 +51,7 @@ jobs:
             echo "No new thumbs"
             exit 0
           fi
-          git commit -m "chore: Videy thumbnails (dead Videy files hidden, never deleted)"
+          git commit -m "chore: Videy thumbnails (dead Videy files hidden, never deleted) [skip ci]"
           for i in 1 2 3; do
             git pull --rebase --quiet && git push && exit 0
             sleep 5

@@ -668,7 +668,7 @@ async function realFlush(env) {
 
 /**
  * Videy thumbnails without relying on GitHub's (unreliable) schedule:
- *  - every ~2 h the cron dispatches videy-thumbs.yml (it skips ffmpeg when nothing is missing);
+ *  - every ~6 h the cron dispatches videy-thumbs.yml (it skips ffmpeg when nothing is missing);
  *  - commits made by that workflow (github-actions[bot]) do not trigger a Cloudflare deploy, so when
  *    a new thumbs commit shows up, the cron writes a tiny stamp file with the bot token
  *    (data/.thumbs-deploy.json), which does deploy. At most one such commit per new thumbs commit.
@@ -676,7 +676,9 @@ async function realFlush(env) {
 const THUMBS_DISPATCH_KEY = "thumbs:dispatchAt";
 const THUMBS_SEEN_KEY = "thumbs:deployedSha";
 const THUMBS_STATUS_KEY = "thumbs:status";
-const THUMBS_EVERY_MS = 115 * 60_000;
+// Dec 29, 2026 (cost cut): every ~6 h instead of ~2 h. Each new thumbs commit ends in a deploy (stamp below),
+// and every deploy empties the per-deploy edge page cache in every data centre (~2 s CPU per re-render).
+const THUMBS_EVERY_MS = 355 * 60_000;
 const REPO_API = "https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn";
 
 function ghHeaders(token) {
