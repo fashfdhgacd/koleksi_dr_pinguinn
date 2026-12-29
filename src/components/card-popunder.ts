@@ -174,19 +174,21 @@ export function clearLegacyPopBad(): void {
   }
 }
 
-// ---- 2-network rotation: ExoClick -> TrafficStars (Dec 27, 2026, Doni; HilltopAds 7787401 removed) ----
+// ---- 2-network rotation: TrafficStars -> ExoClick (Dec 29, 2026, Doni: TrafficStars always opens the rotation;
+// Dec 27 order was ExoClick -> TrafficStars; HilltopAds 7787401 removed) ----
 // Every entitled tap (first play taps AND later Videy control taps #2-#5) starts from this browser's turn,
-// kept in localStorage kdp_pop_alt_v1 (in-memory fallback): turn exo -> [exo, ts], ts -> [ts, exo].
+// kept in localStorage kdp_pop_alt_v1 (in-memory fallback): turn ts -> [ts, exo], exo -> [exo, ts].
 // The brands are tried synchronously in that order and the first confirmed-open tab wins (ONE popunder per
 // tap). When a tab opened, the turn moves to the brand after the scheduled turn (exo -> ts -> exo), not after
-// whichever brand ended up opening. A fully blocked tap keeps its turn. A fresh browser starts at ExoClick.
+// whichever brand ended up opening. A fully blocked tap keeps its turn. A fresh browser starts at TrafficStars
+// (Dec 29, 2026): ExoClick only pays for a few opens per 5 minutes per visitor, so the first tap goes to TrafficStars.
 // Old values: Dec 18 "ts" / "exo" keep their meaning; a stored 3-network "hta" (HilltopAds turn) is treated
 // as ExoClick. While ExoClick is capped (3 opens in the last 5 minutes) ExoClick is left out of the order, so a
 // tap is never spent on an ExoClick open that earns nothing. No daily cap.
 const ALT_KEY = "kdp_pop_alt_v1";
 /** Brand whose turn it is to go first on the next entitled tap. */
 export type AltBrand = "exo" | "ts";
-const ROTATION: readonly AltBrand[] = ["exo", "ts"];
+const ROTATION: readonly AltBrand[] = ["ts", "exo"];
 let altMem: AltBrand | null = null;
 
 /** Tests only: forget the in-memory rotation turn. */
@@ -201,18 +203,18 @@ function storedTurn(v: unknown): AltBrand | null {
   return null;
 }
 
-/** Brand that goes first on the next entitled tap in this browser. Fresh browser: ExoClick. Never throws. */
+/** Brand that goes first on the next entitled tap in this browser. Fresh browser: TrafficStars. Never throws. */
 export function nextFirstPlayBrand(): AltBrand {
-  if (typeof window === "undefined") return "exo";
+  if (typeof window === "undefined") return "ts";
   try {
     const raw = localStorage.getItem(ALT_KEY);
     const turn = storedTurn(raw);
     if (turn) return turn;
     // Readable: a stored turn is the truth (shared by all tabs). Nothing stored (fresh, cleared, junk, or writes
-    // failing) = what this page remembers, else ExoClick.
-    return altMem ?? "exo";
+    // failing) = what this page remembers, else TrafficStars.
+    return altMem ?? "ts";
   } catch {
-    return altMem ?? "exo";
+    return altMem ?? "ts";
   }
 }
 

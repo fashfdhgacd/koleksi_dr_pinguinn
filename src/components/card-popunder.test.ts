@@ -130,6 +130,10 @@ beforeEach(() => {
   resetExoCapMemory();
   resetPopAltMemory();
   installBrowser();
+  // Most tests below check the rotation mechanics starting from an ExoClick turn (the pre-Dec 29 fresh
+  // default). Since Dec 29, 2026 a fresh browser starts at TrafficStars; the tests that check that default
+  // clear this key themselves.
+  localStorage.setItem("kdp_pop_alt_v1", "exo");
 });
 
 afterEach(() => {
@@ -794,30 +798,31 @@ test("old Dec 18 turns migrate cleanly: stored 'ts' stays TrafficStars, stored '
 });
 
 test("rotation is stored per browser in localStorage and survives a new page", () => {
-  assert.equal(nextFirstPlayBrand(), "exo", "fresh browser starts with ExoClick");
-  assert.equal(firePop("persist0001", POP_MAX_OTHER, "IndoAV"), "exo");
-  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "ts");
+  localStorage.removeItem("kdp_pop_alt_v1"); // fresh browser
+  assert.equal(nextFirstPlayBrand(), "ts", "fresh browser starts with TrafficStars (Dec 29, 2026)");
+  assert.equal(firePop("persist0001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "exo");
   // New page load: in-memory copy gone, localStorage kept.
   resetPopAltMemory();
-  assert.equal(nextFirstPlayBrand(), "ts");
-  now += POP_MIN_GAP_MS + 1;
-  assert.equal(firePop("persist0002", POP_MAX_VIDEY, "Videy", "videy"), "ok");
-  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "exo");
-  resetPopAltMemory();
   assert.equal(nextFirstPlayBrand(), "exo");
+  now += POP_MIN_GAP_MS + 1;
+  assert.equal(firePop("persist0002", POP_MAX_VIDEY, "Videy", "videy"), "exo");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "ts");
+  resetPopAltMemory();
+  assert.equal(nextFirstPlayBrand(), "ts");
   // Another tab wrote the turn: this tab reads it.
   localStorage.setItem("kdp_pop_alt_v1", "exo");
   assert.equal(nextFirstPlayBrand(), "exo");
   localStorage.setItem("kdp_pop_alt_v1", "garbage");
   resetPopAltMemory();
-  assert.equal(nextFirstPlayBrand(), "exo", "junk value = ExoClick");
+  assert.equal(nextFirstPlayBrand(), "ts", "junk value = TrafficStars");
 });
 
 test("a fully blocked tap keeps its turn (first play and later Videy tap); the retry uses the same order", () => {
   openImpl = () => null;
   assert.equal(firePop("blkturn0001", POP_MAX_VIDEY, "Videy", "videy"), "block");
   assert.equal(nextFirstPlayBrand(), "exo");
-  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), null, "nothing written");
+  assert.equal(localStorage.getItem("kdp_pop_alt_v1"), "exo", "turn not moved");
   openImpl = () => ({ opener: {} });
   assert.equal(firePop("blkturn0001", POP_MAX_VIDEY, "Videy", "videy"), "exo", "retry still ExoClick first");
   assert.equal(nextFirstPlayBrand(), "ts");
@@ -877,7 +882,7 @@ test("rotation with storage unavailable uses the in-memory turn", () => {
     now += POP_MIN_GAP_MS + 1;
     seq.push(firePop("memalt" + i + "0000", POP_MAX_OTHER, "IndoAV"));
   }
-  assert.deepEqual(seq, ["exo", "ok", "exo", "ok", "exo", "ok"]);
+  assert.deepEqual(seq, ["ok", "exo", "ok", "exo", "ok", "exo"]);
   noHilltop();
 });
 
@@ -1151,12 +1156,12 @@ test("storage errors (private browsing) degrade to the in-memory counter and pop
   };
   const g = globalThis as unknown as { localStorage: Store };
   g.localStorage = { getItem: boom, setItem: boom, removeItem: boom, clear: boom };
-  // Storage broken: the in-memory turn alternates exo, ts, ... and popunders still open.
+  // Storage broken: the in-memory turn alternates ts, exo, ... and popunders still open.
   const seq: string[] = [];
   for (let i = 0; i < 6; i++) seq.push(videyTap().result);
   assert.deepEqual(
     seq,
-    ["exo", "ok", "exo", "ok", "exo", "ok"],
+    ["ok", "exo", "ok", "exo", "ok", "exo"],
     "plays with storage broken, rotating",
   );
   // 2 ExoClick opens in memory so far; a 3rd makes the cap.
@@ -1172,8 +1177,8 @@ test("localStorage that throws on access (property getter) and write-only failur
     },
   });
   try {
-    assert.equal(videyTap().result, "exo", "storage blocked: starts on the ExoClick turn");
-    assert.equal(videyTap().result, "ok", "in-memory turn rotates");
+    assert.equal(videyTap().result, "ok", "storage blocked: starts on the TrafficStars turn");
+    assert.equal(videyTap().result, "exo", "in-memory turn rotates");
   } finally {
     Object.defineProperty(g, "localStorage", {
       configurable: true,
@@ -1193,11 +1198,11 @@ test("localStorage that throws on access (property getter) and write-only failur
   };
   const seq: string[] = [];
   for (let i = 0; i < 6; i++) seq.push(videyTap().result);
-  assert.deepEqual(seq, ["exo", "ok", "exo", "ok", "exo", "ok"]);
+  assert.deepEqual(seq, ["ok", "exo", "ok", "exo", "ok", "exo"]);
+  assert.equal(videyTap().result, "ok", "TS turn");
   assert.equal(videyTap().result, "ok", "ExoClick turn, but the memory copy caps ExoClick at 3: TrafficStars");
   assert.equal(videyTap().result, "ok", "TS turn");
   assert.equal(videyTap().result, "ok", "ExoClick turn, still capped: TrafficStars");
-  assert.equal(videyTap().result, "ok", "ExoClick turn, but the memory copy caps ExoClick at 3");
 });
 
 test("corrupt or hostile stored values are ignored (no throw, treated as empty)", () => {
@@ -1260,4 +1265,16 @@ test("source: exo cap wiring has no network, timers, KV or env, and Wynq is stil
     ),
     false,
   );
+});
+
+test("Dec 29, 2026: a fresh browser opens TrafficStars first, then ExoClick, then TrafficStars", () => {
+  localStorage.removeItem("kdp_pop_alt_v1");
+  const seq: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    now += POP_MIN_GAP_MS + 1;
+    seq.push(firePop("tsfirst" + i + "000", POP_MAX_OTHER, "IndoAV"));
+  }
+  assert.deepEqual(seq, ["ok", "exo", "ok", "exo"]);
+  assert.deepEqual(popOrder("ts", false), ["ts", "exo"]);
+  assert.deepEqual(popOrder("exo", false), ["exo", "ts"]);
 });
