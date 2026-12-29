@@ -43,7 +43,7 @@ jobs:
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           git add public/data/ad-revenue.json public/data/trafficstars.json
           git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
-          git commit -m "chore: sync ad revenue 3 jaringan ($(date -u '+%Y-%m-%d %H:%M') UTC)"
+          git commit -m "chore: sync ad revenue 3 jaringan ($(date -u '+%Y-%m-%d %H:%M') UTC) [skip ci]"
           for i in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
             sleep 10

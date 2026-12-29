@@ -38,5 +38,5 @@ jobs:
             exit 0
           fi
           node --experimental-strip-types --test scripts/synopses.test.mjs
-          git commit -m "chore: sync public Indonesian and English synopses" -- public/synopses
+          git commit -m "chore: sync public Indonesian and English synopses [skip ci]" -- public/synopses
           git push origin HEAD:main
