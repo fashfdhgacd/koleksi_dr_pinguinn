@@ -1,8 +1,8 @@
 {
   "date": "2026-12-29",
   "counts": {
+    "Videy": 7926,
     "Vidara": 648,
-    "Videy": 7896,
     "Byse": 1294,
     "Userbokep": 915,
     "IndoAV": 6194,
@@ -12,18 +12,18 @@
     "Putarin": 1856
   },
   "recent3d": {
+    "Videy": 1120,
     "Vidara": 28,
-    "Videy": 1090,
     "Byse": 29
   },
   "topHosts": {
-    "Vidara": [
-      "vidara.to",
-      "vidara.so"
-    ],
     "Videy": [
       "videy.co",
       "cdn2.aceimg.com"
+    ],
+    "Vidara": [
+      "vidara.to",
+      "vidara.so"
     ],
     "Byse": [
       "bysejikuar.com"
