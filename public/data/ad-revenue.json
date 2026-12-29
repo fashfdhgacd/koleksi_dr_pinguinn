@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-29T14:15:36Z",
+  "updated_at": "2026-12-29T21:40:09Z",
   "currency": "USD",
   "usd_idr": 18000,
   "day_basis": "UTC",
@@ -8,13 +8,13 @@
     "to": "2026-12-29"
   },
   "combined": {
-    "today_usd": 0.2923,
+    "today_usd": 0.773633,
     "yesterday_usd": 1.088613,
-    "last7d_usd": 7.800996,
-    "mtd_usd": 31.306099,
-    "impressions_today": 4573,
+    "last7d_usd": 8.282329,
+    "mtd_usd": 31.787432,
+    "impressions_today": 13832,
     "impressions_yesterday": 18871,
-    "impressions_7d": 107226,
+    "impressions_7d": 116485,
     "balance_usd": 0.151087,
     "daily": [
       {
@@ -199,9 +199,9 @@
       },
       {
         "date": "2026-12-29",
-        "impressions": 4573,
-        "clicks": 4,
-        "revenue": 0.2923
+        "impressions": 13832,
+        "clicks": 11,
+        "revenue": 0.773633
       }
     ]
   },
@@ -211,15 +211,15 @@
       "status": "ok",
       "stale": false,
       "error": null,
-      "synced_at": "2026-12-29T14:15:36Z",
-      "today_usd": 0.133192,
+      "synced_at": "2026-12-29T21:40:09Z",
+      "today_usd": 0.295175,
       "yesterday_usd": 0.320197,
-      "last7d_usd": 2.518479,
-      "mtd_usd": 16.679821,
-      "impressions_today": 555,
+      "last7d_usd": 2.680462,
+      "mtd_usd": 16.841804,
+      "impressions_today": 1339,
       "impressions_yesterday": 1350,
-      "impressions_7d": 15544,
-      "ecpm_7d": 0.162,
+      "impressions_7d": 16328,
+      "ecpm_7d": 0.1642,
       "balance_usd": null,
       "daily": [
         {
@@ -404,23 +404,23 @@
         },
         {
           "date": "2026-12-29",
-          "impressions": 555,
+          "impressions": 1339,
           "clicks": 0,
-          "revenue": 0.133192
+          "revenue": 0.295175
         }
       ],
       "zones": [
         {
           "id": "5210859",
           "name": "kdp videy popunder",
-          "impressions": 9038,
+          "impressions": 9820,
           "clicks": 0,
-          "revenue": 2.29
+          "revenue": 2.46
         },
         {
           "id": "5211537",
           "name": "kdp watch inpage push",
-          "impressions": 6506,
+          "impressions": 6508,
           "clicks": 202,
           "revenue": 0.21
         }
@@ -431,15 +431,15 @@
       "status": "ok",
       "stale": false,
       "error": null,
-      "synced_at": "2026-12-29T14:15:36Z",
-      "today_usd": 0.159108,
+      "synced_at": "2026-12-29T21:40:09Z",
+      "today_usd": 0.478458,
       "yesterday_usd": 0.768416,
-      "last7d_usd": 5.282503,
-      "mtd_usd": 14.626264,
-      "impressions_today": 4018,
+      "last7d_usd": 5.601853,
+      "mtd_usd": 14.945614,
+      "impressions_today": 12493,
       "impressions_yesterday": 17521,
-      "impressions_7d": 91577,
-      "ecpm_7d": 0.0577,
+      "impressions_7d": 100052,
+      "ecpm_7d": 0.056,
       "balance_usd": 0,
       "daily": [
         {
@@ -624,35 +624,35 @@
         },
         {
           "date": "2026-12-29",
-          "impressions": 4018,
-          "clicks": 4,
-          "revenue": 0.159108
+          "impressions": 12493,
+          "clicks": 11,
+          "revenue": 0.478458
         }
       ],
       "zones": [
         {
           "id": "6055468",
-          "impressions": 8665,
+          "impressions": 9346,
           "clicks": 0,
-          "revenue": 3.90454
+          "revenue": 4.181612
         },
         {
           "id": "6111252",
-          "impressions": 15432,
-          "clicks": 19,
-          "revenue": 0.415232
+          "impressions": 16928,
+          "clicks": 21,
+          "revenue": 0.422941
         },
         {
           "id": "6056216",
-          "impressions": 13152,
+          "impressions": 14449,
           "clicks": 18,
-          "revenue": 0.375549
+          "revenue": 0.380592
         },
         {
           "id": "6053864",
-          "impressions": 17283,
-          "clicks": 14,
-          "revenue": 0.269454
+          "impressions": 18938,
+          "clicks": 17,
+          "revenue": 0.288616
         },
         {
           "id": "6088480",
@@ -668,21 +668,21 @@
         },
         {
           "id": "6111370",
-          "impressions": 11929,
-          "clicks": 16,
-          "revenue": 0.047061
+          "impressions": 13107,
+          "clicks": 17,
+          "revenue": 0.050841
         },
         {
           "id": "6056218",
-          "impressions": 11162,
+          "impressions": 12272,
           "clicks": 8,
-          "revenue": 0.040958
+          "revenue": 0.044339
         },
         {
           "id": "6111372",
-          "impressions": 10321,
-          "clicks": 6,
-          "revenue": 0.034634
+          "impressions": 11379,
+          "clicks": 7,
+          "revenue": 0.037837
         },
         {
           "id": "6088478",
@@ -775,7 +775,7 @@
       "status": "ok",
       "stale": false,
       "error": null,
-      "synced_at": "2026-12-29T14:15:36Z",
+      "synced_at": "2026-12-29T21:40:09Z",
       "today_usd": 0,
       "yesterday_usd": 0,
       "last7d_usd": 0.000014,
@@ -791,6 +791,12 @@
           "impressions": 105,
           "clicks": 0,
           "revenue": 0.000014
+        },
+        {
+          "date": "2026-12-29",
+          "impressions": 0,
+          "clicks": 0,
+          "revenue": 0
         }
       ],
       "zones": [
