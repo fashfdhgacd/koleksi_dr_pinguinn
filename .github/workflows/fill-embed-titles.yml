@@ -1,0 +1,46 @@
+name: Isi judul video embed
+
+# Bot GitHub: video embed yang judulnya masih "Video gxxxx" diambilkan judul aslinya dari halaman host.
+# Jalan di GitHub (gratis), bukan di Worker, jadi CPU Cloudflare tidak bertambah. Commit [skip ci]:
+# tidak memicu deploy sendiri, ikut jadwal scheduled-deploy.yml.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fill-embed-titles
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Isi judul
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/fill-embed-titles.mjs
+          git add -- data/embed-title-attempts.json 'data/videos*.json'
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan."
+            exit 0
+          fi
+          git commit -m "chore: isi judul video embed dari halaman host [skip ci]"
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1
