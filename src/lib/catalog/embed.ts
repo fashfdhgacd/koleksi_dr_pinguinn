@@ -91,9 +91,22 @@ function playId(url: string): string {
   return m ? m[1] : "";
 }
 
+/**
+ * XFileSharing hosts (uqload and similar, Dec 30, 2026): the link the owner copies is often the
+ * watch/download page (`https://uqload.vc/b5a8etii8ppu.html` or `/b5a8etii8ppu/name.html`), which shows
+ * the host's whole site inside our player. Their player is `/embed-<code>.html`.
+ */
+const XFS_PAGE = /^\/([a-z0-9]{12})(?:\.html|\/[^/]*)?\/?$/;
+
 function toEmbedPath(url: string): string {
   try {
     const u = new URL(url);
+    const xfs = u.pathname.match(XFS_PAGE);
+    if (xfs) {
+      u.pathname = `/embed-${xfs[1]}.html`;
+      u.search = "";
+      return u.toString();
+    }
     if (/\/(?:v|d|watch)\//.test(u.pathname)) {
       u.pathname = u.pathname.replace(/\/(?:v|d|watch)\//, "/e/");
       return u.toString();
