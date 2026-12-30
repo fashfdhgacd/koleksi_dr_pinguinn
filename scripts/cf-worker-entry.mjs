@@ -751,7 +751,7 @@ async function thumbsTick(env) {
       const cur = await fetch(`${p}?ref=main`, { headers: ghHeaders(token) });
       const curSha = cur.ok ? (await cur.json())?.sha : undefined;
       const body = {
-        message: "chore: deploy new Videy thumbnails",
+        message: "chore: deploy new Videy thumbnails [skip ci]", // ikut scheduled-deploy.yml (Dec 31, 2026: hemat CPU, cache tidak kosong tiap thumbnail)
         content: btoa(JSON.stringify({ thumbsCommit: sha, at: new Date().toISOString() }) + "\n"),
         branch: "main",
         ...(curSha ? { sha: curSha } : {}),
