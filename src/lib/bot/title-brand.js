@@ -277,7 +277,16 @@ export function isPlaceholderTitle(raw = "") {
   if (/^(?:jelajahi|tonton|lihat|putar|watch|play|view|explore|stream)\s+(?:video|videos|film)\b/i.test(t)) return true;
   if (/^(?:video|media)\s*player\b/i.test(t)) return true;
   if (/^(?:untitled|no title|tanpa judul|new video|video baru|video)(?:\s*\(?\d+\)?)?$/i.test(t)) return true;
-  if (/^[\w\s().-]*\.(?:mp4|mkv|mov|webm|avi|m4v|ts|flv|3gp)$/i.test(t)) return true;
+  // A bare file name with no words ("IMG_2041.mp4", "abc123.mp4", "video (1).mp4") is a placeholder.
+  // A real title saved as a file name ("Stimulasi Terlarang Episode 1.mp4") is not (Dec 30, 2026): its
+  // extension is stripped by cleanUploadTitle instead.
+  const fileName = t.match(/^([\w\s().-]*)\.(?:mp4|mkv|mov|webm|avi|m4v|ts|flv|3gp)$/i);
+  if (fileName) {
+    const words = fileName[1]
+      .split(/[\s_().-]+/)
+      .filter((w) => /^\p{L}{3,}$/u.test(w) && !/^(?:img|vid|video|videos|mov|dsc|pxl|wa|screen|recording|record|rec|copy|final|new|clip|file)$/i.test(w));
+    if (words.length < 2) return true;
+  }
   const one = t.replace(/\s*\(?\d+\)?$/, "").trim();
   if (one && !/\s/.test(one)) {
     if (KNOWN_FOREIGN_BRANDS.includes(normBrand(one))) return true;

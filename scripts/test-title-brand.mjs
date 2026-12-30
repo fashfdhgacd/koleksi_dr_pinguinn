@@ -100,6 +100,12 @@ const cases = [
   ["Untitled", "Video"],
   ["video.mp4", "Video"],
   ["VID_20241003_221500.mp4", "Video"],
+  // Judul asli yang ditempel sebagai nama file (vids.st, 30 Des 2026) → judulnya dipakai, .mp4 dibuang
+  ["Stimulasi Terlarang Episode 1.mp4", "Stimulasi Terlarang Episode 1"],
+  ["Episode 1 Dari _masa Lalu Ayah Mertua Saya.mp4", "Episode 1 Dari masa Lalu Ayah Mertua Saya"],
+  ["Tattooed Brunette Riding Her Man In The Kitchen.mp4", "Tattooed Brunette Riding Her Man In The Kitchen"],
+  ["IMG_2041.mp4", "Video"],
+  ["Screen Recording 2024-01-01.mp4", "Video"],
   // Bukan placeholder → tetap
   ["Video Ngewe Di Dalem Mobil - KingBokep", "Video Ngewe Di Dalem Mobil"],
   ["Watch Me Colmek Pake Sisir", "Watch Me Colmek Pake Sisir"],
