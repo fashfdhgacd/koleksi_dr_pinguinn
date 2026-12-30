@@ -17,6 +17,45 @@ const CATS = [
  * part "share": Ambil link only (Video > Alat & Videy). part "poster": Poster video.
  * Uploads always go to koleksidrpinguin.com only (satellite checkboxes removed in the redesign).
  */
+
+/** Link per request saat Simpan batch (batas memori Worker). */
+const UPLOAD_CHUNK_LINKS = 15;
+
+/**
+ * Potong teks upload jadi beberapa bagian berisi paling banyak `max` link. Baris tanpa link
+ * (judul di atas link, "Kategori:", dll.) ikut ke link sesudahnya; sisa di akhir ikut bagian terakhir.
+ */
+export function splitUploadText(text: string, max: number): string[] {
+  const lines = String(text || "").split(/\r?\n/);
+  const header: string[] = [];
+  const chunks: string[][] = [];
+  let cur: string[] = [];
+  let count = 0;
+  let pending: string[] = [];
+  let seenLink = false;
+  for (const line of lines) {
+    const n = (line.match(/https?:\/\//gi) || []).length;
+    if (!n) {
+      if (!seenLink && /^\s*(?:kategori|category)\s*:/i.test(line)) header.push(line);
+      else pending.push(line);
+      continue;
+    }
+    seenLink = true;
+    if (count > 0 && count + n > max) {
+      chunks.push(cur);
+      cur = [];
+      count = 0;
+    }
+    cur.push(...pending, line);
+    pending = [];
+    count += n;
+  }
+  cur.push(...pending);
+  if (cur.some((l) => l.trim())) chunks.push(cur);
+  if (!chunks.length) return [String(text || "")];
+  return chunks.map((c) => [...header, ...c].join("\n").trim());
+}
+
 export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "main" | "upload" | "share" | "poster" }) {
   const [cat, setCat] = useState("");
   const [shareText, setShareText] = useState("");
@@ -71,28 +110,48 @@ export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "
       setUploadNote("Tempel link dulu.");
       return;
     }
+    // Batch besar dipotong otomatis (Dec 30, 2026): satu request yang mengolah puluhan link sekaligus
+    // membuat Worker kehabisan memori (503 -> "Koneksi bermasalah"). Judul tetap ikut link-nya.
+    const chunks = splitUploadText(text, UPLOAD_CHUNK_LINKS);
     setUploadBusy(true);
-    setUploadNote("Memproses. Satu batch = satu deploy.");
+    setUploadNote(chunks.length > 1 ? `Memproses ${chunks.length} bagian…` : "Memproses. Satu batch = satu deploy.");
+    const notes: string[] = [];
     try {
-      const res = await fetch("/api/owner-tools", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-online-key": secret },
-        body: JSON.stringify({
-          action: "upload",
-          text,
-          category: uploadCat,
-          sites: [MAIN_SITE],
-        }),
-      });
-      const data = (await res.json()) as { ok?: boolean; text?: string; error?: string };
-      if (!res.ok || !data.ok) {
-        setUploadNote(data.error === "forbidden" ? "Kunci salah." : "Gagal tambah.");
-        return;
+      for (let i = 0; i < chunks.length; i++) {
+        if (chunks.length > 1) setUploadNote([...notes, `⏳ Bagian ${i + 1}/${chunks.length}…`].join("\n\n"));
+        let res: Response | null = null;
+        let data: { ok?: boolean; text?: string; error?: string } = {};
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            res = await fetch("/api/owner-tools", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-online-key": secret },
+              body: JSON.stringify({
+                action: "upload",
+                text: chunks[i],
+                category: uploadCat,
+                sites: [MAIN_SITE],
+              }),
+            });
+            data = ((await res.json().catch(() => null)) || {}) as typeof data;
+            if (res.ok || res.status === 403) break;
+          } catch {
+            res = null;
+          }
+        }
+        if (!res || !res.ok || !data.ok) {
+          const rest = chunks.slice(i).join("\n");
+          setUploadText(rest);
+          const why = data.error === "forbidden" ? "Kunci salah." : !res ? "Koneksi bermasalah." : "Gagal tambah.";
+          setUploadNote(
+            [...notes, `⚠️ Bagian ${i + 1}/${chunks.length}: ${why} Sisa link dibiarkan di kotak, tekan Simpan batch lagi.`].join("\n\n"),
+          );
+          return;
+        }
+        notes.push(chunks.length > 1 ? `Bagian ${i + 1}/${chunks.length}\n${data.text || "Selesai."}` : data.text || "Selesai.");
       }
-      setUploadNote(data.text || "Selesai.");
+      setUploadNote(notes.join("\n\n"));
       setUploadText("");
-    } catch {
-      setUploadNote("Koneksi bermasalah.");
     } finally {
       setUploadBusy(false);
     }
