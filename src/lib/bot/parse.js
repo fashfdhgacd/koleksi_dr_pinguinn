@@ -244,12 +244,17 @@ export function parseVideoLink(url) {
   // first-seen-domain review: upload-handler holds unknown domains as
   // "embed-review" until the owner approves once (lib/embed-hosts.js allowlist).
   if (!NON_VIDEO_HOST.test(host)) {
+    // XFileSharing hosts (uqload and similar, Dec 30, 2026): a watch/download page link
+    // (`/b5a8etii8ppu.html`, `/b5a8etii8ppu/name.html`) is stored as the host's player
+    // `/embed-<code>.html`, so the player never shows the host's whole site. Same id for both forms.
+    const xfs = path.match(/^\/(?:embed-)?([a-z0-9]{12})(?:\.html|\/[^/]*)?\/?$/);
+    const embedUrl = xfs ? `${origin}/embed-${xfs[1]}.html` : url;
     return {
-      id: `g${urlHash(url)}`,
+      id: `g${urlHash(embedUrl)}`,
       host: "embed",
       source: host,
-      embed: url,
-      direct: url,
+      embed: embedUrl,
+      direct: embedUrl,
       file: `videos.json`,
     };
   }
