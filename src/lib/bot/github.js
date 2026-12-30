@@ -479,13 +479,24 @@ async function upsertVideosBatchOnce(t, e, n, opts) {
     w = new Set(),
     y = new Set(),
     $ = [];
-  for (const a of r) {
+  // Memory (Dec 30, 2026): reading every chunk from GitHub (8 x ~800 KB as base64 JSON) on top of the
+  // catalog already in the isolate ran the Worker out of memory (128 MB) on panel uploads. When the
+  // caller passes the deployed catalog's keys (opts.knownKeys), only the active chunk and the last
+  // rotated one (uploads since the last deploy can sit there) are read; older chunks are covered by
+  // the catalog. Without knownKeys (scripts, cron) every chunk is read as before.
+  const known = opts?.knownKeys;
+  const useKnown = Boolean(known && known.ids instanceof Set && known.ids.size > 0);
+  if (useKnown) {
+    for (const k of known.ids) w.add(k);
+    if (known.embeds instanceof Set) for (const k of known.embeds) y.add(k);
+  }
+  for (const a of useKnown ? r.slice(0, 2) : r) {
     const o = await S(t, a, head.sha);
     if (!o.ok) {
       $.push(`${a}: ${o.reason || "read_failed"}`);
       continue;
     }
-    g.set(a, { items: o.items.slice(), sha: o.sha });
+    g.set(a, { items: a === r[0] ? o.items.slice() : [], sha: o.sha });
     for (const h of o.items) {
       const C = K(h),
         E = F(h);

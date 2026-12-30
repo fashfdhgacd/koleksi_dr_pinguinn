@@ -47,6 +47,34 @@ async function rawCatalogItems() {
   }
 }
 
+/**
+ * Dedupe keys of the deployed catalog (already in this isolate's memory), so upsertVideosBatch does
+ * not have to download every data chunk from GitHub again (Worker ran out of memory, Dec 30, 2026).
+ * Same keys as github.js: lowercased id, and the code after /e|v|d|f|watch/ in the embed URL.
+ * null when the catalog is unavailable (then github.js reads all chunks as before).
+ */
+async function catalogKeys() {
+  try {
+    const items = await rawCatalogItems();
+    if (!items.length) return null;
+    const ids = new Set();
+    const embeds = new Set();
+    for (const it of items) {
+      const id = String(it?.id || "").toLowerCase().trim();
+      if (id) ids.add(id);
+      const e = String(it?.embed || it?.direct || it?.video_url || "").toLowerCase().trim();
+      if (!e) continue;
+      const m = e.match(/\/(?:e|v|d|f|watch)\/([a-z0-9_-]+)/i);
+      const key = m ? m[1].toLowerCase() : e;
+      // Short numeric codes (vids.st /v/226172) can repeat across hosts; the id key covers those.
+      if (!/^\d{1,7}$/.test(key)) embeds.add(key);
+    }
+    return { ids, embeds };
+  } catch {
+    return null;
+  }
+}
+
 /** Owner's own LuluStream / DoodStream / Byse uploads ("byse-probe" = Byse on a not-yet-listed domain). */
 const DRP_HOSTS = new Set(["lulu", "dood", "byse", "byse-probe", "mxdrop", "vidara"]);
 /**
@@ -681,6 +709,8 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
     /* fall back to the direct path for everything still in byFile */
   }
 
+  /** @type {{ ids: Set<string>, embeds: Set<string> } | null | undefined} */
+  let knownKeys;
   for (const [fileName, items] of byFile) {
     try {
       // Posters ride in the same commit as the videos (one commit per upload).
@@ -690,7 +720,11 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
         const poster = String(it.record.poster || it.record.thumbnail || "").trim();
         if (isHttpPoster(poster)) filePosters[it.record.id] = poster;
       }
-      const result = await upsertVideosBatch(env, fileName, items.map((it) => it.record), { posters: filePosters });
+      if (knownKeys === undefined) knownKeys = await catalogKeys();
+      const result = await upsertVideosBatch(env, fileName, items.map((it) => it.record), {
+        posters: filePosters,
+        ...(knownKeys ? { knownKeys } : {}),
+      });
       if (result.ok && result.posters) {
         postersCommitted.added += result.posters.added;
         postersCommitted.updated += result.posters.updated;
