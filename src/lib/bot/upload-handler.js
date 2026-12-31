@@ -1,5 +1,5 @@
 import { enqueuePanelGroup } from "./videy-queue.js";
-import { parseMessage, detectCategory, cleanTitle, brandTitle } from "@/lib/bot/parse.js";
+import { parseMessage, detectCategory, cleanTitle, brandTitle, urlHash } from "@/lib/bot/parse.js";
 import { coverageLines, reconcileLine } from "./upload-coverage.js";
 import { toRecord } from "@/lib/bot/store.js";
 import {
@@ -482,13 +482,29 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
   const byFile = new Map();
   for (let i = 0; i < queue.length; i++) {
     let video = queue[i];
-    const meta = metas[i] || { title: `Video ${video.id}`, thumb: "" };
+    let meta = metas[i] || { title: `Video ${video.id}`, thumb: "" };
     // Owner order 2026-12-20: the LuluStream account is banned; every LuluStream video was removed.
     // LuluStream links (lplaygo / luluvdo / lulustream / luluvid / ...) are never stored again.
     if (video.host === "lulu") {
       rejectedTotal += 1;
       lines.push(`⛔ ${video.id}: LuluStream sudah dibanned, link LuluStream tidak dimasukkan ke web.`);
       continue;
+    }
+    // Unknown "/e/<code>" host that Byse does not know (filehost.net, miixdrop.st, Dec 31, 2026): keep it
+    // as a generic embed (same path as any other unknown player) instead of dropping the link.
+    if (video.host === "byse-probe" && !meta.byseOk) {
+      const embedUrl = String(video.embed || "");
+      let source = "";
+      try {
+        source = new URL(embedUrl).hostname.replace(/^www\./, "");
+      } catch {
+        source = "";
+      }
+      if (source) {
+        video = { id: `g${urlHash(embedUrl)}`, host: "embed", source, embed: embedUrl, direct: embedUrl, file: "videos.json", ...(video.title ? { title: video.title } : {}) };
+        queue[i] = video;
+        if (meta.titleAuto) meta = metas[i] = { title: `Video ${video.id}`, thumb: meta.thumb || "" };
+      }
     }
     if (isDrpHost(video.host)) {
       // Byse on a domain not in drp-hosts.js: kept only when Byse's details endpoint knew the code.

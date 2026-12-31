@@ -263,7 +263,7 @@ export function parseVideoLink(url) {
 }
 
 /** FNV-1a 32-bit -> base36: stable, short, collision-safe enough for dedupe. */
-function urlHash(s) {
+export function urlHash(s) {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
