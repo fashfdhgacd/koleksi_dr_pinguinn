@@ -1,6 +1,6 @@
 {
   "description": "Pengunjung harian per sumber (AKTUAL dari D1 koleksi-analytics, hari WIB). sources = visitor_id unik per hari menurut referrer kunjungan pertama hari itu; 'internal' = referrer domain sendiri. Bukan request Cloudflare. Data mulai 2026-10-05 11:03 WIB (sebelumnya tidak tercatat). Diisi .github/workflows/traffic-monitor.yml.",
-  "updatedAt": "2026-12-30T23:32:47Z",
+  "updatedAt": "2026-12-31T23:29:24Z",
   "timezone": "Asia/Jakarta (WIB)",
   "days": {
     "2026-10-05": {
@@ -2414,38 +2414,69 @@
         "x": 1,
         "yandex": 15
       },
-      "unique_visitors": 852,
-      "pageviews": 10112,
-      "new": 705,
-      "returning": 352,
+      "unique_visitors": 1116,
+      "pageviews": 13705,
+      "new": 706,
+      "returning": 351,
       "landing_visitors": 1057
     },
     "2026-12-31": {
       "sources": {
         "bluesky": 1,
-        "brave": 12,
-        "direct": 4,
-        "google": 7,
-        "internal": 196,
-        "justpaste": 145,
-        "other": 29,
-        "tube_ref": 2,
-        "x": 4,
-        "yandex": 41
+        "brave": 37,
+        "direct": 9,
+        "google": 17,
+        "internal": 453,
+        "justpaste": 413,
+        "other": 66,
+        "tube_ref": 11,
+        "x": 6,
+        "yandex": 107
       },
       "sources_id": {
-        "brave": 11,
-        "direct": 1,
-        "internal": 117,
-        "justpaste": 100,
-        "other": 16,
-        "tube_ref": 1,
-        "x": 3,
-        "yandex": 7
+        "brave": 33,
+        "direct": 2,
+        "google": 2,
+        "internal": 285,
+        "justpaste": 295,
+        "other": 30,
+        "tube_ref": 2,
+        "x": 5,
+        "yandex": 21
       },
-      "new": 277,
-      "returning": 164,
-      "landing_visitors": 441,
+      "unique_visitors": 1101,
+      "pageviews": 12341,
+      "new": 767,
+      "returning": 353,
+      "landing_visitors": 1120
+    },
+    "2027-01-01": {
+      "sources": {
+        "bluesky": 1,
+        "brave": 10,
+        "direct": 1,
+        "google": 5,
+        "internal": 164,
+        "justpaste": 165,
+        "other": 24,
+        "tube_ref": 8,
+        "x": 2,
+        "yandex": 51
+      },
+      "sources_id": {
+        "bluesky": 1,
+        "brave": 9,
+        "direct": 1,
+        "google": 1,
+        "internal": 106,
+        "justpaste": 131,
+        "other": 11,
+        "tube_ref": 1,
+        "yandex": 3
+      },
+      "new": 298,
+      "returning": 133,
+      "landing_visitors": 431,
       "partial": true
     }
   }
