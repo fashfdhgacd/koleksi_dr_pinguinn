@@ -31,6 +31,36 @@ export function catalogPath(query: ClientQuery): string {
   return `/api/data?${params.toString()}`;
 }
 
+/**
+ * Prebuilt copy of the same response (scripts/prerender.mjs writes /_s/...json at build time and the
+ * front Worker serves it without starting the app). Only the query shapes the build renders; anything
+ * else, or a missing file (new/hidden video, page past the build), falls back to /api/data.
+ */
+export function staticCatalogPath(query: ClientQuery): string | null {
+  const page = query.page ?? 1;
+  const enc = (v: string) => encodeURIComponent(v);
+  if (query.type === "categories") return "/_s/categories.json";
+  if (query.type === "detail" && query.id) return `/_s/detail/${enc(query.id)}.json`;
+  if (query.type === "related" && query.id && query.limit === 12) return `/_s/related/${enc(query.id)}.json`;
+  if (!Number.isSafeInteger(page) || page < 1 || page > 400 || (query.limit ?? 30) !== 30) return null;
+  if (query.type === "latest") return `/_s/latest/${page}.json`;
+  if (query.type === "category" && query.category && /^[a-z0-9-]{1,80}$/.test(query.category)) {
+    return `/_s/category/${query.category}/${page}.json`;
+  }
+  return null;
+}
+
+async function fetchStaticOnce(path: string, signal?: AbortSignal): Promise<CatalogResponse | null> {
+  try {
+    const res = await fetch(path, { signal, headers: { accept: "application/json" } });
+    if (!res.ok) return null;
+    const body = (await res.json()) as CatalogResponse;
+    return body && typeof body === "object" && body.ok === true ? sanitizeResponse(body) : null;
+  } catch {
+    return null;
+  }
+}
+
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -108,7 +138,11 @@ export function fetchCatalog(query: ClientQuery, signal?: AbortSignal): Promise<
     // Drop any shared entry so this abortable attempt is what waiters attach to.
     inflight.delete(path);
   }
-  const pending = fetchCatalogOnce(path, signal).finally(() => {
+  const staticPath = staticCatalogPath(query);
+  const load = staticPath
+    ? fetchStaticOnce(staticPath, signal).then((hit) => hit ?? fetchCatalogOnce(path, signal))
+    : fetchCatalogOnce(path, signal);
+  const pending = load.finally(() => {
     if (inflight.get(path) === pending) inflight.delete(path);
   });
   inflight.set(path, pending);
