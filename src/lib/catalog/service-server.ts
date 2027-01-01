@@ -1,4 +1,5 @@
 import { PUBLIC_CATEGORY_LIST, findCategory } from "./categories";
+import { isStaticBuild, stableCards } from "./static-build";
 import {
   getDetail,
   listCategory,
@@ -106,7 +107,23 @@ function wrapError(err: unknown): CatalogError {
   return { ok: false, error: message, code: "upstream" };
 }
 
+/** Static build: round shown counters (static-build.ts) so unchanged pages stay byte-identical. */
+function stabilize(res: CatalogResponse): CatalogResponse {
+  if (!isStaticBuild() || !res || !res.ok) return res;
+  const r = res as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...r };
+  for (const k of ["items", "featured", "related"]) if (Array.isArray(r[k])) out[k] = stableCards(r[k] as VideoCard[]);
+  if (r.item && typeof r.item === "object") out.item = stableCards([r.item as VideoCard])[0];
+  const latest = r.latest as { items?: VideoCard[] } | undefined;
+  if (latest && Array.isArray(latest.items)) out.latest = { ...latest, items: stableCards(latest.items) };
+  return out as unknown as CatalogResponse;
+}
+
 export async function queryCatalogServer(query: CatalogQuery, signal?: AbortSignal): Promise<CatalogResponse> {
+  return stabilize(await queryCatalogServerRaw(query, signal));
+}
+
+async function queryCatalogServerRaw(query: CatalogQuery, signal?: AbortSignal): Promise<CatalogResponse> {
   try {
     const type = parseType(query.type);
     const page = toInt(query.page);

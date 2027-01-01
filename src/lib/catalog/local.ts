@@ -29,10 +29,13 @@ import { aiPlusFrontOrder } from "./ai-plus-order";
 import type { CatalogCache } from "./local-shared";
 
 export { loadItems } from "./local-cache";
+import { isStaticBuild, pickStable } from "./static-build";
 
 const SLOT_MS = 5 * 60 * 1000;
 
 function slotIndex(salt = 0): number {
+  // Static build: no 5-min rotation, so a page only changes when its own data changes.
+  if (isStaticBuild()) return salt;
   return Math.floor(Date.now() / SLOT_MS) + salt;
 }
 
@@ -74,8 +77,11 @@ function shuffleSlot<T>(arr: T[], seed: number): T[] {
  * on every /watch render.
  */
 function pickShuffled(arr: RawItem[], seed: number, k: number, excludeId = ""): RawItem[] {
+  if (isStaticBuild()) return pickStable(arr, seed, k, excludeId);
   return samplePrefix(arr, mulberry32(seed >>> 0), k, excludeId);
 }
+
+
 
 type MixPools = { indo: RawItem[]; user: RawItem[]; plain: RawItem[] };
 /** Source pools per catalog build (the cache object changes only on a rebuild). */
