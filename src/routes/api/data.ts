@@ -16,7 +16,9 @@ function cacheControl(ok: boolean, type: string | null): string {
     return "public, max-age=60, s-maxage=600, stale-while-revalidate=3600";
   }
   if (type === "detail" || type === "related") {
-    return "public, max-age=120, s-maxage=600, stale-while-revalidate=86400";
+    // Edge 1 h (Jan 1, 2027, CPU cost; was 10 min): a miss here costs 400-900 ms CPU on a cold isolate.
+    // Owner edits/hides purge the detail + related JSON (purgeKeys in scripts/cf-worker-entry.mjs).
+    return "public, max-age=120, s-maxage=3600, stale-while-revalidate=86400";
   }
   if (type === "categories") {
     // Browser 5 min (was 1 h): the browser copy outlives a deploy, and a stale list drew /kategori

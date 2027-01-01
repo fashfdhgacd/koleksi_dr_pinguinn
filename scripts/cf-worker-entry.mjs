@@ -410,6 +410,9 @@ const PURGE_HOSTS = ["https://koleksidrpinguin.com", "https://www.koleksidrpingu
 
 function purgeKeys(env, id, category, titles = []) {
   const paths = [`/watch/${id}`, "/ms/watch/" + id, "/en/watch/" + id, "/", "/kategori/videy"];
+  // Client JSON for the same video (src/lib/catalog/client.ts param order), edge cached 1 h.
+  const eid = encodeURIComponent(id);
+  paths.push(`/api/data?type=detail&id=${eid}&v=2`, `/api/data?type=related&limit=12&id=${eid}&v=2`);
   // Keyword-slug watch URLs (src/lib/watch-slug.ts) for the new title (and the old one when the
   // response names it): the slugged page is the cached one, in every language.
   for (const t of titles) {
