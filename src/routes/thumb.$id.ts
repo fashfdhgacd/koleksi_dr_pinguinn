@@ -1,3 +1,4 @@
+import { repoActionsTokenStatus } from "@/lib/actions-auth";
 import { createFileRoute } from "@tanstack/react-router";
 import { resolvePostersBucket } from "@/lib/poster-r2";
 import { fixDmmCover, javCoverFromTitle } from "@/lib/catalog/local-shared";
@@ -119,19 +120,7 @@ async function allowPosterIngest(request: Request): Promise<boolean> {
   const token = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return false;
   if (await sameSecret(token, await posterIngestKey())) return true;
-  try {
-    const res = await fetch("https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "User-Agent": "kdp-poster-ingest",
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.status === 200;
-  } catch {
-    return false;
-  }
+  return (await repoActionsTokenStatus(token)) === 200;
 }
 
 function sniffType(buf: ArrayBuffer): string {

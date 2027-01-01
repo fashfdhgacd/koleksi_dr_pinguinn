@@ -1,22 +1,37 @@
 /**
- * GitHub Actions caller check, no new Worker env var: the workflow's GITHUB_TOKEN is accepted when
- * GitHub says it can read this private repo (same check as the poster backfill in thumb.$id.ts).
+ * GitHub Actions caller check, no new Worker env var: the workflow's GITHUB_TOKEN is accepted only when
+ * its installation covers this repo (see repoActionsTokenStatus; the repo is public so read access proves nothing).
  * One GitHub API call per request; only used by rare cron endpoints (daily host alert).
  */
 export async function isRepoActionsRequest(request: Request): Promise<boolean> {
   return (await repoActionsStatus(request)) === 200;
 }
 
-/** GitHub's answer (HTTP status, 0 = no token / network error) to the repo read above; shown in the 403 body so a rejected workflow token can be diagnosed. */
+/**
+ * GitHub's answer (HTTP status, 0 = no token / network error) for "is this THIS repo's Actions token?";
+ * shown in the 403 body so a rejected workflow token can be diagnosed.
+ * The repo is public, so "token can read the repo" proves nothing (any GitHub user's token can). Only the
+ * workflow GITHUB_TOKEN (installation token, ghs_…) whose installation covers this repo passes (Jan 1, 2027).
+ */
 export async function repoActionsStatus(request: Request): Promise<number> {
   const token = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  return repoActionsTokenStatus(token);
+}
+
+export const ACTIONS_REPO = "fashfdhgacd/koleksi_dr_pinguinn";
+
+export async function repoActionsTokenStatus(token: string): Promise<number> {
   if (!token || token.length < 20) return 0;
+  if (!token.startsWith("ghs_")) return 401;
   try {
-    const res = await fetch("https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn", {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "kdp-host-alert" },
+    const res = await fetch("https://api.github.com/installation/repositories?per_page=100", {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "kdp-actions-auth" },
       signal: AbortSignal.timeout(8000),
     });
-    return res.status;
+    if (res.status !== 200) return res.status;
+    const data = (await res.json().catch(() => null)) as { repositories?: { full_name?: string }[] } | null;
+    const ok = (data?.repositories || []).some((r) => String(r?.full_name || "").toLowerCase() === ACTIONS_REPO);
+    return ok ? 200 : 403;
   } catch {
     return 0;
   }
