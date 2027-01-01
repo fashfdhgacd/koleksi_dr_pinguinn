@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Sinkron pendapatan 3 jaringan iklan (TrafficStars, ExoClick, HilltopAds) ke public/data/ad-revenue.json
+// Sinkron pendapatan 3 jaringan iklan (TrafficStars, ExoClick, Adsterra; Adsterra menggantikan HilltopAds 2 Jan 2027) ke public/data/ad-revenue.json
 // dan menjaga public/data/trafficstars.json (format lama, dipakai kartu TrafficStars & Statistik /pemilik).
 // Dipanggil oleh .github/workflows/trafficstars-sync.yml (GitHub Actions, tanpa Grok Bot).
-// Secret: TRAFFICSTARS_API_KEY (refresh token), EXOCLICK_API_TOKEN, HILLTOPADS_API_KEY.
+// Secret: TRAFFICSTARS_API_KEY (refresh token), EXOCLICK_API_TOKEN, ADSTERRA_API_KEY.
 // Tiap jaringan dibungkus try/catch: kalau gagal, data lama jaringan itu dipertahankan (stale: true).
 // File hanya ditulis kalau angkanya berubah (stempel waktu diabaikan saat membandingkan).
 // Semua hari = hari UTC (sama seperti laporan TrafficStars yang sudah dipakai).
@@ -245,7 +245,7 @@ export function summarize(daily, today) {
 export const NETWORKS = [
   { key: "trafficstars", name: "TrafficStars" },
   { key: "exoclick", name: "ExoClick" },
-  { key: "hilltopads", name: "HilltopAds" },
+  { key: "adsterra", name: "Adsterra" },
 ];
 
 /** Gabungkan 3 jaringan. Jaringan stale tetap ikut dijumlah (pakai data terakhirnya). */
@@ -492,30 +492,29 @@ async function fetchExoClick(apiToken, range) {
   return { daily, zones, balance_usd: balance };
 }
 
-async function fetchHilltopAds(key, range) {
-  const base = "https://api.hilltopads.com/publisher";
-  const q = new URLSearchParams({ key, date: range.from, date2: range.to, group: "date" });
-  const daily = parseHilltopDaily(
-    await fetchJson(`${base}/listStats?${q}`, {}, "HilltopAds listStats"),
+/** Adsterra Smartlink_4 (direct link full-measure.org/4/3e4463...), the popunder placement on koleksidrpinguin.com.
+ * Stats are filtered to it so the account's other sites (blogspot, burupromo) are not counted here. */
+export const ADSTERRA_PLACEMENT = "33132928";
+
+/** Adsterra publisher stats.json (group_by=date): { items: [{ date, impression, clicks, revenue }] }. */
+export function parseAdsterraDaily(res, from, to) {
+  if (!res || typeof res !== "object" || !Array.isArray(res.items)) {
+    throw new Error("Adsterra stats: format tak dikenal");
+  }
+  const map = new Map();
+  for (const it of res.items) addDay(map, String(it?.date || "").slice(0, 10), it?.impression, it?.clicks, it?.revenue);
+  return mapToDaily(map, from, to);
+}
+
+async function fetchAdsterra(key, range) {
+  const q = new URLSearchParams({ start_date: range.from, finish_date: range.to, group_by: "date", placement: ADSTERRA_PLACEMENT });
+  const daily = parseAdsterraDaily(
+    await fetchJson(`https://api3.adsterratools.com/publisher/stats.json?${q}`, { headers: { "X-API-Key": key, accept: "application/json" } }, "Adsterra stats"),
     range.from,
     range.to,
   );
-  let zones = null;
-  try {
-    const qz = new URLSearchParams({ key, date: shiftDay(range.to, -6), date2: range.to, group: "zoneId" });
-    zones = parseHilltopZones(await fetchJson(`${base}/listStats?${qz}`, {}, "HilltopAds listStats zone"));
-  } catch (e) {
-    console.log(`HilltopAds zone dilewati: ${safeError(e, [key])}`);
-  }
-  let balance = null;
-  try {
-    balance = parseHilltopBalance(
-      await fetchJson(`${base}/balance?${new URLSearchParams({ key })}`, {}, "HilltopAds balance"),
-    );
-  } catch (e) {
-    console.log(`HilltopAds balance dilewati: ${safeError(e, [key])}`);
-  }
-  return { daily, zones, balance_usd: balance };
+  // Adsterra's publisher API has no balance endpoint.
+  return { daily, zones: [], balance_usd: null };
 }
 
 // ---------------- trafficstars.json (format lama) ----------------
@@ -557,8 +556,8 @@ export async function main(env = process.env, now = new Date()) {
 
   const tsKeys = [env.TRAFFICSTARS_API_KEY, env.TRAFFICSTARS_REFRESH_TOKEN].map((s) => (s || "").trim()).filter(Boolean);
   const exoKey = (env.EXOCLICK_API_TOKEN || "").trim();
-  const hillKey = (env.HILLTOPADS_API_KEY || "").trim();
-  const secrets = [...tsKeys, exoKey, hillKey];
+  const adsKey = (env.ADSTERRA_API_KEY || "").trim();
+  const secrets = [...tsKeys, exoKey, adsKey];
 
   const networks = {};
   let tsExtra = null;
@@ -588,15 +587,15 @@ export async function main(env = process.env, now = new Date()) {
     networks.exoclick = mergeNetwork("exoclick", "ExoClick", null, msg, prevNets.exoclick, nowIso, today);
   }
 
-  // HilltopAds
+  // Adsterra (replaced HilltopAds on Jan 2, 2027; old hilltopads data is no longer carried)
   try {
-    if (!hillKey) throw new Error("HilltopAds: secret HILLTOPADS_API_KEY belum diisi");
-    const r = await fetchHilltopAds(hillKey, range);
-    networks.hilltopads = mergeNetwork("hilltopads", "HilltopAds", r, null, prevNets.hilltopads, nowIso, today);
+    if (!adsKey) throw new Error("Adsterra: secret ADSTERRA_API_KEY belum diisi");
+    const r = await fetchAdsterra(adsKey, range);
+    networks.adsterra = mergeNetwork("adsterra", "Adsterra", r, null, prevNets.adsterra, nowIso, today);
   } catch (e) {
     const msg = safeError(e, secrets);
-    console.log(`HilltopAds gagal, pakai data lama: ${msg}`);
-    networks.hilltopads = mergeNetwork("hilltopads", "HilltopAds", null, msg, prevNets.hilltopads, nowIso, today);
+    console.log(`Adsterra gagal, pakai data lama: ${msg}`);
+    networks.adsterra = mergeNetwork("adsterra", "Adsterra", null, msg, prevNets.adsterra, nowIso, today);
   }
 
   const out = {

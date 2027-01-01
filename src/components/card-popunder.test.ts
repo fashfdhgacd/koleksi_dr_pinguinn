@@ -32,6 +32,9 @@ const {
   clearLegacyPopBad,
   nextFirstPlayBrand,
   resetPopAltMemory,
+  setPopRotationForTests,
+  POP_ROTATION,
+  ADSTERRA_DIRECT_LINK,
   popOrder,
 } = await import("./card-popunder.ts");
 const { resetExoCapMemory } = await import("../lib/exo-cap.ts");
@@ -129,6 +132,9 @@ beforeEach(() => {
   openImpl = () => ({ opener: {} });
   resetExoCapMemory();
   resetPopAltMemory();
+  // The suites below were written for the 2-network rotation (TrafficStars, ExoClick) and keep checking the
+  // fallback / cap / turn mechanics with it; the Adsterra suite at the end runs the live 3-network rotation.
+  setPopRotationForTests(["ts", "exo"]);
   installBrowser();
   // Most tests below check the rotation mechanics starting from an ExoClick turn (the pre-Dec 29 fresh
   // default). Since Dec 29, 2026 a fresh browser starts at TrafficStars; the tests that check that default
@@ -1277,4 +1283,63 @@ test("Dec 29, 2026: a fresh browser opens TrafficStars first, then ExoClick, the
   assert.deepEqual(seq, ["ok", "exo", "ok", "exo"]);
   assert.deepEqual(popOrder("ts", false), ["ts", "exo"]);
   assert.deepEqual(popOrder("exo", false), ["exo", "ts"]);
+});
+
+// ---- Jan 2, 2027: live 3-network rotation TrafficStars -> ExoClick -> Adsterra (HilltopAds' old slot) ----
+const ADS_URL = "https://full-measure.org/4/3e44639165062d291d75c6d09a3ba9aa";
+const brand3 = (u: string) => (u === ADS_URL ? "ads" : brandOf(u));
+
+test("live rotation is TrafficStars, ExoClick, Adsterra with the Adsterra direct link", () => {
+  assert.deepEqual([...POP_ROTATION], ["ts", "exo", "ads"]);
+  assert.equal(ADSTERRA_DIRECT_LINK, ADS_URL);
+  setPopRotationForTests(null);
+  assert.deepEqual(popOrder("ts", false), ["ts", "exo", "ads"]);
+  assert.deepEqual(popOrder("exo", false), ["exo", "ads", "ts"]);
+  assert.deepEqual(popOrder("ads", false), ["ads", "ts", "exo"]);
+  assert.deepEqual(popOrder("exo", true), ["ads", "ts"], "capped ExoClick is left out");
+  assert.deepEqual(popOrder("ads", true), ["ads", "ts"]);
+});
+
+test("3-network: entitled taps open TrafficStars, ExoClick, Adsterra, TrafficStars in turn (fresh browser)", () => {
+  setPopRotationForTests(null);
+  localStorage.removeItem("kdp_pop_alt_v1");
+  const got: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    opened = [];
+    const r = firePop(`ads3rot00${i}`, POP_MAX_OTHER, "IndoAV");
+    assert.ok(popOpened(r));
+    got.push(brand3(opened[0]));
+    now += 10_000;
+  }
+  assert.deepEqual(got, ["ts", "exo", "ads", "ts"]);
+});
+
+test("3-network: Adsterra open returns 'ads', logs pop_n1 + pop_h1, and moves the turn to TrafficStars", () => {
+  setPopRotationForTests(null);
+  localStorage.setItem("kdp_pop_alt_v1", "ads");
+  assert.equal(firePop("ads3log001", POP_MAX_OTHER, "IndoAV"), "ads");
+  assert.deepEqual(opened, [ADS_URL]);
+  const ev = beacons.filter((b) => b.id === "ads3log001").map((b) => b.event);
+  assert.ok(ev.includes("pop_n1") && ev.includes("pop_h1") && !ev.includes("pop_x1"));
+  assert.equal(nextFirstPlayBrand(), "ts");
+});
+
+test("3-network: Adsterra blocked on its turn falls back to TrafficStars in the same tap, one tab", () => {
+  setPopRotationForTests(null);
+  localStorage.setItem("kdp_pop_alt_v1", "ads");
+  openImpl = (url) => (url === ADS_URL ? null : { opener: {} });
+  assert.equal(firePop("ads3fb0001", POP_MAX_OTHER, "IndoAV"), "ok");
+  assert.deepEqual(opened.map(brand3), ["ts"], "only the TrafficStars tab opened");
+  assert.equal(nextFirstPlayBrand(), "ts", "turn moves by the scheduled turn (ads -> ts)");
+});
+
+test("3-network: all three blocked -> 'block', nothing counted, turn kept", () => {
+  setPopRotationForTests(null);
+  localStorage.setItem("kdp_pop_alt_v1", "ts");
+  openImpl = () => null;
+  assert.equal(firePop("ads3blk001", POP_MAX_OTHER, "IndoAV"), "block");
+  assert.deepEqual(opened, [], "no tab opened");
+  assert.equal(nextFirstPlayBrand(), "ts");
+  openImpl = () => ({ opener: {} });
+  assert.equal(firePop("ads3blk001", POP_MAX_OTHER, "IndoAV"), "ok", "retry is entitled again");
 });

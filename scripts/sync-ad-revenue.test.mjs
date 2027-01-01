@@ -156,7 +156,7 @@ test("combined aggregation across networks", () => {
   const nets = {
     trafficstars: { daily: [{ date: "2026-12-27", impressions: 5, clicks: 1, revenue: 0.1 }], balance_usd: null },
     exoclick: { daily: [{ date: "2026-12-27", impressions: 10, clicks: 0, revenue: 0.2 }, { date: "2026-12-26", impressions: 1, clicks: 0, revenue: 1 }], balance_usd: null },
-    hilltopads: { daily: [{ date: "2026-12-26", impressions: 2, clicks: 0, revenue: 0.05 }], balance_usd: 0.15 },
+    adsterra: { daily: [{ date: "2026-12-26", impressions: 2, clicks: 0, revenue: 0.05 }], balance_usd: 0.15 },
   };
   const c = combine(nets, "2026-12-27");
   assert.equal(c.today_usd, 0.3);
@@ -179,4 +179,16 @@ test("date range covers month start", () => {
   assert.equal(r.from, "2026-11-27");
   const r2 = dateRange(new Date("2026-12-31T05:00:00Z"));
   assert.ok(r2.from <= "2026-12-01");
+});
+
+test("Adsterra stats by date (placement filter), impressions/clicks/revenue, outside range dropped", async () => {
+  const { parseAdsterraDaily } = await import("./sync-ad-revenue.mjs");
+  const d = parseAdsterraDaily(
+    { items: [{ date: "2026-12-27", impression: 52, clicks: 1, ctr: 0, cpm: 0.5, revenue: 0.026 }, { date: "2020-01-01", impression: 9, clicks: 0, revenue: 1 }], itemCount: 2 },
+    "2026-12-20",
+    "2027-01-02",
+  );
+  assert.deepEqual(d, [{ date: "2026-12-27", impressions: 52, clicks: 1, revenue: 0.026 }]);
+  assert.deepEqual(parseAdsterraDaily({ items: [], itemCount: 0 }, "2026-12-20", "2027-01-02"), []);
+  assert.throws(() => parseAdsterraDaily({ error: "bad key" }, "2026-12-20", "2027-01-02"));
 });

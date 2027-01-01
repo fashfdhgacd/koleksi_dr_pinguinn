@@ -159,7 +159,7 @@ function PopBrands(props: { total: number; exo?: number; wynq?: number; hta?: nu
   const o = popOutcomes(props.total, props.exo || 0, props.fail || 0, props.wynq || 0, props.hta || 0);
   return (
     <span className={props.className || "block text-[11px] text-zinc-500"}>
-      TrafficStars {fmt(o.ts)} · ExoClick {fmt(o.exo)} · HilltopAds {fmt(o.hta)}{o.wynq > 0 ? ` · Wynq (riwayat) ${fmt(o.wynq)}` : ""} · Gagal semua {fmt(o.fail)}
+      TrafficStars {fmt(o.ts)} · ExoClick {fmt(o.exo)} · Adsterra {fmt(o.hta)}{o.wynq > 0 ? ` · Wynq (riwayat) ${fmt(o.wynq)}` : ""} · Gagal semua {fmt(o.fail)}
     </span>
   );
 }
@@ -229,7 +229,7 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
           </span>
         </li>
         <li className="flex justify-between gap-2">
-          <span className="text-zinc-400">HilltopAds</span>
+          <span className="text-zinc-400">Adsterra</span>
           <span className="tabular-nums text-zinc-200">
             {fmt(now.hta)} <span className="text-[11px] text-zinc-500">({fmt(before.hta)})</span>
           </span>
@@ -251,11 +251,11 @@ function PopCard(props: { p: RefPeriod; videos: WatchedPage | null }) {
       </ul>
       {window ? <p className="mt-2 text-[12px] text-zinc-500">Jendela: {window}</p> : null}
       <p className="mt-3 text-[12px] text-zinc-500">
-        Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. Sejak 27 Des 2026 tiap browser
-        bergiliran: ExoClick, lalu TrafficStars, lalu ExoClick lagi (browser baru mulai dari
-        ExoClick), termasuk tap Videy ke-2 sampai ke-5. Kalau jaringan giliran diblokir browser, jaringan satunya
-        dicoba di tap yang sama. Kalau ExoClick sudah 3 kali terbuka dalam 5 menit, ExoClick dilewati. HilltopAds
-        dicabut dari rotasi 27 Des 2026 (angka HilltopAds cuma riwayat). Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (keduanya diblokir,
+        Popunder = tab iklan yang benar-benar terbuka saat pengunjung tap play. Sejak 2 Jan 2027 tiap browser
+        bergiliran: TrafficStars, lalu ExoClick, lalu Adsterra, lalu TrafficStars lagi (browser baru mulai dari
+        TrafficStars), termasuk tap Videy ke-2 sampai ke-5. Kalau jaringan giliran diblokir browser, jaringan lainnya
+        dicoba di tap yang sama. Kalau ExoClick sudah 3 kali terbuka dalam 5 menit, ExoClick dilewati. Adsterra
+        menggantikan HilltopAds (angka di baris Adsterra pada 27 Des 2026 adalah HilltopAds). Wynq sudah dihapus 13 Des 2026 (angka Wynq lama cuma riwayat). Tetap cuma 1 tab per tap. Gagal semua = tap yang tidak membuka tab sama sekali (semuanya diblokir,
         tidak masuk jumlah popunder). Data Wynq 30 Nov–13 Des 2026. Data sebelum ExoClick cadangan dihitung sebagai
         TrafficStars. Videy maks {POP_MAX_VIDEY}× per video, dengan jeda minimal {POP_MIN_GAP_MS / 1000} detik
         antar popunder. Lainnya {POP_MAX_OTHER}× per video. Tontonan = halaman video dibuka. Tap play = tap play pertama yang
@@ -430,8 +430,8 @@ function VideoTable(props: {
           <p className="mt-3 text-[12px] text-zinc-500">
             Ditonton dan popunder di tabel ini ikut jam yang sama (reset 07.00 WIB, ikut TrafficStars). Ditonton = berapa kali halaman video dibuka (orang yang sama
             buka ulang ikut dihitung); Orang = pengunjung yang berbeda. Popunder cuma sekali per orang per video, Videy bisa beberapa kali (buka ulang tidak pop lagi), jadi bisa di bawah
-            Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick, HilltopAds
-            (riwayat, dicabut 27 Des 2026) dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
+            Ditonton. Popunder = tab iklan yang terbuka di video itu, dipecah: TrafficStars, ExoClick, Adsterra
+            (sejak 2 Jan 2027; 27 Des 2026 di baris ini = HilltopAds) dan tap yang gagal semua. 10 video per halaman. Diperbarui paling lama tiap 10
             menit{data.updatedAt ? ` (${wibClock(data.updatedAt)} WIB)` : ""}.
           </p>
         </>
