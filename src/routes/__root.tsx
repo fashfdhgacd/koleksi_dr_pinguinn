@@ -5,6 +5,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PresencePing } from "@/components/presence-ping";
 import { SwCleanup } from "@/components/sw-cleanup";
+import { SeasonalOrnament } from "@/components/seasonal-ornament";
 import { DEFAULT_OG, HOME_DESCRIPTION, HOME_TITLE, OG_SITE_NAME } from "@/lib/seo";
 import { isOwnerAdminPath } from "@/lib/owner-admin-path";
 import appCss from "../styles.css?url";
@@ -109,6 +110,7 @@ function RootComponent() {
         <SwCleanup />
         <PreviewHostBridge />
         <PresencePing />
+        <SeasonalOrnament />
         <AuthProvider>
           <Outlet />
         </AuthProvider>
