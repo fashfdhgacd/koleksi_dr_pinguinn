@@ -21,6 +21,48 @@ import { uploadModeration } from "@/lib/catalog/moderation.js";
 import { hasJavCode, uploadRejectReason, uploadWarnReason } from "@/lib/bot/title-guard.js";
 import { HOLD_REASON, explainTerm, holdReplyLines, isHeldDraftReason, titleHold, uploadAction } from "@/lib/bot/title-hold.js";
 import { isGenericTitle } from "@/lib/catalog/generic-title.js";
+import { approvedSeries, recordDecision, seriesKey } from "@/lib/owner-decisions.js";
+
+/**
+ * Series memory (Jan 1, 2027): the owner's "Tayangkan" on one episode carries over to later episodes
+ * of the same series title. Only for REVIEW_PENDING holds (age not provable from the title alone);
+ * hard minor locks, detector holds and school words are never released this way.
+ * The ledger is read once per batch, and only when an upload actually hit REVIEW_PENDING.
+ */
+/** @type {Map<string, string> | null} */
+let seriesLedger = null;
+/** @param {string} title */
+async function seriesApprovedId(title) {
+  const key = seriesKey(title);
+  if (!key) return "";
+  try {
+    if (!seriesLedger) {
+      const { readReviewState } = await import("@/lib/owner-review-store");
+      seriesLedger = approvedSeries((await readReviewState(true)).decisions);
+    }
+    return seriesLedger.get(key) || "";
+  } catch {
+    return "";
+  }
+}
+/**
+ * Same effect as the owner's Tayangkan (unhide + "show" in the ledger), noted as carried over.
+ * @param {string} id @param {string} title @param {string} fromId
+ */
+async function approveSeriesEpisode(id, title, fromId) {
+  try {
+    const { setUnhidden } = await import("@/lib/catalog/unhide-store");
+    const { readReviewState, writeReviewState } = await import("@/lib/owner-review-store");
+    await setUnhidden(id, true);
+    const state = await readReviewState(true);
+    state.decisions = recordDecision(state.decisions, id, "show", { title });
+    state.proof = { ...(state.proof || {}), [id]: { note: `otomatis: seri sama dengan ${fromId} yang sudah disetujui pemilik`, at: Date.now() } };
+    await writeReviewState(state);
+    return true;
+  } catch {
+    return false;
+  }
+}
 import { guardGivenCategory, hasGayCue } from "@/lib/bot/category-guard.js";
 import { hasEpisodeMarker, hasEpisodeWord } from "@/lib/catalog/series";
 import { embedDomainOf, readEmbedHosts } from "@/lib/embed-hosts.js";
@@ -337,6 +379,9 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
   let aiGayDropped = 0;
   let rejectedTotal = 0;
   let heldTotal = 0;
+  /** upload id → approved episode id of the same series (series memory). */
+  const seriesOk = new Map();
+  seriesLedger = null;
   let catalogRaw = null;
   const posterBatch = {};
   const postersCommitted = { added: 0, updated: 0, total: 0, any: false };
@@ -588,6 +633,10 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
     const mod = uploadModeration(minorText, { category });
     const hiddenReason = mod.hide;
     const reviewReason = mod.review;
+    if (String(hiddenReason).startsWith("review-pending")) {
+      const from = await seriesApprovedId(typedTitle || baseTitle);
+      if (from) seriesOk.set(String(baseRecord.id), from);
+    }
     const flaggedBase = autoTitled.has(i) ? { ...baseRecord, titleAuto: true } : baseRecord;
     const flagged = reviewReason ? { ...flaggedBase, review_reason: reviewReason } : flaggedBase;
     let record = hiddenReason
@@ -639,7 +688,10 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
       }
       continue;
     }
-    if (act.action === "hold") {
+    // Only a real title-hold word makes a rename draft. A hold that comes from the moderation check
+    // alone (e.g. REVIEW_PENDING "anak" + "ibu") keeps its own reason, so the bot reply and /pemilik
+    // name the actual cause instead of an empty word.
+    if (act.action === "hold" && hold) {
       record = { ...record, hidden: true, hidden_reason: HOLD_REASON, title_hold: hold };
     }
     // Generic embed (host "embed") from a domain the owner hasn't approved yet:
@@ -787,7 +839,10 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
           lines.push(
             `✅ ${it.record.id} — ${it.title}${isHttpPoster(poster) ? " · poster" : ""}${it.record.hidden_reason === DEAD_VIDEY_REASON ? " · disembunyikan: video mati" : it.record.hidden_reason === "detector-review" ? " · 🔎 ditahan, perlu dicek di /pemilik (konteks sekolah/keluarga + umur)" : it.record.hidden_reason === "embed-review" ? " · 🌐 ditahan: domain embed baru (setujui massal di /pemilik)" : String(it.record.hidden_reason || "").startsWith("review-pending") ? " · 🔎 ditahan (REVIEW_PENDING)" : it.record.hidden ? " · 🙈 disembunyikan (judul menyiratkan minor/sekolah)" : ""}`,
           );
-          if (it.record.review_reason) {
+          const seriesFrom = it.record.review_reason ? seriesOk.get(String(it.record.id)) : "";
+          if (seriesFrom && (await approveSeriesEpisode(String(it.record.id), String(it.title || it.record.title || ""), seriesFrom))) {
+            lines.push(`🧠 Lolos otomatis: episode lain dari seri ini (${seriesFrom}) udah kamu setujui, jadi yang ini ikut tayang.`);
+          } else if (it.record.review_reason) {
             lines.push(`🔎 Belum tayang (REVIEW_PENDING) karena ${it.record.review_reason}.`);
             lines.push("✏️ Kalau pemerannya dewasa dan cuma judulnya yang bikin ketahan: benerin judulnya di /pemilik (Perlu dicek → Simpan judul) atau kirim ulang link-nya pakai judul baru. Judul yang lolos cek langsung tayang.");
           } else if (it.record.hidden_reason === "detector-review") {

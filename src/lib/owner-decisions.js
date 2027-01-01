@@ -92,3 +92,40 @@ export function triggerText(reason = "") {
   const s = String(reason || "").replace(/^review-pending:\s*/, "").trim();
   return s.split(/:\s/)[0].slice(0, 120);
 }
+
+/**
+ * Series memory (owner request Jan 1, 2027: "biar botnya punya otak"). A drama series is uploaded one
+ * episode at a time ("Ibu dan anak lelaki berzina episode 9"). When the owner has already approved
+ * (Tayangkan) one episode of it in "Perlu dicek", the next episodes with the same series title are the
+ * same production and the same performers, so the owner's decision carries over instead of holding
+ * every episode again. Key = title without the site brand, episode/part number and punctuation.
+ * Short keys (< 3 words or < 12 letters) never match, so generic titles can't borrow a decision.
+ * @param {unknown} title
+ * @returns {string} "" when the title is too short to identify a series
+ */
+export function seriesKey(title) {
+  const t = String(title || "")
+    .toLowerCase()
+    .replace(/\s*[-|·]\s*koleksidrpinguin\.com\s*$/i, "")
+    .replace(/\b(?:episode|epsode|episod|eps?|part|pt|bagian|season|s)\.?\s*\d+\b/gi, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\b\d+\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.split(" ").length >= 3 && t.replace(/ /g, "").length >= 12 ? t : "";
+}
+
+/**
+ * Series keys the owner approved ("show") in the decision ledger → the approved video id.
+ * @param {DecisionMap | undefined} decisions
+ * @returns {Map<string, string>}
+ */
+export function approvedSeries(decisions) {
+  const out = new Map();
+  for (const [id, e] of Object.entries(decisions || {})) {
+    if (e?.d !== "show" || !e.title) continue;
+    const k = seriesKey(e.title);
+    if (k && !out.has(k)) out.set(k, id);
+  }
+  return out;
+}
