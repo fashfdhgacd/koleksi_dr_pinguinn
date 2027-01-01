@@ -4,7 +4,7 @@
 //    mesin pencari penting -> otomatis ditambah ke aturan WAF block-ai-scrapers.
 // 3. Keamanan: API owner tanpa kunci harus 403, path scanner (/.env, /wp-login.php) harus diblok.
 // Hasil: ringkasan di tab Summary + issue "🛡️ Penjaga situs" (dibuka kalau ada masalah, ditutup kalau beres).
-// Secret: CLOUDFLARE_API_TOKEN (Account Analytics Read, Workers Observability Read, Zone WAF Edit) +
+// Secret: CF_GUARD_TOKEN (fallback CLOUDFLARE_API_TOKEN) dengan izin (Account Analytics Read, Workers Observability Read, Zone WAF Edit) +
 // CLOUDFLARE_ACCOUNT_ID. Izin yang kurang cuma bikin langkah itu dilewati (run tetap hijau).
 import { appendFileSync } from "node:fs";
 
