@@ -45,8 +45,8 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T, i: number)
 
 async function catalogIdSet(): Promise<Set<string>> {
   try {
-    const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
-    const cache = (await loadItemsRaw()) as { raw?: { id?: unknown }[]; items?: { id?: unknown }[] };
+    const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+    const cache = (await loadItemsWithRaw()) as { raw?: { id?: unknown }[]; items?: { id?: unknown }[] };
     const rows = cache.raw || cache.items || [];
     return new Set(rows.map((r) => String(r?.id || "").toLowerCase()).filter(Boolean));
   } catch {

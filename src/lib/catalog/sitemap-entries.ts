@@ -6,7 +6,9 @@ import { significantLastmod } from "./lastmod.js";
 import { readOwnerEditState } from "./owner-edit-store";
 import { isSeoBlockedId } from "./seo-block";
 import { isGoneVideo } from "./dead-ids";
-import bundledCatalog from "./videos.json";
+// Ids of videos.json only (~6k strings), not the 1.4 MB catalog: this module runs on watch pages.
+// scripts/videos-ids.test.mjs keeps it equal to videos.json.
+import bundledCatalogIds from "./videos-ids.json";
 import { loadDurationMap } from "./duration-store";
 
 /**
@@ -18,7 +20,7 @@ import { loadDurationMap } from "./duration-store";
 export const BUNDLED_CATALOG_PUBLISHED = "2026-09-15T05:31:17+07:00";
 let bundledIds: Set<string> | undefined;
 function bundledFallbackDate(id: string): string | undefined {
-  bundledIds ??= new Set((bundledCatalog as Array<{ id?: string }>).map((it) => it?.id || "").filter(Boolean));
+  bundledIds ??= new Set(bundledCatalogIds as string[]);
   return bundledIds.has(id) ? publicationDate(BUNDLED_CATALOG_PUBLISHED) : undefined;
 }
 

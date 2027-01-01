@@ -16,6 +16,7 @@ import {
   isLockedMinor,
   isPublicHidden,
   loadItemsRaw,
+  loadItemsWithRaw,
 } from "@/lib/catalog/local-cache";
 import { healDecisions, recordDecision, reviewGroup, triggerText } from "@/lib/owner-decisions.js";
 import {
@@ -76,7 +77,7 @@ export async function publishHeldDraft(
       hide0 ? Object.keys(hide0.ids) : null,
       withSavedEdit(edits0.ids, id, saved),
     );
-    const cache = (await loadItemsRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
+    const cache = (await loadItemsWithRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
     const held = (cache.raw || cache.items).find((x) => x?.id === id);
     const still = held ? hiddenReasonRaw(held as never) : "";
     if (isReviewPendingReason(still))
@@ -226,7 +227,7 @@ function http(v: unknown): string | null {
 }
 
 export async function listDetectorReview(): Promise<DetectorReviewRow[]> {
-  const cache = (await loadItemsRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
+  const cache = (await loadItemsWithRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
   let [unhide, ownerHide] = await Promise.all([readUnhideState(), readOwnerHideState()]);
   const [state, edits] = await Promise.all([
     readReviewState(true),
@@ -457,7 +458,7 @@ export async function approveDetectorReviewBulk(body: {
   const ids = [...new Set(body.ids.map((x) => String(x || "").trim()))].filter((id) =>
     /^[A-Za-z0-9_-]{3,64}$/.test(id),
   );
-  const cache = (await loadItemsRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
+  const cache = (await loadItemsWithRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
   const byId = new Map<string, AnyItem>();
   for (const it of cache.raw || cache.items) if (it?.id && !byId.has(it.id)) byId.set(it.id, it);
   const edits = await readOwnerEditState().catch(() => ({
@@ -516,7 +517,7 @@ export async function decideDetectorReview(body: {
   if (body.decision !== "show" && body.decision !== "hide" && body.decision !== "keep")
     return { ok: false, error: "bad_decision", status: 400 };
   const show = body.decision === "show";
-  const cache = (await loadItemsRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
+  const cache = (await loadItemsWithRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
   const it = (cache.raw || cache.items).find((x) => x?.id === id);
   if (!it) return { ok: false, error: "not_found", status: 404 };
   const edits = await readOwnerEditState().catch(() => ({
@@ -577,7 +578,7 @@ export async function verifyDetectorReview(body: {
   if (!/^[A-Za-z0-9_-]{3,64}$/.test(id)) return { ok: false, error: "bad_id", status: 400 };
   const status = String(body.status || "");
   if (!VERIFICATION_STATUSES.includes(status)) return { ok: false, error: "bad_status", status: 400 };
-  const cache = (await loadItemsRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
+  const cache = (await loadItemsWithRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
   const it = (cache.raw || cache.items).find((x) => x?.id === id);
   if (!it) return { ok: false, error: "not_found", status: 404 };
   const edits = await readOwnerEditState().catch(() => ({ ids: {} as Record<string, { title?: string }> }));
