@@ -106,7 +106,7 @@ function page({ title, desc, canonical, body, head = "", cls = "", scripts = [] 
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${SITE}${canonical}"><meta name="rating" content="adult"><meta name="rating" content="RTA-5042-1996-1400-1577-RTA">
 <meta name="theme-color" content="#000"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${canonical}"><meta property="og:site_name" content="DomesticVids">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">${FONTS}<link rel="stylesheet" href="/app.css?v=${CSS_V}">${head}</head>
-<body class="${cls}">${body}${gate}<script src="/app.js?v=${CSS_V}" defer></script>${scripts.join("")}</body></html>`;
+<body class="${cls}">${body}${gate}<script src="/app.js?v=${CSS_V}" defer></script>${scripts.join("")}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"095274fdf632445dbe844dc02db26e3e"}'></script></body></html>`;
 }
 
 function write(rel, content) { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content); }

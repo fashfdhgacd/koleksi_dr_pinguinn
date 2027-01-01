@@ -50,6 +50,7 @@ import { runDiscordPost } from "./lib/discord-post-lib.mjs";
 import { runPlurkPost } from "./lib/plurk-post-lib.mjs";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
 import { runCostAndBotGuard } from "./lib/cf-guard-lib.mjs";
+import { timingSafeEqualStr } from "../src/lib/owner-auth.ts";
 
 /**
  * Longest time (s) a cached HTML page counts as fresh. 600 s (Oct 2026, cost cut, was 180): new uploads
@@ -591,6 +592,70 @@ async function purgeAfterEdit(request, response, env, context) {
   );
 }
 
+/**
+ * /pemilik "DomesticVids" card (Jan 1, 2027): visits, sources, countries and pages of
+ * domesticvids.pages.dev from Cloudflare Web Analytics (free beacon on that site, no Worker there).
+ * Owner key only; read with the existing CF_GUARD_TOKEN (Account Analytics Read). Cached 10 min in
+ * this data centre under an /api/owner… key, which the public edge cache never serves.
+ */
+const DV_SITE_TAG = "2dc3eca6534a4a78b70200dfae0fcf72";
+const DV_ACCOUNT = "1ef0240f16747fd792f70e13c29790e0";
+async function ownerKeyOk(request, env) {
+  const secret = String(env?.ONLINE_VIEW_SECRET || env?.OWNER_SECRET || env?.PEMILIK_SECRET || "").trim();
+  const given = String(request.headers.get("x-online-key") || "").trim();
+  if (!secret || !given) return false;
+  return timingSafeEqualStr(given, secret);
+}
+async function ownerDvStats(request, env) {
+  const out = (data, status = 200) =>
+    Response.json(data, { status, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  if (!(await ownerKeyOk(request, env))) return out({ ok: false, error: "forbidden" }, 403);
+  const token = String(env?.CF_GUARD_TOKEN || "");
+  if (!token) return out({ ok: false, error: "not_configured" }, 503);
+  const cache = edgeCache();
+  const ck = new Request(new URL("/api/owner-dv-cache-v1", request.url).toString());
+  try {
+    const hit = cache ? await cache.match(ck) : null;
+    if (hit) return out({ ...(await hit.json()), cached: true });
+  } catch {
+    /* fall through */
+  }
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const f = `{siteTag: "${DV_SITE_TAG}", datetime_geq: "${since}", bot: 0}`;
+  const g = (name, dim) =>
+    `${name}: rumPageloadEventsAdaptiveGroups(limit: ${name === "days" ? 10 : 15}, filter: ${f}, orderBy: [${name === "days" ? "date_ASC" : "sum_visits_DESC"}]) { count sum { visits } dimensions { ${dim} } }`;
+  const query = `{ viewer { accounts(filter: {accountTag: "${DV_ACCOUNT}"}) { ${g("days", "date")} ${g("refs", "refererHost")} ${g("countries", "countryName")} ${g("pages", "requestPath")} } } }`;
+  let r;
+  try {
+    const res = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    r = await res.json();
+  } catch {
+    return out({ ok: false, error: "busy" }, 503);
+  }
+  const acc = r?.data?.viewer?.accounts?.[0];
+  if (!acc) return out({ ok: false, error: "analytics", hint: String(r?.errors?.[0]?.message || "").slice(0, 160) }, 502);
+  const rows = (list, key) => (list || []).map((x) => ({ key: x.dimensions?.[key] ?? "", visits: x.sum?.visits || 0, views: x.count || 0 }));
+  const data = {
+    ok: true,
+    site: "https://domesticvids.pages.dev",
+    at: new Date().toISOString(),
+    days: rows(acc.days, "date"),
+    refs: rows(acc.refs, "refererHost"),
+    countries: rows(acc.countries, "countryName"),
+    pages: rows(acc.pages, "requestPath"),
+  };
+  try {
+    if (cache) await cache.put(ck, new Response(JSON.stringify(data), { headers: { "content-type": "application/json", "cache-control": "public, max-age=600" } }));
+  } catch {
+    /* optional */
+  }
+  return out(data);
+}
+
 /** Cron heartbeat (step 1 of the upload queue): only records the last run in KV. */
 const CRON_LAST_KEY = "cron:last";
 const FLUSH_LAST_KEY = "cron:flush:last";
@@ -1017,6 +1082,7 @@ export default {
       return new Response("forbidden", { status: 403, headers: { "cache-control": "private, no-store" } });
     }
     if (url.pathname === "/api/cron-status" && request.method === "GET") return cronStatus(env);
+    if (url.pathname === "/api/owner-dv-stats" && request.method === "GET") return ownerDvStats(request, env);
     // Wynq removed (Dec 13, 2026): its old hand-off page and link proxy answer 404 instead of falling through to the app.
     if ((url.pathname === "/static/lk7.html" || url.pathname === "/static/lk7.json") && (request.method === "GET" || request.method === "HEAD")) {
       return new Response("not found", { status: 404, headers: { "cache-control": "no-store" } });
