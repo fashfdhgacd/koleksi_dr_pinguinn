@@ -43,6 +43,37 @@ function stripMinorFromClientCatalog(): Plugin {
   };
 }
 
+/** Catalog JSON bundled into the client (same files as stripMinorFromClientCatalog). */
+const CLIENT_CATALOG_JSON = /[\\/](src[\\/]lib[\\/]catalog|data)[\\/][^\\/]+\.json$/;
+
+/**
+ * Client chunks that carry catalog JSON get a fixed name under /catalog-data/ (Jan 2027, static pages).
+ * With a hashed name every video upload renamed that chunk, which renamed every chunk importing it,
+ * up to the entry script every page links, so all ~60k prebuilt pages changed and were re-uploaded on
+ * each build. A fixed name keeps the entry and page HTML unchanged; the file sits outside /assets/*
+ * (served "immutable"), so browsers revalidate it by ETag and always get the current catalog.
+ */
+function stableCatalogChunkNames(): Plugin {
+  return {
+    name: "kdp:stable-catalog-chunk-names",
+    configEnvironment(name) {
+      if (name !== "client") return null;
+      return {
+        build: {
+          rollupOptions: {
+            output: {
+              chunkFileNames: (chunk: { moduleIds: string[] }) =>
+                chunk.moduleIds.some((id) => CLIENT_CATALOG_JSON.test(id.split("?")[0] ?? ""))
+                  ? "catalog-data/[name].js"
+                  : "assets/[name]-[hash].js",
+            },
+          },
+        },
+      };
+    },
+  };
+}
+
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
   try {
@@ -159,6 +190,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [
     pgliteBootstrapPlugin(),
     stripMinorFromClientCatalog(),
+    stableCatalogChunkNames(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.

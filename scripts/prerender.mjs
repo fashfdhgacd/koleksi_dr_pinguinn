@@ -212,6 +212,17 @@ function filePathFor(p) {
   return d === "/" ? join(out, "index.html") : join(out, d.slice(1) + ".html");
 }
 
+/**
+ * Router hydration data carries each match's render time ("u:<ms>"), which made every page differ on
+ * every build, so Workers Builds re-uploaded all ~60k pages each time. The client never needs the real
+ * time (a prebuilt page is already hours old, so its loader data counts as stale either way), so a
+ * fixed time keeps unchanged pages byte-identical and only pages whose content changed are uploaded.
+ */
+const FIXED_MATCH_TIME = "1767225600000";
+export function stablePageHtml(body) {
+  return body.replace(/(\{i:"[^"]*",u:)\d{13}(,s:")/g, `$1${FIXED_MATCH_TIME}$2`);
+}
+
 function save(file, body) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, body);
@@ -341,7 +352,7 @@ async function main() {
       }
       const file = filePathFor(path);
       if (!file) continue;
-      save(file, r.body);
+      save(file, stablePageHtml(r.body));
       written.html++;
       const w = path.match(WATCH);
       if (w) watchIds.add(decodeURIComponent(w[1]));

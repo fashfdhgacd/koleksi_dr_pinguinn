@@ -93,7 +93,7 @@ for (const p of paths) {
     j.main = "front.mjs";
     j.assets = {
       ...(j.assets || { binding: "ASSETS", directory: "../public" }),
-      run_worker_first: ["/*", "!/assets/*", "!/videy-thumbs/*", "!/synopses/*", "!/icons/*", "!/ads/*", "!/data/*"],
+      run_worker_first: ["/*", "!/assets/*", "!/videy-thumbs/*", "!/synopses/*", "!/icons/*", "!/ads/*", "!/data/*", "!/catalog-data/*"],
     };
   }
 
