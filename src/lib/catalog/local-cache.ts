@@ -1097,8 +1097,28 @@ export async function loadItemsRaw(): Promise<CatalogCache> {
   // The cache is shared with the other bundled copy of this module (local-shared.ts runtime). If it was
   // built under a newer owner list than this copy has seen, re-read the lists (KV read only) before
   // deciding to rebuild, so the two copies never rebuild back and forth over a stale key.
-  if (cache.unhideKey !== unhideKey && !due && cache.raw) await syncUnhidden(true);
-  if ((cache.unhideKey !== unhideKey || due) && cache.raw) {
+  // Checked without touching cache.raw: on a snapshot-restored cache that getter assembles the whole
+  // bundled list (expensive), which a restore below makes unnecessary.
+  const hasRaw = () => Object.prototype.hasOwnProperty.call(cache, "raw");
+  if (cache.unhideKey !== unhideKey && !due && hasRaw()) await syncUnhidden(true);
+  if ((cache.unhideKey !== unhideKey || due) && hasRaw()) {
+    // Owner lists changed (hide / unhide / edit): every warm isolate used to rebuild here (~2 s CPU
+    // each, Jan 1 2027 profile). The first isolate anywhere that rebuilds saves a snapshot under the
+    // new list key (global KV, build-snapshot-store.ts); the others restore it (~0.05-0.3 s).
+    if (!due && !BOT_FEEDS.length) {
+      const listKey = unhideKey;
+      const key = await snapshotKey(listKey).catch(() => null);
+      const text = key ? await readSnapshot(key) : null;
+      if (runtime.cache !== cache) return runtime.cache as CatalogCache;
+      if (text && listKey === unhideKey) {
+        const restored = cacheFromSnapshot(text, listKey);
+        if (restored) {
+          runtime.cache = restored;
+          return restored;
+        }
+      }
+    }
+    if (!cache.raw) return cache;
     const next = buildIndexes(cache.raw, cache.posters, cache.videyNo, cache.at);
     if (runtime.cache === cache) {
       runtime.cache = next;
@@ -1182,6 +1202,21 @@ export async function publicIdBeforeBuild(id: string): Promise<boolean | null> {
   if (!key) return false;
   if (isBlockedId(key, BLOCKED)) return false;
   if (REVIEW_KEPT.has(key) && !OWNER_HIDDEN.has(key)) return true;
+  // A saved build for this deploy + owner lists (global KV since Jan 1, 2027) is cheaper than
+  // assembling the whole bundled list just for one id: restore it and let the caller use getDetail.
+  if (!rawById) {
+    const listKey = unhideKey;
+    const snapKey = await snapshotKey(listKey).catch(() => null);
+    const text = snapKey ? await readSnapshot(snapKey) : null;
+    if (runtime.cache) return null;
+    if (text && listKey === unhideKey) {
+      const restored = cacheFromSnapshot(text, listKey);
+      if (restored) {
+        runtime.cache ??= restored;
+        return null;
+      }
+    }
+  }
   if (!rawById) {
     rawById = new Map<string, RawItem>();
     for (const it of assembleLocal().items) rawById.set(it.id, it);
