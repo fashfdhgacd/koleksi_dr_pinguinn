@@ -26,7 +26,7 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     // 2026-12-06: GSC 6 Nov–5 Dec: "bokep ojol indo" (11 impressions, position 12), "bokep ojol terbaru" (5, 18),
     // "bokep ojol indonesia" (4, 20), "bokep indo prank ojol" (4, 8). The Malay page used a literal
     // translation ("Penunggang e-panggilan"); Malaysian searchers type "ojol" too. Indonesian title unchanged.
-    id: { heading: "Bokep Ojol Indo Viral", title: "Bokep Ojol Indo Viral Terbaru 2026", intro: "Bokep ojol Indonesia terbaru, termasuk prank ojol dan video ojol yang lagi viral. Semua pemeran dewasa. Khusus 18+.", description: "Bokep ojol Indo viral terbaru 2026: # video prank ojol dan ojol Indonesia, diurut dari yang baru masuk, bisa diputar di HP. 18+." },
+    id: { heading: "Bokep Ojol Indo Viral", title: "Bokep Ojol Indo Viral Terbaru 2027", intro: "Bokep ojol Indonesia terbaru, termasuk prank ojol dan video ojol yang lagi viral. Semua pemeran dewasa. Khusus 18+.", description: "Bokep ojol Indo viral terbaru 2027: # video prank ojol dan ojol Indonesia, diurut dari yang baru masuk, bisa diputar di HP. 18+." },
     ms: { heading: "Bokep Ojol Indo Terkini", title: "Bokep Ojol Indo Terkini - Prank Ojol", intro: "Video ojol Indonesia terkini, termasuk prank ojol dan klip yang sedang viral. Semua pemeran dewasa. Untuk 18+ sahaja.", description: "Bokep ojol Indo terkini: # video prank ojol dan ojol Indonesia, disusun dari yang terbaharu, boleh ditonton di telefon. 18+." },
     en: { heading: "Indonesian Ojol Videos", title: "Indonesian Ojol Videos - Prank Ojol", intro: "Indonesian ojol (ride-hailing) videos, including prank ojol and recent viral clips. All performers are adults. 18+ only.", description: "Indonesian ojol videos: # titles including prank ojol and viral clips, newest first, streamable on your phone. 18+." },
   },
@@ -42,7 +42,7 @@ const catalog: Record<string, Record<PublicLanguage, Copy>> = {
     // 2026-12-06: GSC queries for this page are "bokep jilbab indo 2026", "bokep jilbab terbaru",
     // "bokep indo jilbab terbaru", "bokep jilbab 2026", "bokep hijab viral", "kumpulan bokep jilbab".
     // Indonesian title stays close to the current ranking wording.
-    id: { heading: "Bokep Jilbab Indo Viral", title: "Bokep Jilbab Indo Viral 2026 - Video Hijab Terbaru", intro: "Kumpulan video jilbab dan hijab Indo terbaru, termasuk yang viral. Semua pemeran dewasa. Khusus 18+.", description: "Bokep jilbab Indo viral dan hijab terbaru: # video jilbab 2026 di Koleksi Dr. Pinguin. Katalog diperbarui setiap hari. 18+." },
+    id: { heading: "Bokep Jilbab Indo Viral", title: "Bokep Jilbab Indo Viral 2027 - Video Hijab Terbaru", intro: "Kumpulan video jilbab dan hijab Indo terbaru, termasuk yang viral. Semua pemeran dewasa. Khusus 18+.", description: "Bokep jilbab Indo viral dan hijab terbaru: # video jilbab 2027 di Koleksi Dr. Pinguin. Katalog diperbarui setiap hari. 18+." },
     ms: { heading: "Video Jilbab dan Hijab Terkini", intro: "Kumpulan video jilbab dan hijab Indonesia yang terkini, termasuk yang viral. Semua pemeran dewasa. Untuk 18+ sahaja.", description: "Kumpulan video jilbab Indo dan hijab terkini: # tajuk viral dan terbaru di Koleksi Dr. Pinguin. 18+." },
     en: { heading: "Latest Hijab and Jilbab Videos", intro: "Indonesian hijab and jilbab videos, including recent viral titles. All performers are adults. 18+ only.", description: "Latest Indonesian hijab and jilbab videos: # titles on Koleksi Dr. Pinguin, updated daily. 18+." },
   },

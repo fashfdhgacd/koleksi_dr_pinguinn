@@ -66,7 +66,7 @@ describe("paginated listing head", () => {
     const id = listingDocument("/kategori/jilbab/halaman/2", "id");
     const ms = listingDocument("/kategori/jilbab/halaman/2", "ms");
     const en = listingDocument("/kategori/jilbab/halaman/2", "en");
-    assert.equal(id?.title, "Bokep Jilbab Indo Viral 2026 - Video Hijab Terbaru – Halaman 2 | Koleksi Dr. Pinguin");
+    assert.equal(id?.title, "Bokep Jilbab Indo Viral 2027 - Video Hijab Terbaru – Halaman 2 | Koleksi Dr. Pinguin");
     assert.equal(id?.description.startsWith("Halaman 2:"), false);
     assert.equal(ms?.title, "Wanita bertudung – Halaman 2 | Koleksi Dr. Pinguin");
     assert.equal(ms?.description, "Terokai koleksi Wanita bertudung dan pilih video untuk ditonton. Untuk penonton 18 tahun ke atas.");
@@ -79,7 +79,7 @@ describe("paginated listing head", () => {
     const ms = listingDocument("/kategori/jilbab", "ms", 400)!;
     const later = listingDocument("/kategori/jilbab/halaman/2", "ms", 400)!;
     assert.equal(id.heading, "Bokep Jilbab Indo Viral");
-    assert.equal(id.title, "Bokep Jilbab Indo Viral 2026 - Video Hijab Terbaru | Koleksi Dr. Pinguin");
+    assert.equal(id.title, "Bokep Jilbab Indo Viral 2027 - Video Hijab Terbaru | Koleksi Dr. Pinguin");
     assert.match(id.description, /400/);
     assert.doesNotMatch(id.intro, /pilih video|kartu|download/i);
     assert.equal(ms.heading, "Video Jilbab dan Hijab Terkini");

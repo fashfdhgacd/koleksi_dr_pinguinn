@@ -2,7 +2,7 @@ import { CATEGORIES } from "./categories.ts";
 
 export type CategorySeo = { title: string; h1: string; description: string; intro: string };
 
-const YEAR = 2026;
+const YEAR = 2027;
 const BRAND = "Koleksi Dr. Pinguin";
 /** Suffix judul tab/SERP: domain (keputusan pemilik). */
 const TITLE_SUFFIX = "koleksidrpinguin.com";
