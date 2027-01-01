@@ -1286,7 +1286,7 @@ test("Dec 29, 2026: a fresh browser opens TrafficStars first, then ExoClick, the
 });
 
 // ---- Jan 2, 2027: live 3-network rotation TrafficStars -> ExoClick -> Adsterra (HilltopAds' old slot) ----
-const ADS_URL = "https://full-measure.org/4/3e44639165062d291d75c6d09a3ba9aa";
+const ADS_URL = "https://apiguinee.org/4/0e86771e9b0ceea6ea0b0df4c848f77f";
 const brand3 = (u: string) => (u === ADS_URL ? "ads" : brandOf(u));
 
 test("live rotation is TrafficStars, ExoClick, Adsterra with the Adsterra direct link", () => {

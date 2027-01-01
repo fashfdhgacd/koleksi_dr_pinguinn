@@ -56,8 +56,8 @@ const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39a
 /** ExoClick direct-link popunder (main-site zone 6055468, site 1115596; satellites use their own zones). */
 export const EXO_ZONE = "6055468";
 const EXO_DIRECT_LINK = `https://s.pemsrv.com/v1/link.php?idzone=${EXO_ZONE}&type=8`;
-/** Adsterra direct link (third network since Jan 2, 2027, in HilltopAds' old slot). */
-export const ADSTERRA_DIRECT_LINK = "https://full-measure.org/4/3e44639165062d291d75c6d09a3ba9aa";
+/** Adsterra direct link (third network since Jan 2, 2027, in HilltopAds' old slot; link changed Jan 2, 2027 02:20 WIB from full-measure.org/4/3e4463... to this one, Doni). */
+export const ADSTERRA_DIRECT_LINK = "https://apiguinee.org/4/0e86771e9b0ceea6ea0b0df4c848f77f";
 const HOSTS = new Set(["IndoAV", "UserBokep", "Streamtape", "Putarin", "Videy", "Arsip"]);
 
 /** Non-Videy player tap layer: one popunder on the first play tap, then the video loads. */

@@ -192,3 +192,11 @@ test("Adsterra stats by date (placement filter), impressions/clicks/revenue, out
   assert.deepEqual(parseAdsterraDaily({ items: [], itemCount: 0 }, "2026-12-20", "2027-01-02"), []);
   assert.throws(() => parseAdsterraDaily({ error: "bad key" }, "2026-12-20", "2027-01-02"));
 });
+
+test("adsterraPlacementsFor finds the placement of the site's direct link", async () => {
+  const { adsterraPlacementsFor, ADSTERRA_LINK_KEY } = await import("./sync-ad-revenue.mjs");
+  const smart = { items: [{ id: 111, title: "Smartlink_4", url: "https://full-measure.org/4/3e44" }, { id: 222, title: "Smartlink_5", url: `https://apiguinee.org/4/${ADSTERRA_LINK_KEY}` }] };
+  const pl = { items: [{ id: 333, direct_url: `https://apiguinee.org/4/${ADSTERRA_LINK_KEY}` }, { id: 444, title: "Popunder" }] };
+  assert.deepEqual(adsterraPlacementsFor([smart, pl, null], ADSTERRA_LINK_KEY), ["222", "333"]);
+  assert.deepEqual(adsterraPlacementsFor([], ADSTERRA_LINK_KEY), []);
+});

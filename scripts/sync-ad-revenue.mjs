@@ -492,9 +492,26 @@ async function fetchExoClick(apiToken, range) {
   return { daily, zones, balance_usd: balance };
 }
 
-/** Adsterra Smartlink_4 (direct link full-measure.org/4/3e4463...), the popunder placement on koleksidrpinguin.com.
- * Stats are filtered to it so the account's other sites (blogspot, burupromo) are not counted here. */
+/** Adsterra Smartlink_4 (direct link full-measure.org/4/3e4463...), the first popunder placement on
+ * koleksidrpinguin.com (Jan 2, 2027). Kept so its days stay counted after the link change. */
 export const ADSTERRA_PLACEMENT = "33132928";
+/** Direct link the site opens now (card-popunder.ts ADSTERRA_DIRECT_LINK, since Jan 2, 2027 02:20 WIB).
+ * Its placement id is looked up by this key in /smart-links.json and /placements.json. */
+export const ADSTERRA_LINK_KEY = "0e86771e9b0ceea6ea0b0df4c848f77f";
+
+/** Placement ids whose listing mentions the link key (any field: url, direct_url, code...). */
+export function adsterraPlacementsFor(listings, key) {
+  const ids = new Set();
+  for (const res of listings) {
+    const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+    for (const it of items) {
+      if (!it || typeof it !== "object" || !JSON.stringify(it).includes(key)) continue;
+      const id = it.placement_id ?? it.id;
+      if (id != null && /^\d+$/.test(String(id))) ids.add(String(id));
+    }
+  }
+  return [...ids];
+}
 
 /** Adsterra publisher stats.json (group_by=date): { items: [{ date, impression, clicks, revenue }] }. */
 export function parseAdsterraDaily(res, from, to) {
@@ -507,14 +524,23 @@ export function parseAdsterraDaily(res, from, to) {
 }
 
 async function fetchAdsterra(key, range) {
-  const q = new URLSearchParams({ start_date: range.from, finish_date: range.to, group_by: "date", placement: ADSTERRA_PLACEMENT });
-  const daily = parseAdsterraDaily(
-    await fetchJson(`https://api3.adsterratools.com/publisher/stats.json?${q}`, { headers: { "X-API-Key": key, accept: "application/json" } }, "Adsterra stats"),
-    range.from,
-    range.to,
-  );
+  const headers = { "X-API-Key": key, accept: "application/json" };
+  const base = "https://api3.adsterratools.com/publisher";
+  const listings = [];
+  for (const path of ["smart-links.json", "placements.json"]) {
+    try {
+      listings.push(await fetchJson(`${base}/${path}`, { headers }, `Adsterra ${path}`));
+    } catch {}
+  }
+  const placements = [...new Set([ADSTERRA_PLACEMENT, ...adsterraPlacementsFor(listings, ADSTERRA_LINK_KEY)])];
+  const map = new Map();
+  for (const placement of placements) {
+    const q = new URLSearchParams({ start_date: range.from, finish_date: range.to, group_by: "date", placement });
+    const res = await fetchJson(`${base}/stats.json?${q}`, { headers }, "Adsterra stats");
+    for (const d of parseAdsterraDaily(res, range.from, range.to)) addDay(map, d.date, d.impressions, d.clicks, d.revenue);
+  }
   // Adsterra's publisher API has no balance endpoint.
-  return { daily, zones: [], balance_usd: null };
+  return { daily: mapToDaily(map, range.from, range.to), zones: [], balance_usd: null, placements };
 }
 
 // ---------------- trafficstars.json (format lama) ----------------
