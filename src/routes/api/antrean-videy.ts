@@ -143,8 +143,8 @@ function cleanIds(raw: unknown, max = 2000): string[] {
 }
 
 async function catalogIdSet(): Promise<Set<string>> {
-  const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
-  const bag = (await loadItemsRaw()) as { items?: unknown[]; raw?: unknown[] };
+  const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+  const bag = (await loadItemsWithRaw()) as { items?: unknown[]; raw?: unknown[] };
   const items = (bag.raw || bag.items || []) as { id?: unknown; embed?: unknown; direct?: unknown }[];
   const ids = new Set<string>();
   for (const item of items) for (const id of idsFromCatalogItem(item)) ids.add(id.toLowerCase());
@@ -948,8 +948,8 @@ const HISTORY_PAGE = 50;
 async function catalogTitleMap(ids: string[]): Promise<Map<string, string>> {
   const want = new Set(ids.map((id) => id.toLowerCase()));
   if (!want.size) return new Map();
-  const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
-  const bag = (await loadItemsRaw()) as { items?: unknown[]; raw?: unknown[] };
+  const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+  const bag = (await loadItemsWithRaw()) as { items?: unknown[]; raw?: unknown[] };
   const items = (bag.raw || bag.items || []) as { title?: unknown; id?: unknown; embed?: unknown; direct?: unknown }[];
   const out = new Map<string, string>();
   for (const item of items) {

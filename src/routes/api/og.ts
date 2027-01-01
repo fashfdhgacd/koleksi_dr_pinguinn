@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import postersMap from "../../lib/catalog/posters.json";
+import { ensurePosters } from "../../lib/catalog/bundled-data";
 import { queryCatalog } from "@/lib/catalog/service";
 
 const EXTERNAL_IMAGE_ALLOW =
@@ -10,7 +10,6 @@ const SAME_ORIGIN_THUMB_PATHS = new Set([
   "/api/tape-thumb",
   "/api/img-proxy",
 ]);
-const POSTERS = postersMap as Record<string, string>;
 
 function fail(): Response {
   return new Response(null, {
@@ -107,7 +106,7 @@ export const Route = createFileRoute("/api/og")({
         if (!id) return fallbackOg(request.url);
         if (!/^[A-Za-z0-9_-]{3,64}$/.test(id)) return fail();
 
-        const mapped = POSTERS[id];
+        const mapped = ((await ensurePosters()).postersMap as Record<string, string>)[id];
         if (typeof mapped === "string") {
           const hit = await fetchImage(mapped, request.url);
           if (hit) return hit;

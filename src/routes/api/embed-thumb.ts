@@ -1,12 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import postersMap from "../../lib/catalog/posters.json";
+import { bundledPosters, ensurePosters } from "../../lib/catalog/bundled-data";
 
 const TRANSPARENT_GIF = Buffer.from(
   "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   "base64",
 );
 
-const POSTERS = postersMap as Record<string, string>;
 
 function hostsFor(src: string): string[] {
   if (src === "userbokep") return ["https://tv1.userbokep.com", "https://tv1.indoav.app"];
@@ -66,7 +65,8 @@ async function scrapePosterUrl(code: string, src: string): Promise<{ url: string
 }
 
 function mappedUrl(id: string): string {
-  const v = POSTERS[id];
+  // Caller awaits ensurePosters() first (handler below).
+  const v = (bundledPosters()?.postersMap as Record<string, string> | undefined)?.[id];
   return typeof v === "string" && v.startsWith("http") ? v : "";
 }
 
@@ -89,6 +89,7 @@ export const Route = createFileRoute("/api/embed-thumb")({
             ? `https://tv1.userbokep.com/e/${encodeURIComponent(id)}`
             : `https://tv1.indoav.app/e/${encodeURIComponent(id)}`;
 
+        await ensurePosters();
         const direct = mappedUrl(id);
         if (direct) {
           const img = await fetchPosterBytes(direct, referer);
