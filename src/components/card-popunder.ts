@@ -56,6 +56,8 @@ const DIRECT_LINK = "https://fozekikikiminu.com/api/v1/direct/587547ff73c844b39a
 /** ExoClick direct-link popunder (main-site zone 6055468, site 1115596; satellites use their own zones). */
 export const EXO_ZONE = "6055468";
 const EXO_DIRECT_LINK = `https://s.pemsrv.com/v1/link.php?idzone=${EXO_ZONE}&type=8`;
+/** Adsterra direct link (third network since Jan 2, 2027, in HilltopAds' old slot). */
+export const ADSTERRA_DIRECT_LINK = "https://full-measure.org/4/3e44639165062d291d75c6d09a3ba9aa";
 const HOSTS = new Set(["IndoAV", "UserBokep", "Streamtape", "Putarin", "Videy", "Arsip"]);
 
 /** Non-Videy player tap layer: one popunder on the first play tap, then the video loads. */
@@ -139,8 +141,9 @@ export function notePlayTap(videoId: string, max: number, host?: PlayerLogHost):
   return "later";
 }
 
-/** "ok" = TrafficStars opened, "exo" = ExoClick opened. "hta" (HilltopAds, Dec 27, 2026) and "wynq" (Wynq, removed Dec 13, 2026) are legacy and never returned; HilltopAds left the rotation on Dec 27, 2026. */
-export type PopResult = "ok" | "exo" | "hta" | "wynq" | "block" | "skip";
+/** "ok" = TrafficStars opened, "exo" = ExoClick opened, "ads" = Adsterra opened (Jan 2, 2027). "hta" (HilltopAds,
+ * Dec 27, 2026) and "wynq" (Wynq, removed Dec 13, 2026) are legacy and never returned. */
+export type PopResult = "ok" | "exo" | "ads" | "hta" | "wynq" | "block" | "skip";
 
 /**
  * Player kind. Since Dec 18, 2026 the first play tap of a video alternates for both kinds; the kind only
@@ -174,7 +177,9 @@ export function clearLegacyPopBad(): void {
   }
 }
 
-// ---- 2-network rotation: TrafficStars -> ExoClick (Dec 29, 2026, Doni: TrafficStars always opens the rotation;
+// ---- 3-network rotation: TrafficStars -> ExoClick -> Adsterra (Jan 2, 2027, Doni: Adsterra replaces HilltopAds as
+// the third network, so turns go ts -> exo -> ads -> ts; the other brands stay as same-tap fallbacks).
+// Before: 2-network rotation TrafficStars -> ExoClick (Dec 29, 2026, Doni: TrafficStars always opens the rotation;
 // Dec 27 order was ExoClick -> TrafficStars; HilltopAds 7787401 removed) ----
 // Every entitled tap (first play taps AND later Videy control taps #2-#5) starts from this browser's turn,
 // kept in localStorage kdp_pop_alt_v1 (in-memory fallback): turn ts -> [ts, exo], exo -> [exo, ts].
@@ -187,9 +192,15 @@ export function clearLegacyPopBad(): void {
 // tap is never spent on an ExoClick open that earns nothing. No daily cap.
 const ALT_KEY = "kdp_pop_alt_v1";
 /** Brand whose turn it is to go first on the next entitled tap. */
-export type AltBrand = "exo" | "ts";
-const ROTATION: readonly AltBrand[] = ["ts", "exo"];
+export type AltBrand = "exo" | "ts" | "ads";
+export const POP_ROTATION: readonly AltBrand[] = ["ts", "exo", "ads"];
+let ROTATION: readonly AltBrand[] = POP_ROTATION;
 let altMem: AltBrand | null = null;
+
+/** Tests only: run the rotation with another brand list (the 2-network suites use ["ts", "exo"]). */
+export function setPopRotationForTests(r: readonly AltBrand[] | null): void {
+  ROTATION = r ?? POP_ROTATION;
+}
 
 /** Tests only: forget the in-memory rotation turn. */
 export function resetPopAltMemory(): void {
@@ -200,6 +211,7 @@ export function resetPopAltMemory(): void {
 function storedTurn(v: unknown): AltBrand | null {
   if (v === "exo" || v === "hta") return "exo";
   if (v === "ts") return "ts";
+  if (v === "ads") return "ads";
   return null;
 }
 
@@ -229,19 +241,19 @@ function advanceTurn(current: AltBrand): void {
   }
 }
 
-const BRAND_LINK: Record<AltBrand, string> = { exo: EXO_DIRECT_LINK, ts: DIRECT_LINK };
-const BRAND_RESULT: Record<AltBrand, PopResult> = { exo: "exo", ts: "ok" };
+const BRAND_LINK: Record<AltBrand, string> = { exo: EXO_DIRECT_LINK, ts: DIRECT_LINK, ads: ADSTERRA_DIRECT_LINK };
+const BRAND_RESULT: Record<AltBrand, PopResult> = { exo: "exo", ts: "ok", ads: "ads" };
 
-/** Candidate order for a tap: the 2 brands starting at the turn; ExoClick dropped while it is capped. */
+/** Candidate order for a tap: the 3 brands starting at the turn; ExoClick dropped while it is capped. */
 export function popOrder(turn: AltBrand, exoCapped: boolean): AltBrand[] {
   const i = Math.max(0, ROTATION.indexOf(turn));
   const order = ROTATION.map((_, k) => ROTATION[(i + k) % ROTATION.length]);
   return exoCapped ? order.filter((b) => b !== "exo") : order;
 }
 
-/** True when a tab opened (TrafficStars "ok" or ExoClick "exo"; legacy "hta" / "wynq" still count as opened). */
+/** True when a tab opened (TrafficStars "ok", ExoClick "exo", Adsterra "ads"; legacy "hta" / "wynq" still count as opened). */
 export function popOpened(r: PopResult): boolean {
-  return r === "ok" || r === "exo" || r === "hta" || r === "wynq";
+  return r === "ok" || r === "exo" || r === "ads" || r === "hta" || r === "wynq";
 }
 
 /** Real clock for the confirm window (tests freeze Date.now). */
@@ -324,8 +336,14 @@ export function firePop(
       host,
       `pop_n${n}` as "pop_n1" | "pop_n2" | "pop_n3" | "pop_n4" | "pop_n5" | "pop_n6",
     );
-    // Which brand opened it: pop_x whenever ExoClick opened; no row = TrafficStars. pop_h (HilltopAds) is no
-    // longer written since HilltopAds left the rotation (Dec 27, 2026); /pemilik still counts old pop_h rows.
+    // Which brand opened it: pop_x = ExoClick, pop_h = the third-network slot (HilltopAds on Dec 27, 2026 only,
+    // Adsterra since Jan 2, 2027); no row = TrafficStars.
+    if (result === "ads")
+      sendPlayerLog(
+        videoId,
+        host,
+        `pop_h${n}` as "pop_h1" | "pop_h2" | "pop_h3" | "pop_h4" | "pop_h5" | "pop_h6",
+      );
     if (result === "exo")
       sendPlayerLog(
         videoId,
