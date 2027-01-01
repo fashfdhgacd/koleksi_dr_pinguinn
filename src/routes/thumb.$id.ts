@@ -18,10 +18,9 @@ async function putarinItem(id: string): Promise<{ id?: string; title?: string; c
 // Poster maps are large: load them lazily (only on an edge-cache + R2 miss) instead of parsing
 // them in every isolate at boot.
 async function sourceFor(id: string): Promise<string> {
-  const [posters, javPosters, latestPosters, folderBatch20261007, drpBokepBatch, itemOverrides] = await Promise.all([
-    import("@/lib/catalog/posters.json").then((m) => m.default),
-    import("@/lib/catalog/jav-posters.json").then((m) => m.default),
-    import("../../data/latest-posters.json").then((m) => m.default),
+  // Poster maps: the same parsed copy the catalog uses (bundled-data.ts), never a second one.
+  const [{ postersMap: posters, javPosters, latestPosters }, folderBatch20261007, drpBokepBatch, itemOverrides] = await Promise.all([
+    import("@/lib/catalog/bundled-data").then((m) => m.ensurePosters()),
     import("@/lib/catalog/folder-batch-20261007.json").then((m) => m.default),
     import("../../data/drp-bokep.json").then((m) => m.default),
     import("@/lib/catalog/overrides.json").then((m) => m.default),

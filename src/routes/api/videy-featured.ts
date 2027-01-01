@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { resolveAnalyticsKV } from "@/lib/analytics-kv";
 import { isOwnerRequest } from "@/lib/owner-auth";
-import { loadItemsRaw } from "@/lib/catalog/local-cache";
+import { loadItemsRaw, loadItemsWithRaw } from "@/lib/catalog/local-cache";
 import { readOwnerEditState } from "@/lib/catalog/owner-edit-store";
 import type { RawItem } from "@/lib/catalog/local-shared";
 
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/api/videy-featured")({
         let title = f.title;
         if (!title) {
           try {
-            const cache = (await loadItemsRaw()) as unknown as { items?: RawItem[]; raw?: RawItem[] };
+            const cache = (await loadItemsWithRaw()) as unknown as { items?: RawItem[]; raw?: RawItem[] };
             const items = cache.raw || cache.items || [];
             const it = items.find((i) => String(i.id) === f.id);
             const edits = await readOwnerEditState().catch(() => ({ ids: {} }));

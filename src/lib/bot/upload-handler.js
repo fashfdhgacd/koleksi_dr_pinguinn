@@ -81,8 +81,8 @@ function hardOk(t) {
 /** Raw catalog items (hidden ones included) to find held drafts on a resend; [] when unavailable. */
 async function rawCatalogItems() {
   try {
-    const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
-    const cache = await loadItemsRaw();
+    const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+    const cache = await loadItemsWithRaw();
     return cache.raw || cache.items || [];
   } catch {
     return [];
@@ -152,8 +152,8 @@ function drpNumberedTitle(n) {
 /** Highest N already used by "Koleksi Dr. Pinguin Bokep N" titles in the (deployed) catalog. */
 async function drpTitleMax() {
   try {
-    const { loadItems } = await import("@/lib/catalog/local-cache");
-    const bag = await loadItems();
+    const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+    const bag = await loadItemsWithRaw();
     let max = 0;
     for (const it of bag.raw || bag.items || []) {
       const m = String(it?.title || "").match(DRP_NUMBERED_RE);
@@ -247,11 +247,11 @@ function videyAutoTitle(n) {
 /** Videy videos already in the catalog, for the next auto-title number. */
 async function videyCount() {
   try {
-    const [{ loadItems }, { isVidey }] = await Promise.all([
+    const [{ loadItemsWithRaw }, { isVidey }] = await Promise.all([
       import("@/lib/catalog/local-cache"),
       import("@/lib/catalog/local-shared"),
     ]);
-    const bag = await loadItems();
+    const bag = await loadItemsWithRaw();
     const list = bag.raw || bag.items || [];
     let n = 0;
     for (const it of list) if (isVidey(it)) n++;
@@ -285,8 +285,8 @@ async function reserveVideyNumbers(count) {
 /** Ids already in the (deployed) catalog, lowercased. */
 async function catalogIds() {
   try {
-    const { loadItems } = await import("@/lib/catalog/local-cache");
-    const bag = await loadItems();
+    const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+    const bag = await loadItemsWithRaw();
     return new Set((bag.raw || bag.items || []).map((it) => String(it?.id || "").toLowerCase()));
   } catch {
     return new Set();
