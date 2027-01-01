@@ -252,13 +252,101 @@ function fromCache(hit, state) {
   return new Response(hit.body, { status: hit.status, headers });
 }
 
+/**
+ * Shared page cache in KV (Jan 1, 2027, CPU cost). The Cache API above is per data centre, and
+ * foreign visitors land on many of them, so most cache lookups missed and the isolate rendered the
+ * page again, often on a fresh isolate that first had to load the whole catalog (0.5-6 s CPU; Workers
+ * Logs Jan 1: 75% of /api/data detail and search requests used >0.5 s). KV is global: a page or JSON
+ * rendered once anywhere is reused in every data centre for its fresh window.
+ * - Only HTML pages and /api/data (the expensive renders). Images, likes, comments, etc. stay out,
+ *   which keeps KV writes far under the included 1M a month.
+ * - Same key as the Cache API (URL + content version), so a deploy that changes data or code starts
+ *   fresh, exactly like the edge cache. Entries live only for their fresh window (no stale copies), so
+ *   an owner hide behaves as before, and purgeAfterEdit deletes the KV copies too (globally).
+ */
+const KV_PAGE_PREFIX = "pc:";
+const KV_PAGE_MAX_BYTES = 2_000_000;
+const KV_DROP_HEADERS = new Set(["set-cookie", "date", "content-length", "content-encoding", "x-edge-cache", "age"]);
+function pageKv(env) {
+  const kv = env?.ANALYTICS_KV;
+  return kv && typeof kv.get === "function" && typeof kv.put === "function" ? kv : null;
+}
+function kvPageKey(key) {
+  const u = new URL(key.url);
+  if (u.searchParams.get("__edge_v") === "last" || !u.searchParams.get("__edge_v")) return null;
+  const p = u.pathname;
+  if (!(p === "/api/data" || (!p.startsWith("/api/") && !/\.[a-z0-9]{2,5}$/i.test(p)))) return null;
+  const k = KV_PAGE_PREFIX + u.host + p + u.search;
+  return k.length <= 480 ? k : null;
+}
+async function kvPageGet(env, key) {
+  const kv = pageKv(env);
+  const k = kv ? kvPageKey(key) : null;
+  if (!k) return null;
+  try {
+    const v = await kv.get(k, { type: "json" });
+    if (!v || typeof v.b !== "string" || !Array.isArray(v.h) || !v.at || !v.fresh) return null;
+    if (Date.now() - v.at >= v.fresh * 1000) return null;
+    return v;
+  } catch {
+    return null;
+  }
+}
+function kvPagePut(env, key, response, policy, context) {
+  const kv = pageKv(env);
+  const k = kv ? kvPageKey(key) : null;
+  if (!k || !context?.waitUntil || !policy || policy.fresh < 60) return;
+  const type = response.headers.get("content-type") || "";
+  if (!type.includes("text/html") && !type.includes("json")) return;
+  const h = [];
+  for (const [name, value] of response.headers) if (!KV_DROP_HEADERS.has(name.toLowerCase())) h.push([name, value]);
+  context.waitUntil(
+    response
+      .clone()
+      .text()
+      .then((b) => {
+        if (b.length > KV_PAGE_MAX_BYTES) return;
+        return kv.put(k, JSON.stringify({ at: Date.now(), fresh: policy.fresh, h, b }), { expirationTtl: Math.max(60, policy.fresh) });
+      })
+      .catch(() => undefined),
+  );
+}
+/** KV entry → Response with the app's own headers, plus a copy into this data centre's cache. */
+function kvPageResponse(v, env, context, cache, key, url) {
+  const response = new Response(v.b, { status: 200, headers: v.h });
+  const left = Math.floor(v.fresh - (Date.now() - v.at) / 1000);
+  if (cache && left >= 30) {
+    const policy = cachePolicy(response, url.pathname);
+    if (policy) {
+      const headers = new Headers(response.headers);
+      headers.set("x-edge-cc", response.headers.get("cache-control") || "");
+      headers.set("x-edge-at", String(v.at));
+      headers.set("x-edge-fresh", String(v.fresh));
+      headers.set("cache-control", `public, max-age=${left + policy.stale}`);
+      headers.delete("cdn-cache-control");
+      const put = cache.put(key, new Response(v.b, { status: 200, headers })).catch(() => undefined);
+      if (context?.waitUntil) context.waitUntil(put);
+    }
+  }
+  return response;
+}
+function kvPageDelete(env, keys, context) {
+  const kv = pageKv(env);
+  if (!kv || typeof kv.delete !== "function") return Promise.resolve();
+  const names = [...new Set(keys.map((k) => kvPageKey(k)).filter(Boolean))];
+  return Promise.all(names.map((n) => kv.delete(n).catch(() => undefined)));
+}
+
 async function renderAndStore(request, env, context, cache, key) {
   const response = await nitroHandler.fetch(request, env, context);
   const url = new URL(request.url);
   const policy = cachePolicy(response, url.pathname);
   const last = lastDeployKey(url, env);
   const html = (response.headers.get("content-type") || "").includes("text/html");
-  if (policy) store(cache, key, response, policy, context, html ? last : null);
+  if (policy) {
+    store(cache, key, response, policy, context, html ? last : null);
+    kvPagePut(env, key, response, policy, context);
+  }
   // No longer cacheable (e.g. a video was hidden and now 404s): drop the old copy right away.
   else if (context?.waitUntil) {
     context.waitUntil(
@@ -277,7 +365,12 @@ function refreshInBackground(request, env, context, cache, key) {
     // One-shot yield so the cached copy is written to the visitor before the render (the catalog
     // build on a fresh isolate is ~0.7 s of synchronous CPU) takes the isolate's thread.
     new Promise((resolve) => setTimeout(resolve, 50))
-      .then(() => renderAndStore(new Request(request), env, context, cache, key))
+      .then(async () => {
+        // Another data centre may already have rendered a fresh copy: take it instead of rendering.
+        const v = await kvPageGet(env, key);
+        if (v) return kvPageResponse(v, env, context, cache, key, new URL(request.url));
+        return renderAndStore(new Request(request), env, context, cache, key);
+      })
       .then((r) => r.body?.cancel?.())
       .catch(() => undefined)
       .finally(() => refreshing.delete(href)),
@@ -339,6 +432,13 @@ async function cachedFetch(request, env, context, url) {
     // Stale but within its stale window (the cache drops it after that): serve it, refresh once.
     refreshInBackground(request, env, context, cache, key);
     return fromCache(hit, "STALE");
+  }
+
+  const shared = await kvPageGet(env, key);
+  if (shared) {
+    const res = kvPageResponse(shared, env, context, cache, key, url);
+    res.headers.set("x-edge-cache", "HIT-KV");
+    return res;
   }
 
   const previous = await previousDeployCopy(cache, url, env);
@@ -484,7 +584,7 @@ async function purgeAfterEdit(request, response, env, context) {
   const run = async () => {
     // The cached watch page lives at its keyword-slug URL; ask the app which one (owner edits only).
     const extra = purgeKeys(env, id, "", [await currentWatchTitleSlug(env, context, id)]).filter((k) => /\/watch\/[^/]+\/[^/?]+/.test(k.url));
-    return Promise.all([...keys, ...extra].map((k) => cache.delete(k).catch(() => false)));
+    return Promise.all([...[...keys, ...extra].map((k) => cache.delete(k).catch(() => false)), kvPageDelete(env, [...keys, ...extra])]);
   };
   context.waitUntil(
     run().then(() => new Promise((r) => setTimeout(r, 29_000))).then(run).catch(() => undefined),
