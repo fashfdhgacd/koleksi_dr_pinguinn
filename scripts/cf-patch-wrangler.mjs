@@ -4,7 +4,7 @@
  * nodejs_compat — without it, CF rejects the upload (node:fs from pg/pglite).
  * Also keep custom domain routes / observability from being wiped when possible.
  */
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -82,6 +82,20 @@ for (const p of paths) {
     },
     traces: { enabled: false },
   };
+
+  // Front entry (Jan 2027, CPU cost; scripts/cf-front.mjs): the Worker main becomes a tiny module that
+  // serves the prebuilt pages (scripts/prerender.mjs) from ASSETS and only loads the app (index.mjs)
+  // when a request needs it. The Worker runs first for pages so search/?page/owner requests and
+  // hidden videos never get a prebuilt copy; hashed assets and images stay on the free asset path.
+  const front = join(root, "scripts/cf-front.mjs");
+  if (p.endsWith(join(".output", "server", "wrangler.json")) && existsSync(front) && process.env.KDP_FRONT !== "0") {
+    copyFileSync(front, join(root, ".output/server/front.mjs"));
+    j.main = "front.mjs";
+    j.assets = {
+      ...(j.assets || { binding: "ASSETS", directory: "../public" }),
+      run_worker_first: ["/*", "!/assets/*", "!/videy-thumbs/*", "!/synopses/*", "!/icons/*", "!/ads/*", "!/data/*", "!/catalog-data/*"],
+    };
+  }
 
   writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
   console.log(
