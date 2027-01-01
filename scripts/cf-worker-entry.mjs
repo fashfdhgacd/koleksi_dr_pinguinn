@@ -1106,6 +1106,12 @@ export default {
       await purgeAfterEdit(request, response, env, context).catch(() => undefined);
       return response;
     }
+    // Build-time prerender (scripts/prerender.mjs, local workerd only; production never has this var):
+    // render straight through, without the edge/KV page caches.
+    if (env?.KDP_PRERENDER === "1") {
+      globalThis.__KDP_STATIC_BUILD__ = true;
+      return nitroHandler.fetch(request, env, context);
+    }
     if (url.pathname.startsWith("/thumb/") && request.method === "GET") {
       let res;
       try {
