@@ -110,7 +110,7 @@ test("Clone Link persists the full queue and moves processed sources to history 
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === "@/lib/catalog/local-cache") {
-        return nextResolve("data:text/javascript,export const loadItemsRaw = async () => ({raw:[{id:'dd-FixtureCatalog'}]})", context);
+        return nextResolve("data:text/javascript,export const loadItemsWithRaw = async () => ({raw:[{id:'dd-FixtureCatalog'}]})", context);
       }
       if (specifier.startsWith("@/lib/")) {
         const path = specifier.slice(2);
