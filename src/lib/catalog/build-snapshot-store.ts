@@ -19,8 +19,14 @@ const CACHE_NAME = "kdp-catalog-snapshot";
 /** Snapshot lives a week at most; a new deploy uses a new key anyway. */
 const MAX_AGE_S = 7 * 24 * 3600;
 
+type KvLike = {
+  get(key: string, type: "text"): Promise<string | null>;
+  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
+};
+
 type WorkersModule = {
   env?: {
+    ANALYTICS_KV?: KvLike;
     CF_VERSION_METADATA?: { id?: unknown };
     ASSETS?: { fetch(req: Request): Promise<Response> };
   };
@@ -111,28 +117,71 @@ export async function readCatalogHints(): Promise<{ text: string; digest: string
   }
 }
 
+/**
+ * Global copy in KV (Jan 1, 2027, CPU cost). The Cache API above is per data centre; foreign traffic
+ * lands on many of them, so most cold isolates still missed and paid the full ~1.2-3 s catalog build
+ * (Workers Logs Jan 1: 75% of /api/data detail/search requests used >0.5 s CPU). KV is global: one
+ * build per deploy + owner-list state for the whole network. Same key as the Cache API copy (schema,
+ * content version, owner lists), so it is only read by the code and data that wrote it. One KV write
+ * per build (not per visit); one KV read only when this data centre has no copy yet.
+ */
+const KV_PREFIX = "snap:";
+const KV_MAX_CHARS = 24_000_000;
+async function snapshotKv(): Promise<KvLike | null> {
+  try {
+    const kv = (await workersModule())?.env?.ANALYTICS_KV;
+    return kv && typeof kv.get === "function" && typeof kv.put === "function" ? kv : null;
+  } catch {
+    return null;
+  }
+}
+function kvKey(key: string): string {
+  return KV_PREFIX + key.replace(/^https:\/\/[^/]+\/__catalog-snapshot\//, "");
+}
+
 /** Snapshot text, or null (missing, expired, or any error). */
 export async function readSnapshot(key: string): Promise<string | null> {
+  const store = cacheStorage();
   try {
-    const store = cacheStorage();
-    if (!store) return null;
-    const res = await (await store.open(CACHE_NAME)).match(key);
-    if (!res || !res.ok) return null;
-    return await res.text();
+    if (store) {
+      const res = await (await store.open(CACHE_NAME)).match(key);
+      if (res && res.ok) return await res.text();
+    }
+  } catch {
+    // fall through to KV
+  }
+  try {
+    const kv = await snapshotKv();
+    if (!kv) return null;
+    const text = await kv.get(kvKey(key), "text");
+    if (!text) return null;
+    // Keep a local copy so the next cold isolate in this data centre skips the KV read.
+    if (store) keepAlive(putLocal(store, key, text));
+    return text;
   } catch {
     return null;
   }
 }
 
-/** Stores the snapshot; never throws. Callers run it in the background (keepAlive). */
-export async function writeSnapshot(key: string, text: string): Promise<void> {
+async function putLocal(store: { open(name: string): Promise<CacheLike> }, key: string, text: string): Promise<void> {
   try {
-    const store = cacheStorage();
-    if (!store) return;
     const res = new Response(text, {
       headers: { "content-type": "application/json", "cache-control": `public, max-age=${MAX_AGE_S}` },
     });
     await (await store.open(CACHE_NAME)).put(key, res);
+  } catch {
+    // best effort
+  }
+}
+
+/** Stores the snapshot (local cache + global KV); never throws. Callers run it in the background (keepAlive). */
+export async function writeSnapshot(key: string, text: string): Promise<void> {
+  const store = cacheStorage();
+  if (store) await putLocal(store, key, text);
+  try {
+    if (text.length > KV_MAX_CHARS) return;
+    const kv = await snapshotKv();
+    if (kv) await kv.put(kvKey(key), text, { expirationTtl: MAX_AGE_S });
   } catch {
     // best effort: the next cold isolate builds and tries again
   }
