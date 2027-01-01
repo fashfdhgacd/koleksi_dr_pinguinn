@@ -33,6 +33,7 @@ import {
   isCatalogBlocked,
   loadItems,
   loadItemsRaw,
+  loadItemsWithRaw,
   multiServerOf,
   type HiddenCandidate,
 } from "@/lib/catalog/local-cache";
@@ -42,7 +43,9 @@ import { addCatalogBlocked, commitCatalogBlock, readCatalogBlockState } from "@/
 import { cardTitle, isDrpBokep, isPutarin, javCoverFromTitle, PLACEHOLDER_IMAGE_RE, slugOf, sourceLabel, type RawItem } from "@/lib/catalog/local-shared";
 import deadSources from "@/lib/catalog/dead-sources.json";
 import rankMeta from "@/lib/catalog/rank-periods-meta.json";
-import latestPosters from "../../../data/latest-posters.json";
+import { bundledPosters } from "@/lib/catalog/bundled-data";
+/** data/latest-posters.json via the shared lazy copy; always loaded once the catalog is (loadItems*). */
+const latestPostersMap = (): Record<string, string> => (bundledPosters()?.latestPosters as Record<string, string> | undefined) ?? {};
 import thumbsDeploy from "../../../data/.thumbs-deploy.json";
 import { findCategory } from "@/lib/catalog/categories";
 import { isLockedMinorId, lockedMinorReason, ownerEditBlockReason, reviewHitReason, schoolReason } from "@/lib/catalog/minor-lock.js";
@@ -503,12 +506,12 @@ function lacksThumb(it: RawItem, posters?: Record<string, string>): boolean {
   // latest-posters.json; one without a stored poster or a JAV-code cover is "Gambar belum ketemu".
   // Derived from the catalog on the owner request only: no extra writes, video stays public.
   if (isPutarin(it)) {
-    if (realPoster(it.poster) || realPoster(posters?.[it.id]) || realPoster((latestPosters as Record<string, string>)[it.id])) return false;
+    if (realPoster(it.poster) || realPoster(posters?.[it.id]) || realPoster(latestPostersMap()[it.id])) return false;
     return !javCoverFromTitle(String(it.title || ""));
   }
   if (!isDrpBokep(it)) return false;
   if (realPoster(it.poster) || realPoster(it.thumbnail)) return false;
-  if (realPoster(posters?.[it.id]) || realPoster((latestPosters as Record<string, string>)[it.id])) return false;
+  if (realPoster(posters?.[it.id]) || realPoster(latestPostersMap()[it.id])) return false;
   const ov = (itemOverrides as Record<string, { poster?: string }>)[it.id];
   return !realPoster(ov?.poster);
 }
@@ -561,7 +564,7 @@ function toCatalogRow(
 }
 
 async function catalogBase(): Promise<{ raw: RawItem[]; cache: BuiltLike; hidden: Set<string> }> {
-  const cache = (await loadItemsRaw()) as unknown as BuiltLike;
+  const cache = (await loadItemsWithRaw()) as unknown as BuiltLike;
   const raw = cache.raw || cache.items;
   const shownIds = new Set(cache.items.map((it) => it.id));
   // A copy merged into another page is not hidden: it plays as a server of that page.
