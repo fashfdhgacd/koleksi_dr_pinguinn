@@ -1,0 +1,42 @@
+# Penjaga situs otomatis (gratis, GitHub Actions, tiap 6 jam): cek biaya CPU Cloudflare, blok bot boros
+# baru di WAF (mesin pencari tidak pernah diblok), cek keamanan dasar. Masalah -> issue "🛡️ Penjaga situs"
+# (GitHub kirim notifikasi email). Lihat scripts/cf-guard.mjs.
+name: Penjaga situs
+
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Cuma cek, jangan blok apa-apa"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: cf-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/cf-guard.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Jaga situs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: node scripts/cf-guard.mjs
