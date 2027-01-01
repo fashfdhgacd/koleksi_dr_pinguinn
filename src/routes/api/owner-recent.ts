@@ -2,21 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { isOwnerKey, ownerKeyFrom, ownerSecret } from "@/lib/owner-auth";
 import { hiddenReasonRaw, loadItemsRaw, multiServerOf } from "@/lib/catalog/local-cache";
 import type { RawItem } from "@/lib/catalog/local-shared";
-import { mergeChunks } from "@/lib/catalog/chunk-contract.js";
-import latestVideosIndex from "../../../data/videos-latest-index.json";
-import latestPutarinIndex from "../../../data/putarin-latest-index.json";
-// Chunked bot feeds (contract: src/lib/catalog/chunk-contract.js). Every chunk is bundled and
-// ordered by its -index.json; scripts/check-catalog.mjs fails the build if one goes missing.
-const latestVideos: unknown[] = mergeChunks(
-  import.meta.glob<unknown>("../../../data/videos-latest*.json", { eager: true, import: "default" }),
-  latestVideosIndex,
-  "videos-latest",
-);
-const latestPutarin: unknown[] = mergeChunks(
-  import.meta.glob<unknown>("../../../data/putarin-latest*.json", { eager: true, import: "default" }),
-  latestPutarinIndex,
-  "putarin-latest",
-);
+import { ensureItems } from "@/lib/catalog/bundled-data";
+// Chunked bot feeds come from the shared lazy copy (bundled-data.ts / bundled-items.ts), loaded only here
+// on the owner request instead of at Worker start-up.
 
 /**
  * Owner-only "Baru masuk": newest Telegram uploads from the bundled bot files
@@ -47,6 +35,9 @@ export const Route = createFileRoute("/api/owner-recent")({
         if (!ownerSecret()) return json({ ok: false, error: "not_configured" }, 503);
         if (!(await isOwnerKey(ownerKeyFrom(request)))) return json({ ok: false, error: "forbidden" }, 403);
         const cache = await loadItemsRaw();
+        const bundled = await ensureItems();
+        const latestVideos = bundled.latestVideos as unknown[];
+        const latestPutarin = bundled.latestPutarin as unknown[];
         const mainOf = multiServerOf(cache).mainOf;
         const rows = [
           ...asList(latestPutarin).map((it) => ({ it, host: "Putarin" })),

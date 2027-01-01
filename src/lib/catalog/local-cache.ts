@@ -27,11 +27,6 @@ import {
   toCard,
   videyNoThumbHideAt,
 } from "./local-shared";
-import localCatalog from "./videos.json";
-import streamtapeBatch from "./streamtape.json";
-import streamtapeBatchSep25 from "./streamtape-batch-20260925.json";
-import putarinBatch from "./putarin.json";
-import folderBatch20261007 from "./folder-batch-20261007.json";
 import videoStats from "./video-stats.json";
 import itemOverrides from "./overrides.json";
 import { softenMinorTerms } from "./minor-title-guard";
@@ -44,35 +39,14 @@ import { releaseBlock, releasedIds } from "../owner-verification.js";
 import { reviewPendingReason } from "./review-pending.js";
 import { effectiveHidden } from "../owner-decisions.js";
 import { ownerTitleReleases } from "./moderation.js";
-import postersMap from "./posters.json";
-import javPosters from "./jav-posters.json";
-// Telegram bot uploads (IndoAV/Streamtape/Putarin) land in these feeds; bundle so every batch stays live.
-// Chunked bot feeds (contract: src/lib/catalog/chunk-contract.js). Every chunk is bundled and
-// ordered by its -index.json; scripts/check-catalog.mjs fails the build if one goes missing.
-const latestVideos: unknown[] = mergeChunks(
-  import.meta.glob<unknown>("../../../data/videos-latest*.json", { eager: true, import: "default" }),
-  latestVideosIndex,
-  "videos-latest",
-);
-const latestPutarin: unknown[] = mergeChunks(
-  import.meta.glob<unknown>("../../../data/putarin-latest*.json", { eager: true, import: "default" }),
-  latestPutarinIndex,
-  "putarin-latest",
-);
-import { mergeChunks } from "@/lib/catalog/chunk-contract.js";
-import latestVideosIndex from "../../../data/videos-latest-index.json";
 import luluRemovedRedirects from "./lulu-removed-redirects.json";
-import latestPutarinIndex from "../../../data/putarin-latest-index.json";
-import latestPosters from "../../../data/latest-posters.json";
 // Owner's Byse / DoodStream / LuluStream library (/kategori/bokep), one-off import 2026-10-19.
-import drpBokepBatch from "../../../data/drp-bokep.json";
 // Real titles/posters found for videos whose stored title is generic ("Koleksi Dr. Pinguin Bokep N",
 // titleAuto). Written by the /pemilik sweep (set-auto-meta) and the one-off Byse restore 2026-10-29.
 import autoMetaFile from "../../../data/auto-meta.json";
 import { isGenericTitle } from "./generic-title.js";
 // Frozen copy of the old repo's live feed (koleksi_dr_pinguin data/putarin.json, last change Oct 7 2026),
 // bundled so no request ever fetches it from raw.githubusercontent.com again (see BOT_FEEDS).
-import putarinFeedSnapshot from "./putarin-feed-20261007.json";
 import { restoreBuild, serializeBuild } from "./build-snapshot";
 import { decodeHints, possibleCopies, suggestedSlugs, type CatalogHints } from "./catalog-hints";
 import { keepAlive, readCatalogHints, readSnapshot, snapshotKey, writeSnapshot } from "./build-snapshot-store";
@@ -88,6 +62,7 @@ import {
 
 // Re-bind mutable cache/inflight via shared module namespace
 import { runtime } from "./local-shared";
+import { bundledItems, bundledPosters, ensureBundled, ensureItems, ensurePosters } from "./bundled-data";
 
 function sourcePriority(item: RawItem): number {
   // Kategori/pencarian: IndoAV di atas Userbokep, lalu sumber lain
@@ -534,7 +509,9 @@ export function applyUnhidden(
   unhideKey = key;
   const cur = runtime.cache as BuiltCache | null;
   // unhideKey first: a snapshot-restored cache assembles `raw` lazily, only when a rebuild needs it.
-  if (cur && cur.unhideKey !== key && cur.raw) {
+  // Bundled items not loaded yet (restored isolate): leave the rebuild to the next loadItemsRaw, which
+  // sees the key mismatch and loads them first. Every public read goes through loadItemsRaw.
+  if (cur && cur.unhideKey !== key && rawReadable(cur) && cur.raw) {
     runtime.cache = buildIndexes(cur.raw, cur.posters, cur.videyNo, cur.at);
     rememberBuild(runtime.cache as BuiltCache);
   }
@@ -957,31 +934,53 @@ export function pageOf(pool: RawItem[], page: number, limit: number, posters: Re
   };
 }
 
+/**
+ * Bundled data, loaded lazily (bundled-data.ts). Callers await ensurePosters() / ensureBundled()
+ * first; reading before that is a bug, so it throws instead of silently using an empty catalog.
+ */
+function postersData(): Record<string, unknown> {
+  const d = bundledPosters();
+  if (!d) throw new Error("catalog posters not loaded: await ensurePosters() first");
+  return d;
+}
+function itemsData(): Record<string, unknown> {
+  const d = bundledItems();
+  if (!d) throw new Error("catalog items not loaded: await ensureBundled() first");
+  return d;
+}
+
 /** Poster map of the bundled data (the posters half of assembleLocal, no item work). */
 function localPosters(): Record<string, string> {
+  const d = postersData();
   return {
-    ...(postersMap as Record<string, string>),
-    ...asPosterMap(javPosters),
-    ...asPosterMap(latestPosters),
-    ...asPosterMap(putarinFeedSnapshot),
+    ...(d.postersMap as Record<string, string>),
+    ...asPosterMap(d.javPosters),
+    ...asPosterMap(d.latestPosters),
+    ...asPosterMap(d.putarinFeedSnapshot),
   };
 }
 
+/** Sync: await ensureBundled() first (scripts and tests too). */
 export function assembleLocal(): { items: RawItem[]; posters: Record<string, string> } {
-  const local = withIds(asList(localCatalog)).filter(isUsable);
-  const latest = withIds(asList(latestVideos)).filter(isUsable);
-  const st = withIds(asList(streamtapeBatch)).filter(isUsable);
-  const st2 = withIds(asList(streamtapeBatchSep25)).filter(isUsable);
-  const pu = withIds(asList(putarinBatch)).filter(isUsable);
-  const pl = withIds(asList(latestPutarin)).filter(isUsable);
+  const d = itemsData();
+  const pd = postersData();
+  const local = withIds(asList(d.localCatalog)).filter(isUsable);
+  const latest = withIds(asList(d.latestVideos)).filter(isUsable);
+  const st = withIds(asList(d.streamtapeBatch)).filter(isUsable);
+  const st2 = withIds(asList(d.streamtapeBatchSep25)).filter(isUsable);
+  const pu = withIds(asList(d.putarinBatch)).filter(isUsable);
+  const pl = withIds(asList(d.latestPutarin)).filter(isUsable);
   // Owner folder ingest (IndoAV/UserBokep /f/ folders). Placed last so existing entries always win.
-  const fb = withIds(asList(folderBatch20261007)).filter(isUsable);
-  const drp = withIds(asList(drpBokepBatch)).filter(isUsable);
+  const fb = withIds(asList(d.folderBatch20261007)).filter(isUsable);
+  const drp = withIds(asList(d.drpBokepBatch)).filter(isUsable);
   // First, like the live feed it replaces (remote items used to be merged in front of the bundle).
-  const feed = withIds(asList(putarinFeedSnapshot)).filter(isUsable);
+  const feed = withIds(asList(pd.putarinFeedSnapshot)).filter(isUsable);
   const posters: Record<string, string> = localPosters();
   return { items: mergeById([...feed, ...latest, ...pl, ...st, ...st2, ...pu, ...local, ...fb, ...drp]), posters };
 }
+
+/** Loads the bundled data (once per isolate, shared by both bundled copies of this module). */
+export { ensureBundled };
 
 export async function refreshRemote(base: { items: RawItem[]; posters: Record<string, string> }): Promise<CatalogCache> {
   if (!BOT_FEEDS.length) return runtime.cache || buildIndexes(base.items, base.posters, buildVideyNo(base.items), Date.now());
@@ -997,6 +996,17 @@ export async function refreshRemote(base: { items: RawItem[]; posters: Record<st
   return buildIndexes(items, posters, videyNo, Date.now());
 }
 
+/**
+ * True when cache.raw can be read synchronously: a built cache (plain array) or a snapshot-restored
+ * one whose lazy getter has the bundled items available.
+ */
+function rawReadable(cache: CatalogCache): boolean {
+  const d = Object.getOwnPropertyDescriptor(cache, "raw");
+  if (!d) return false;
+  return d.get ? Boolean(bundledItems() && bundledPosters()) : Boolean(d.value);
+}
+
+/** Sync: await ensureBundled() first. */
 export function seedLocalCache(): CatalogCache {
   const local = assembleLocal();
   return buildIndexes(local.items, local.posters, buildVideyNo(local.items), Date.now());
@@ -1046,7 +1056,10 @@ function rememberBuild(cache: BuiltCache): void {
  * (synchronously, both bundled copies share it) and the others return that cache.
  */
 async function coldSeed(): Promise<CatalogCache> {
-  if (BOT_FEEDS.length) return seedLocalCache();
+  if (BOT_FEEDS.length) {
+    await ensureBundled();
+    return seedLocalCache();
+  }
   const listKey = unhideKey;
   const key = await snapshotKey(listKey);
   if (runtime.cache) return runtime.cache;
@@ -1054,12 +1067,16 @@ async function coldSeed(): Promise<CatalogCache> {
     const text = await readSnapshot(key);
     if (runtime.cache) return runtime.cache;
     if (text && listKey === unhideKey) {
+      await ensurePosters();
+      if (runtime.cache) return runtime.cache;
       const cache = cacheFromSnapshot(text, listKey);
       if (cache) return (runtime.cache ??= cache);
     }
   }
   if (runtime.cache) return runtime.cache;
   const asset = await readCatalogHints();
+  if (runtime.cache) return runtime.cache;
+  await ensureBundled();
   if (runtime.cache) return runtime.cache;
   const local = assembleLocal();
   const hints = asset ? await decodeHints(local.items, asset.text, asset.digest) : null;
@@ -1097,9 +1114,16 @@ export async function loadItemsRaw(): Promise<CatalogCache> {
   // The cache is shared with the other bundled copy of this module (local-shared.ts runtime). If it was
   // built under a newer owner list than this copy has seen, re-read the lists (KV read only) before
   // deciding to rebuild, so the two copies never rebuild back and forth over a stale key.
-  if (cache.unhideKey !== unhideKey && !due && cache.raw) await syncUnhidden(true);
-  if ((cache.unhideKey !== unhideKey || due) && cache.raw) {
-    const next = buildIndexes(cache.raw, cache.posters, cache.videyNo, cache.at);
+  // Own-property check, not cache.raw: on a restored cache that getter needs the bundled items.
+  const hasRaw = Object.prototype.hasOwnProperty.call(cache, "raw");
+  if (cache.unhideKey !== unhideKey && !due && hasRaw) await syncUnhidden(true);
+  if ((cache.unhideKey !== unhideKey || due) && hasRaw) {
+    await ensureBundled();
+    // Another request rebuilt while the data loaded: use its result (one build per isolate).
+    if (runtime.cache !== cache) return runtime.cache as CatalogCache;
+    const raw = cache.raw;
+    if (!raw) return cache;
+    const next = buildIndexes(raw, cache.posters, cache.videyNo, cache.at);
     if (runtime.cache === cache) {
       runtime.cache = next;
       rememberBuild(next);
@@ -1183,6 +1207,10 @@ export async function publicIdBeforeBuild(id: string): Promise<boolean | null> {
   if (isBlockedId(key, BLOCKED)) return false;
   if (REVIEW_KEPT.has(key) && !OWNER_HIDDEN.has(key)) return true;
   if (!rawById) {
+    await ensureBundled();
+    if (runtime.cache || runtime.inflight) return null;
+  }
+  if (!rawById) {
     rawById = new Map<string, RawItem>();
     for (const it of assembleLocal().items) rawById.set(it.id, it);
   }
@@ -1216,7 +1244,7 @@ export type HiddenCandidate = { item: RawItem; reason: string; unhidden: boolean
  */
 export async function listHiddenCandidates(unhideAt: Record<string, number> = {}): Promise<HiddenCandidate[]> {
   await syncUnhidden(true);
-  const cache = (await loadItemsRaw()) as BuiltCache;
+  const cache = (await loadItemsWithRaw()) as BuiltCache;
   const out: HiddenCandidate[] = [];
   const seen = new Set<string>();
   for (const it of cache.raw || cache.items) {
@@ -1241,5 +1269,15 @@ export async function listHiddenCandidates(unhideAt: Record<string, number> = {}
 /** Katalog publik = semua item (tanpa filter minor / Tidak publish). */
 export async function loadItems(): Promise<CatalogCache> {
   return loadItemsRaw();
+}
+
+/**
+ * loadItemsRaw plus the bundled items loaded, so `cache.raw` (hidden items included) is readable.
+ * Use this wherever `.raw` is read (owner / bot tools); public pages use loadItems.
+ */
+export async function loadItemsWithRaw(): Promise<CatalogCache> {
+  const cache = await loadItemsRaw();
+  await ensureBundled();
+  return cache;
 }
 

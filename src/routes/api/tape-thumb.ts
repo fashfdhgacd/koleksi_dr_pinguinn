@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import postersMap from "../../lib/catalog/posters.json";
-import latestPosters from "../../../data/latest-posters.json";
+import { ensurePosters } from "../../lib/catalog/bundled-data";
 import { BRAND_POSTER_PATH, brandAssetBytes } from "@/lib/brand-icons-data";
 
 /**
@@ -17,14 +16,15 @@ const TRANSPARENT_GIF = Buffer.from(
   "base64",
 );
 
-const POSTERS: Record<string, string> = {
-  ...(typeof postersMap === "object" && postersMap && !Array.isArray(postersMap)
-    ? (postersMap as Record<string, string>)
-    : {}),
-  ...(typeof latestPosters === "object" && latestPosters && !Array.isArray(latestPosters)
-    ? (latestPosters as Record<string, string>)
-    : {}),
-};
+/** posters.json + latest-posters.json, from the shared lazy copy (bundled-data.ts). */
+async function postersFor(fileId: string): Promise<string | undefined> {
+  const d = await ensurePosters();
+  const latest = d.latestPosters as Record<string, string> | null;
+  const main = d.postersMap as Record<string, string> | null;
+  const fromLatest = latest && typeof latest === "object" && !Array.isArray(latest) ? latest[fileId] : undefined;
+  if (fromLatest !== undefined) return fromLatest;
+  return main && typeof main === "object" && !Array.isArray(main) ? main[fileId] : undefined;
+}
 
 function env(key: string): string | undefined {
   const v = process.env[key]?.trim();
@@ -88,8 +88,8 @@ async function fromFileInfo(fileId: string): Promise<string | null> {
   return null;
 }
 
-function fromPostersMap(fileId: string): string | null {
-  const v = POSTERS[fileId];
+async function fromPostersMap(fileId: string): Promise<string | null> {
+  const v = await postersFor(fileId);
   if (typeof v === "string" && v.startsWith("http") && !/placeholder/i.test(v)) return v;
   return null;
 }
@@ -101,7 +101,7 @@ async function resolveThumbUrl(fileId: string): Promise<{ url: string; source: s
   const info = await fromFileInfo(fileId);
   if (info) return { url: info, source: "file-info" };
 
-  const mapped = fromPostersMap(fileId);
+  const mapped = await fromPostersMap(fileId);
   if (mapped) return { url: mapped, source: "posters-map" };
 
   return null;

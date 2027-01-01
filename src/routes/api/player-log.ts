@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getD1, type D1DatabaseLike } from "@/lib/analytics-d1";
 import { playerLogDay, utcDayKey } from "@/lib/stats14";
 import { getDetail } from "@/lib/catalog/local";
-import { applyUnhidden, loadItemsRaw, multiServerOf, publicIdBeforeBuild } from "@/lib/catalog/local-cache";
+import { applyUnhidden, loadItemsRaw, loadItemsWithRaw, multiServerOf, publicIdBeforeBuild } from "@/lib/catalog/local-cache";
 import type { CatalogCache } from "@/lib/catalog/local-shared";
 import { HOST_RANK, serverHostOf } from "@/lib/catalog/multi-server";
 import { DRP_SOURCES, drpKindOfItem } from "@/lib/catalog/drp-hosts.js";
@@ -293,7 +293,7 @@ type GoneEntry = { host?: string; since?: string; status?: number };
 type DeadFile = { checkedAt?: string | null; gone?: Record<string, GoneEntry>; suspect?: Record<string, unknown> };
 
 async function rawById(): Promise<Map<string, RawItem>> {
-  const cache = (await loadItemsRaw()) as { raw?: RawItem[]; items: RawItem[] };
+  const cache = (await loadItemsWithRaw()) as { raw?: RawItem[]; items: RawItem[] };
   const map = new Map<string, RawItem>();
   for (const it of cache.raw || cache.items) if (it?.id && !map.has(it.id)) map.set(it.id, it);
   return map;

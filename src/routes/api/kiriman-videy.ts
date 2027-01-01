@@ -79,8 +79,8 @@ async function kvHandle(): Promise<KVNamespaceLike | null> {
 }
 
 async function catalogIds(): Promise<string[]> {
-  const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
-  const bag = (await loadItemsRaw()) as {
+  const { loadItemsWithRaw } = await import("@/lib/catalog/local-cache");
+  const bag = (await loadItemsWithRaw()) as {
     items?: { id?: unknown; embed?: unknown; direct?: unknown }[];
     raw?: { id?: unknown; embed?: unknown; direct?: unknown }[];
   };

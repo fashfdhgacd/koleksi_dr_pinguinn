@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { applyUnhidden, hiddenReasonRaw, listVideyNoThumbHidden, loadItemsRaw } from "@/lib/catalog/local-cache";
+import { applyUnhidden, hiddenReasonRaw, listVideyNoThumbHidden, loadItemsRaw, loadItemsWithRaw } from "@/lib/catalog/local-cache";
 import { isVidey, type RawItem } from "@/lib/catalog/local-shared";
 import { isLockedMinorId, lockedMinorReason, ownerEditBlockReason } from "@/lib/catalog/minor-lock.js";
 import itemOverrides from "@/lib/catalog/overrides.json";
@@ -51,7 +51,7 @@ function isAutoTitled(it: RawItem): boolean {
 }
 
 async function rawItems(): Promise<RawItem[]> {
-  const cache = (await loadItemsRaw()) as unknown as { items: RawItem[]; raw?: RawItem[] };
+  const cache = (await loadItemsWithRaw()) as unknown as { items: RawItem[]; raw?: RawItem[] };
   return cache.raw || cache.items || [];
 }
 

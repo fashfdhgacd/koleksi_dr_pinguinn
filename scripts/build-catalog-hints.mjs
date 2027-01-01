@@ -26,6 +26,7 @@ export async function buildCatalogHints(root) {
     const { CATEGORIES } = await load("categories");
     const { popularIds } = await load("title-tags");
     const { serializeBuild } = await load("build-snapshot");
+    await lib.ensureBundled();
     const { items, posters } = lib.assembleLocal();
     if (new Set(items.map((it) => it.id)).size !== items.length) throw new Error("Duplicate catalog positions");
     const base = lib.buildIndexes(items, posters, lib.buildVideyNo(items), Date.now());

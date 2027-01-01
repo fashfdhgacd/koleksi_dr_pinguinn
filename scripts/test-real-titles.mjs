@@ -57,6 +57,7 @@ try {
 
   // Real catalog (bundled data/): before this fix 359 non-Videy published videos had generic titles
   // (348 Byse + 11 IndoAV file names). Byse/Lulu ones with a known real title must be restored.
+  await lc.ensureBundled();
   const c = lc.seedLocalCache();
   const pub = c.items.filter((it) => !sh.isVidey(it));
   const gen = pub.filter((it) => g.isGenericTitle(it.title, it));
