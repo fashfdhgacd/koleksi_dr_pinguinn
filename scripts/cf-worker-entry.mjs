@@ -49,6 +49,7 @@ import { watchSlug } from "../src/lib/watch-slug.ts";
 import { runDiscordPost } from "./lib/discord-post-lib.mjs";
 import { runPlurkPost } from "./lib/plurk-post-lib.mjs";
 import { fetchJsonFromGithub, upsertVideosBatch } from "../src/lib/bot/github.js";
+import { runCostAndBotGuard } from "./lib/cf-guard-lib.mjs";
 
 /**
  * Longest time (s) a cached HTML page counts as fresh. 600 s (Oct 2026, cost cut, was 180): new uploads
@@ -807,6 +808,24 @@ function scraperBlocked(request, url) {
   return !ua || SCRAPER_UA.test(ua);
 }
 
+async function workerGuard(env) {
+  const { notes, problems } = await runCostAndBotGuard(String(env.CF_GUARD_TOKEN || ""));
+  await env?.ANALYTICS_KV?.put("guard:last", JSON.stringify({ at: new Date().toISOString(), notes, problems }));
+  if (!problems.length) return;
+  const token = String(env.GITHUB_TOKEN || env.GH_TOKEN || "").replace(/^GH_TOKEN\s*=\s*/i, "").trim();
+  if (!token) return;
+  const api = (p, init = {}) =>
+    fetch(`https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn${p}`, {
+      ...init,
+      headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "koleksi-guard-worker", ...(init.headers || {}) },
+    });
+  const body = ["## 🛡️ Penjaga situs (cron Worker)", "", ...notes.map((n) => `- ${n}`), "", "### Perlu dicek", ...problems.map((p) => `- ${p}`)].join("\n");
+  const open = await (await api("/issues?state=open&labels=penjaga&per_page=5")).json().catch(() => []);
+  const existing = Array.isArray(open) ? open.find((i) => i.title === "🛡️ Penjaga situs") : null;
+  if (existing) await api(`/issues/${existing.number}/comments`, { method: "POST", body: JSON.stringify({ body }) });
+  else await api("/issues", { method: "POST", body: JSON.stringify({ title: "🛡️ Penjaga situs", body, labels: ["penjaga"] }) });
+}
+
 export default {
   ...nitroHandler,
   async scheduled(event, env, context) {
@@ -863,6 +882,17 @@ export default {
     } catch (err) {
       try {
         await env?.ANALYTICS_KV?.put("plurk:last", JSON.stringify({ at: new Date().toISOString(), error: String(err?.message || err).slice(0, 200) }));
+      } catch {
+        /* ignore */
+      }
+    }
+    // Penjaga biaya + bot boros (Jan 1, 2027): tiap 6 jam (jam UTC 0/6/12/18), beberapa subrequest ke API
+    // Cloudflare, CPU kecil. Hasil di KV guard:last; ada masalah -> issue GitHub "🛡️ Penjaga situs".
+    try {
+      if (env?.CF_GUARD_TOKEN && new Date().getUTCHours() % 6 === 0) await workerGuard(env);
+    } catch (err) {
+      try {
+        await env?.ANALYTICS_KV?.put("guard:last", JSON.stringify({ at: new Date().toISOString(), error: String(err?.message || err).slice(0, 200) }));
       } catch {
         /* ignore */
       }
