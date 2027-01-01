@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-31",
+  "date": "2027-01-01",
   "counts": {
+    "Videy": 7974,
+    "Vidara": 770,
+    "Byse": 1382,
     "Streamtape": 1080,
-    "Vidara": 715,
-    "Byse": 1327,
-    "Videy": 7948,
     "Userbokep": 915,
     "IndoAV": 6194,
     "DoodStream": 474,
@@ -12,14 +12,15 @@
     "Putarin": 1856
   },
   "recent3d": {
-    "Streamtape": 18,
-    "Vidara": 95,
-    "Byse": 62,
-    "Videy": 85
+    "Videy": 78,
+    "Vidara": 122,
+    "Byse": 88,
+    "Streamtape": 18
   },
   "topHosts": {
-    "Streamtape": [
-      "streamtape.com"
+    "Videy": [
+      "videy.co",
+      "cdn2.aceimg.com"
     ],
     "Vidara": [
       "vidara.to",
@@ -28,9 +29,8 @@
     "Byse": [
       "bysejikuar.com"
     ],
-    "Videy": [
-      "videy.co",
-      "cdn2.aceimg.com"
+    "Streamtape": [
+      "streamtape.com"
     ],
     "Userbokep": [
       "tv1.userbokep.com"
