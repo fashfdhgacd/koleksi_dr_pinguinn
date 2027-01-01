@@ -5,10 +5,18 @@ name: Scheduled deploy
 # semua data center Cloudflare (render ulang ~2 detik CPU per halaman). Workflow ini mendeploy semua
 # perubahan bot yang tertunda sekaligus, 2x sehari, dan hanya kalau memang ada yang tertunda.
 # Upload video dari pemilik/bot Telegram tetap langsung deploy seperti biasa.
+# Jan 2, 2027 (halaman statis): jadwal jadi tiap 6 jam (halaman dibangun ulang 4x sehari), dan mode
+# "rebuild" dipanggil Worker depan setelah pemilik menyembunyikan/mengedit video (tunggu 5 menit dulu
+# supaya beberapa edit beruntun jadi satu build; GitHub hanya menyimpan satu run yang menunggu).
 on:
   schedule:
-    - cron: "5 5,17 * * *" # 12.05 dan 00.05 WIB
+    - cron: "5 5,11,17,23 * * *" # 12.05, 18.05, 00.05, 06.05 WIB
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto = hanya kalau ada commit [skip ci] tertunda; rebuild = selalu bangun ulang"
+        required: false
+        default: auto
 
 permissions:
   contents: write
@@ -27,14 +35,19 @@ jobs:
       - name: Deploy kalau commit terakhir masih [skip ci]
         run: |
           set -euo pipefail
+          if [ "${{ github.event.inputs.mode }}" = "rebuild" ]; then
+            sleep 300
+            git pull --rebase --quiet
+          else
           msg="$(git log -1 --format=%B)"
           if ! grep -qiE '\[(skip ci|ci skip)\]' <<<"$msg"; then
             echo "Commit terakhir sudah memicu deploy; tidak ada yang tertunda."
             exit 0
           fi
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --allow-empty -m "chore: deploy terjadwal (perubahan bot yang tertunda)"
+          git commit --allow-empty -m "chore: deploy terjadwal (bangun ulang halaman statis)"
           for i in 1 2 3; do
             git pull --rebase --quiet && git push && exit 0
             sleep 5

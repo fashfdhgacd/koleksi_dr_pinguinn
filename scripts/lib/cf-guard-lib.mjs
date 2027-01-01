@@ -45,7 +45,7 @@ async function cpuLastDay({ TOKEN, log, problems }) {
     req += x.sum.requests;
     err += x.sum.errors;
   }
-  const overS = Math.max(0, cpu - 1e6 / 30); // 30 juta ms/bulan gratis = ~1.000.000 ms/hari
+  const overS = Math.max(0, cpu - 30e6 / 1000 / 30); // 30 juta ms/bulan gratis = 1.000 detik CPU/hari
   const dollarsMonth = 5 + (overS * 1000 * 30 * 0.02) / 1e6;
   log(`CPU 24 jam: ${Math.round(cpu).toLocaleString("id-ID")} detik · ${req.toLocaleString("id-ID")} request · ${err} error · perkiraan ~$${dollarsMonth.toFixed(1)}/bulan`);
   if (cpu > CPU_DAY_LIMIT) problems.push(`CPU 24 jam ${Math.round(cpu)} detik > batas ${CPU_DAY_LIMIT} (perkiraan ~$${dollarsMonth.toFixed(1)}/bulan)`);
