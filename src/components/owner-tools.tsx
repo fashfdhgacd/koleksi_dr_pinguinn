@@ -116,11 +116,28 @@ export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "
     setUploadBusy(true);
     setUploadNote(chunks.length > 1 ? `Memproses ${chunks.length} bagian…` : "Memproses. Satu batch = satu deploy.");
     const notes: string[] = [];
+    // Satu batch = satu deploy (Jan 1, 2027, hemat CPU): bagian selain yang terakhir di-commit dengan
+    // [skip ci]; kalau bagian terakhir tidak membuat apa-apa atau batch berhenti di tengah, deploy sekali.
+    let pendingDeploy = false;
+    const flushDeploy = async () => {
+      if (!pendingDeploy) return;
+      pendingDeploy = false;
+      try {
+        await fetch("/api/owner-tools", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-online-key": secret },
+          body: JSON.stringify({ action: "upload-deploy" }),
+        });
+      } catch {
+        /* deploy terjadwal tetap menyusul */
+      }
+    };
     try {
       for (let i = 0; i < chunks.length; i++) {
+        const deferDeploy = i < chunks.length - 1;
         if (chunks.length > 1) setUploadNote([...notes, `⏳ Bagian ${i + 1}/${chunks.length}…`].join("\n\n"));
         let res: Response | null = null;
-        let data: { ok?: boolean; text?: string; error?: string } = {};
+        let data: { ok?: boolean; text?: string; error?: string; created?: number } = {};
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             res = await fetch("/api/owner-tools", {
@@ -131,6 +148,7 @@ export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "
                 text: chunks[i],
                 category: uploadCat,
                 sites: [MAIN_SITE],
+                deferDeploy,
               }),
             });
             data = ((await res.json().catch(() => null)) || {}) as typeof data;
@@ -142,6 +160,7 @@ export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "
         if (!res || !res.ok || !data.ok) {
           const rest = chunks.slice(i).join("\n");
           setUploadText(rest);
+          await flushDeploy();
           const why = data.error === "forbidden" ? "Kunci salah." : !res ? "Koneksi bermasalah." : "Gagal tambah.";
           setUploadNote(
             [...notes, `⚠️ Bagian ${i + 1}/${chunks.length}: ${why} Sisa link dibiarkan di kotak, tekan Simpan batch lagi.`].join("\n\n"),
@@ -149,7 +168,9 @@ export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "
           return;
         }
         notes.push(chunks.length > 1 ? `Bagian ${i + 1}/${chunks.length}\n${data.text || "Selesai."}` : data.text || "Selesai.");
+        if (Number(data.created || 0) > 0) pendingDeploy = deferDeploy;
       }
+      await flushDeploy();
       setUploadNote(notes.join("\n\n"));
       setUploadText("");
     } finally {

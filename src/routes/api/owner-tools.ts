@@ -342,7 +342,7 @@ async function handleShare(body: { count?: number; category?: string; source?: s
   return json({ ok: true, count: take.length, reset: picked.reset, text });
 }
 
-async function handleUpload(body: { text?: string; category?: string; sites?: unknown }) {
+async function handleUpload(body: { text?: string; category?: string; sites?: unknown; deferDeploy?: unknown }) {
   const raw = String(body.text || "").trim();
   if (!raw) return json({ ok: false, error: "kosong" }, 400);
   const cat = String(body.category || "").trim();
@@ -361,6 +361,7 @@ async function handleUpload(body: { text?: string; category?: string; sites?: un
       lines.push(msg);
     },
     MAIN_KEYBOARD: {},
+    deferDeploy: body.deferDeploy === true,
   })) as { created?: { id?: string; title?: string }[] } | undefined;
   const { selectionFromHosts } = await import("@/lib/satelit/config");
   const selection = selectionFromHosts(body.sites);
@@ -391,7 +392,7 @@ async function handleUpload(body: { text?: string; category?: string; sites?: un
       lines.push("Video masuk, tetapi pengaturan situs gagal disimpan.");
     }
   }
-  return json({ ok: true, text: lines.filter(Boolean).join("\n\n") || "Selesai." });
+  return json({ ok: true, created: created.length, text: lines.filter(Boolean).join("\n\n") || "Selesai." });
 }
 
 async function handleSetPoster(body: { id?: string; url?: string }) {
@@ -1452,6 +1453,15 @@ export const Route = createFileRoute("/api/owner-tools")({
           }
         }
         if (body.action === "upload") return handleUpload(body);
+        if (body.action === "upload-deploy") {
+          const { deployNow } = await import("@/lib/bot/github.js");
+          try {
+            await deployNow(process.env, "chore: deploy batch upload panel");
+            return json({ ok: true });
+          } catch (e) {
+            return json({ ok: false, error: e instanceof Error ? e.message.slice(0, 200) : "deploy gagal" }, 502);
+          }
+        }
         if (body.action === "poster-fill") {
           try {
             return await handlePosterFill(body);

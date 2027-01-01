@@ -315,7 +315,7 @@ async function mapPool(items, limit, fn) {
  * When API returns thumb, save poster/thumbnail on record + merge data/latest-posters.json.
  * GitHub: one upsertVideosBatch per feed file.
  */
-export async function processUploadBatch({ token, chatId, text, env, tgSend, tgSendChunks, MAIN_KEYBOARD, groupVideyQueue = false }) {
+export async function processUploadBatch({ token, chatId, text, env, tgSend, tgSendChunks, MAIN_KEYBOARD, groupVideyQueue = false, deferDeploy = false }) {
   const parsedMsg = parseMessage(text);
   if (!parsedMsg.videos.length) {
     await tgSend(
@@ -740,6 +740,7 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
       const result = await upsertVideosBatch(env, fileName, items.map((it) => it.record), {
         posters: filePosters,
         ...(knownKeys ? { knownKeys } : {}),
+        ...(deferDeploy ? { skipCi: true } : {}),
       });
       if (result.ok && result.posters) {
         postersCommitted.added += result.posters.added;

@@ -6,7 +6,7 @@ import { chunkFileName, feedBase, indexFileName } from "../catalog/chunk-contrac
  * @typedef {{id?: string | number, embed?: string, direct?: string, video_url?: string}} VideoRecord
  * @typedef {Record<string, string>} Posters
  * @typedef {Map<string, VideoRecord[] | string[] | Posters>} StagedFiles
- * @typedef {{posters?: Posters}} BatchOptions
+ * @typedef {{posters?: Posters, knownKeys?: any, skipCi?: boolean}} BatchOptions
  * @typedef {{encoding?: string, content?: string, download_url?: string | null}} FileResponse
  */
 
@@ -589,7 +589,7 @@ async function upsertVideosBatchOnce(t, e, n, opts) {
       t,
       head,
       staged,
-      `bot: upload ${U.length} video${U.length === 1 ? "" : "s"} to ${p}${R ? ` (rotate ${R})` : ""}`,
+      `bot: upload ${U.length} video${U.length === 1 ? "" : "s"} to ${p}${R ? ` (rotate ${R})` : ""}${opts?.skipCi ? " [skip ci]" : ""}`,
     );
   } catch (a) {
     if (isConflict(a)) throw a;
@@ -773,4 +773,20 @@ export async function upsertVideosBatch(t, e, n, opts) {
   } finally {
     await releaseLock(lock);
   }
+}
+/**
+ * One deploy for a whole panel batch (Jan 1, 2027, CPU cost): the panel sends every part but the last
+ * with skipCi, so Workers Builds skips them; this empty commit (same tree) starts the one deploy when
+ * the last part itself committed nothing (all skipped/failed) or the batch stopped half-way.
+ * @param {GithubEnv} t
+ * @param {string} message
+ */
+export async function deployNow(t, message) {
+  const { branch: f } = G(t);
+  const head = await headCommit(t);
+  const cm = await ghJson(t, "POST", "/git/commits", { message, tree: head.tree, parents: [head.sha] });
+  if (!cm.ok || !cm.json?.sha) throw new Error(`GitHub commit ${cm.status}: ${cm.text.slice(0, 250)}`);
+  const up = await ghJson(t, "PATCH", `/git/refs/heads/${encodeURIComponent(f)}`, { sha: cm.json.sha, force: !1 });
+  if (!up.ok) throw new Error(`GitHub ref ${f} ${up.status}: ${up.text.slice(0, 250)}`);
+  return cm.json.sha;
 }
