@@ -251,7 +251,9 @@ async function handleBeacon(request: Request): Promise<Response> {
     return noStore(400);
   }
   if (rateLimited(clientIp(request))) return noStore(429);
-  if (!(await isPublicId(id))) return noStore(404);
+  // x-kdp-public: the front entry (scripts/cf-front.mjs) found this id's prebuilt page data and no owner
+  // hide/block since the build; it strips any visitor-sent copy, so the header cannot be forged.
+  if (request.headers.get("x-kdp-public") !== "1" && !(await isPublicId(id))) return noStore(404);
   const db = await logDb().catch(() => null);
   if (!db) return noStore(503);
   try {

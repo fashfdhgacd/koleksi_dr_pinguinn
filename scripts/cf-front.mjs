@@ -134,6 +134,41 @@ async function dispatchRebuild(env) {
   }).catch(() => undefined);
 }
 
+/**
+ * Visitor player beacons (POST /api/player-log, ~20 per 100 page views): the app checked that the video
+ * is public by building the whole catalog in each fresh isolate (~80 ms CPU per beacon). A video with a
+ * prebuilt /_s/detail JSON that the owner has not hidden since the build is public, so the front says so
+ * in x-kdp-public and the app skips that check. The header is always stripped from the visitor request
+ * first, so only this module can set it; anything unknown (no prebuilt file, KV down) leaves the app's
+ * own check in place.
+ */
+const PUBLIC_HINT = "x-kdp-public";
+const BEACON_ID = /^[A-Za-z0-9_-]{4,64}$/;
+async function withPublicHint(request, env, url) {
+  const headers = new Headers(request.headers);
+  headers.delete(PUBLIC_HINT);
+  if (request.method !== "POST" || url.pathname !== "/api/player-log" || request.headers.has("x-online-key")) {
+    return request.headers.has(PUBLIC_HINT) ? new Request(request, { headers }) : request;
+  }
+  const text = await request.text().catch(() => "");
+  let id = "";
+  try {
+    const body = JSON.parse(text);
+    id = typeof body?.id === "string" ? body.id : "";
+  } catch {
+    /* app answers 400 */
+  }
+  if (id && BEACON_ID.test(id) && env?.ASSETS?.fetch && !(await isHiddenNow(id, env))) {
+    try {
+      const res = await env.ASSETS.fetch(new Request(new URL(`/_s/detail/${id}.json`, url.origin).toString(), { method: "HEAD" }));
+      if (res.status === 200) headers.set(PUBLIC_HINT, "1");
+    } catch {
+      /* unknown: app checks */
+    }
+  }
+  return new Request(request.url, { method: request.method, headers, body: text, redirect: request.redirect });
+}
+
 export default {
   async fetch(request, env, context) {
     let url = null;
@@ -151,6 +186,7 @@ export default {
       }
     }
     const handler = await app();
+    if (url) request = await withPublicHint(request, env, url);
     const response = await handler.fetch(request, env, context);
     if (url && wantsRebuild(request, url) && response.ok && context?.waitUntil) {
       context.waitUntil(dispatchRebuild(env));
