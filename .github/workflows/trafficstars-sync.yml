@@ -3,7 +3,7 @@
 # scripts/sync-ad-revenue.mjs menulis public/data/ad-revenue.json (dibaca kartu "Pendapatan Real
 # 3 Pengiklan" di /pemilik) dan menjaga public/data/trafficstars.json (format lama).
 # Kalau satu jaringan gagal, data lama jaringan itu dipertahankan (stale: true).
-# Secret repo: TRAFFICSTARS_API_KEY, EXOCLICK_API_TOKEN, ADSTERRA_API_KEY.
+# Secret repo: TRAFFICSTARS_API_KEY, EXOCLICK_API_TOKEN, ADSTERRA_API_KEY (atau API_TOKEN_1 = token Adsterra).
 # File statis saja: tidak ada KV/Durable Objects baru.
 name: Ad revenue sync (3 jaringan)
 
@@ -34,7 +34,7 @@ jobs:
         env:
           TRAFFICSTARS_API_KEY: ${{ secrets.TRAFFICSTARS_API_KEY }}
           EXOCLICK_API_TOKEN: ${{ secrets.EXOCLICK_API_TOKEN }}
-          ADSTERRA_API_KEY: ${{ secrets.ADSTERRA_API_KEY }}
+          ADSTERRA_API_KEY: ${{ secrets.ADSTERRA_API_KEY || secrets.API_TOKEN_1 }}
         run: node scripts/sync-ad-revenue.mjs
 
       - name: Commit (only if changed)
