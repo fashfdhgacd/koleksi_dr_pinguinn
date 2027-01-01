@@ -365,25 +365,8 @@ async function main() {
     jsonJobs.push([`/api/data?type=detail&id=${e}&v=2`, `detail/${id}.json`]);
     jsonJobs.push([`/api/data?type=related&limit=12&id=${e}&v=2`, `related/${id}.json`]);
   }
-  const lists = [["latest", ""]];
-  try {
-    const cats = JSON.parse((await get("/api/data?type=categories&v=2")).body);
-    for (const c of [...(cats.categories || []), ...(cats.specials || [])]) if (c?.slug) lists.push(["category", c.slug]);
-  } catch {
-    /* categories list unavailable: only latest */
-  }
-  for (const [type, slug] of lists) {
-    const q = (page) => `/api/data?type=${type}&page=${page}&limit=30${slug ? `&category=${encodeURIComponent(slug)}` : ""}&v=2`;
-    const first = await get(q(1));
-    let total = 0;
-    try {
-      total = Number(JSON.parse(first.body).total) || 0;
-    } catch {
-      continue;
-    }
-    const pages = Math.min(400, Math.ceil(total / 30));
-    for (let page = 1; page <= pages; page++) jsonJobs.push([q(page), type === "latest" ? `latest/${page}.json` : `category/${slug}/${page}.json`]);
-  }
+  // Lists (latest, category pages) are server-rendered into the HTML above; /api/data only serves
+  // search, detail, related and categories, so only those are prebuilt.
   let ji = 0;
   async function jsonWorker() {
     while (ji < jsonJobs.length) {
