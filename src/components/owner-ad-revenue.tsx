@@ -41,7 +41,7 @@ type AdRevenue = {
 const ORDER: { key: string; label: string }[] = [
   { key: "trafficstars", label: "TrafficStars" },
   { key: "exoclick", label: "ExoClick" },
-  { key: "hilltopads", label: "HilltopAds" },
+  { key: "adsterra", label: "Adsterra" },
 ];
 
 const usd = (n: number | null | undefined) =>
@@ -139,7 +139,7 @@ export function OwnerAdRevenue({ reloadKey }: { reloadKey?: number }) {
             <Total label="Bulan ini (MTD)" v={c?.mtd_usd} rate={rate} />
           </div>
           <p className="mt-1.5 text-[12px] text-zinc-500">
-            Total TrafficStars + ExoClick + HilltopAds. Hari dihitung per hari UTC. Kurs Rp
+            Total TrafficStars + ExoClick + Adsterra. Hari dihitung per hari UTC. Kurs Rp
             {nf.format(rate)}/USD.
           </p>
 
