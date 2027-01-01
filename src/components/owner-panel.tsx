@@ -32,6 +32,7 @@ import { OwnerJustpaste } from "@/components/owner-justpaste";
 import { OwnerVideyUntitled } from "@/components/owner-videy-untitled";
 import { OwnerAntreanVidey } from "@/components/owner-antrean-videy";
 import { OwnerStatistik } from "@/components/owner-statistik";
+import { OwnerDomesticVids } from "@/components/owner-domesticvids";
 import { OwnerChart } from "@/components/owner-chart";
 import { HiddenListSection } from "@/components/owner-hidden-list";
 import { DetectorReviewSection } from "@/components/owner-detector-review";
@@ -643,6 +644,9 @@ export function OwnerDashboard() {
           {seen.statistik ? (
             <section className={show("statistik") + " flex-col gap-4"}>
               <OwnerStatistik secret={secret} />
+              <Collapse id="domesticvids" title="DomesticVids · situs kedua · pengunjung">
+                <OwnerDomesticVids secret={secret} />
+              </Collapse>
               {days.length ? (
                 <section className={glass + " p-4 sm:p-5"}>
                   <h2 className="text-[13px] uppercase tracking-[0.16em] text-zinc-400">Grafik kunjungan 14 hari (WIB)</h2>

@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { OwnerChart } from "@/components/owner-chart";
 import { OwnerStats14 } from "@/components/owner-stats14";
-import { OwnerDomesticVids } from "@/components/owner-domesticvids";
 import { fmt, deviceLabel, dayLabel, type OwnerStats, type DeviceKind, type DayRow } from "@/components/owner-dashboard-shared";
 
 type DeviceRow = { device: DeviceKind; views: number; pct: number };
@@ -23,25 +22,8 @@ export function OwnerAuthedBottom(props: {
   const { days, devices, stats, beforeFooter } = props;
   const deviceTotal = devices.reduce((sum, d) => sum + (Number(d.views) || 0), 0);
   const [open, setOpen] = useState(false);
-  const [dvOpen, setDvOpen] = useState(false);
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-[#111314]">
-        <button
-          type="button"
-          onClick={() => setDvOpen((v) => !v)}
-          aria-expanded={dvOpen}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-sm font-medium text-zinc-100 hover:bg-white/[0.02]"
-        >
-          DomesticVids · situs kedua · pengunjung
-          <span className="shrink-0 text-[13px] font-medium text-[#5eead4]">{dvOpen ? "Ciutkan" : "Buka"}</span>
-        </button>
-        {dvOpen ? (
-          <div className="border-t border-white/[0.06] p-2 sm:p-3">
-            <OwnerDomesticVids secret={props.secret} />
-          </div>
-        ) : null}
-      </div>
       <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-[#111314]">
         <button
           type="button"
