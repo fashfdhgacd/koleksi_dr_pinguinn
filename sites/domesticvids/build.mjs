@@ -31,6 +31,17 @@ const cleanTitle = (t) => String(t || "").replace(/\s*[-|–]\s*koleksidrpinguin
 const fmtDate = (d) => { const x = new Date(d + "T00:00:00Z"); return isNaN(x) ? "" : x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); };
 const fmtDur = (s) => { s = Math.round(Number(s) || 0); if (!s) return ""; const m = Math.floor(s / 60), r = s % 60; return `${m}:${String(r).padStart(2, "0")}`; };
 
+// The source's trailing episode/part number must survive translation (an early build cut "Episode 07" to "Episode 0").
+function keepNumber(src, en) {
+  const m = String(src).match(/(\d+)\s*$/);
+  if (!m) return en;
+  const n = String(Number(m[1]));
+  const e = String(en).trim();
+  const t = e.match(/(\d+)\s*$/);
+  if (t && String(Number(t[1])) === n) return e;
+  return `${t ? e.slice(0, t.index).trim() : e} ${n}`.replace(/\s+/g, " ").trim();
+}
+
 async function getJson(url) {
   try { const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { "user-agent": "domesticvids-build" } }); return r.ok ? await r.json() : null; } catch { return null; }
 }
@@ -56,7 +67,7 @@ async function translate(items, cache) {
   for (const v of items) if (cache[v.id] && cache[v.id].src === v.src) v.en = cache[v.id].en;
   if (!need.length) return 0;
   if (!token || !acct) { console.log(`[dv] no AI token, ${need.length} titles stay untranslated this build`); return 0; }
-  const sys = "You translate Indonesian/Malay adult video titles into short, natural English titles for an 18+ site. Keep names and numbers. Translate slang by meaning (tudung/jilbab=hijab, mly=Malaysian, tante=MILF, ojol=ride-hailing driver, colmek=masturbating, sange=horny, janda=widow, chindo=Chinese-Indonesian, tobrut=busty). Never mention teens, students, school, uniforms or age. Title Case. Reply with ONLY a JSON array of strings, same order and length as the input.";
+  const sys = "You translate Indonesian/Malay adult video titles into short, natural English titles for an 18+ site. Keep names and numbers. Translate slang by meaning (tudung/jilbab=hijab, mly=Malaysian, tante=MILF, ojol=ride-hailing driver, colmek=masturbating, sange=horny, janda=widow, chindo=Chinese-Indonesian, tobrut=busty). Never mention teens, students, school, uniforms or age. Keep each title under 80 characters and always keep the episode or part number at the end. Title Case. Reply with ONLY a JSON array of strings, same order and length as the input.";
   let done = 0;
   for (let i = 0; i < need.length && i < 900; i += 30) {
     const chunk = need.slice(i, i + 30);
@@ -70,7 +81,7 @@ async function translate(items, cache) {
       let arr = j?.result?.response;
       if (typeof arr === "string") { const m = arr.match(/\[[\s\S]*\]/); arr = m ? JSON.parse(m[0]) : null; }
       if (!Array.isArray(arr) || arr.length !== chunk.length) { console.log("[dv] AI batch skipped", r.status); continue; }
-      chunk.forEach((v, k) => { const en = String(arr[k] || "").replace(/\s+/g, " ").trim().slice(0, 90); if (en && !MINOR_RE.test(en)) { v.en = en; done++; } });
+      chunk.forEach((v, k) => { const en = String(arr[k] || "").replace(/\s+/g, " ").trim().slice(0, 140); if (en && !MINOR_RE.test(en)) { v.en = en; done++; } });
     } catch (e) { console.log("[dv] AI error", String(e?.message || e).slice(0, 120)); }
   }
   return done;
@@ -123,8 +134,8 @@ async function main() {
   }).filter((v) => !MINOR_RE.test(v.src));
 
   const n = await translate(items, cache);
-  for (const v of items) { if (!v.en) v.en = v.src; v.slug = `${slugify(v.en)}-${v.id.toLowerCase()}`; }
-  items.sort((a, b) => (b.date + b.upd).localeCompare(a.date + a.upd));
+  for (const v of items) { if (!v.en) v.en = v.src; v.en = keepNumber(v.src, v.en); v.slug = `${slugify(v.en)}-${v.id.toLowerCase()}`; }
+  items.sort((a, b) => b.date.localeCompare(a.date) || a.en.localeCompare(b.en, "en", { numeric: true }));
   console.log(`[dv] ${items.length} videos, ${n} newly translated`);
 
   fs.rmSync(OUT, { recursive: true, force: true });
