@@ -655,11 +655,23 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
     const act = uploadAction(catalogRaw, record, title, (t) => !hold && hardOk(t) && !resendMod.hide);
     if (act.action === "hold-again") {
       heldTotal += 1;
+      const seriesFrom =
+        !hold && String(resendMod.hide).startsWith("review-pending") && hardOk(title)
+          ? await seriesApprovedId(typedTitle || baseTitle)
+          : "";
       if (hold) {
         for (const l of holdReplyLines(act.draft.id, hold)) lines.push(l);
+      } else if (seriesFrom && (await approveSeriesEpisode(String(act.draft.id), title, seriesFrom))) {
+        heldTotal -= 1;
+        createdTotal += 1;
+        lines.push(`🧠 ${act.draft.id}: lolos otomatis, episode lain dari seri ini (${seriesFrom}) udah kamu setujui, jadi yang ini ikut tayang.`);
       } else {
         lines.push(`⛔ ${act.draft.id}: Masih ditahan, judul baru masih kena cek: ${moderationWord(resendMod)}.`);
-        lines.push("✏️ Ganti kata itu di /pemilik (Perlu dicek → Simpan judul) atau kirim ulang link-nya pakai judul lain. Judul yang lolos cek langsung tayang.");
+        lines.push(
+          String(resendMod.hide).startsWith("review-pending")
+            ? "✏️ Kalau pemerannya dewasa: Tayangkan di /pemilik (Perlu dicek). Cukup satu episode disetujui, episode lain dari seri yang sama ikut lolos otomatis."
+            : "✏️ Ganti kata itu di /pemilik (Perlu dicek → Simpan judul) atau kirim ulang link-nya pakai judul lain. Judul yang lolos cek langsung tayang.",
+        );
       }
       continue;
     }
