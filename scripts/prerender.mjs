@@ -17,9 +17,10 @@
  * the step is skipped.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cpus } from "node:os";
+import * as pc from "./prerender-cache.mjs";
 
 const root = process.cwd();
 const server = join(root, ".output/server");
@@ -34,7 +35,7 @@ const TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
 const WRANGLER = ["-y", "wrangler@4.177.0"];
 const UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 const ORIGIN_HOST = "koleksidrpinguin.com";
-const MAX_PAGES = 60000;
+const MAX_PAGES = Number(process.env.KDP_PRERENDER_MAX) || 60000;
 const started = Date.now();
 const log = (...a) => console.log(`[prerender ${((Date.now() - started) / 1000).toFixed(0)}s]`, ...a);
 
@@ -135,6 +136,66 @@ async function d1SeedSql() {
   }
   log(`D1 seed: ${likes.length} likes, ${guard.length} like-days, ${seq} view buckets`);
   return out.join("\n");
+}
+
+// ---------------------------------------------------------------- incremental cache (R2)
+const cacheDir = join(root, ".wrangler/prerender-cache");
+const cacheFile = join(root, ".wrangler/prerender-cache.tar.br");
+const r2Path = `/r2/buckets/${pc.BUCKET}/objects/${encodeURIComponent(pc.OBJECT_KEY)}`;
+
+/** Previous build's pages, or null (then everything is rendered, as before). Never throws. */
+// Local test hook: a cache file on disk instead of R2.
+const LOCAL_CACHE = process.env.KDP_PRERENDER_LOCAL_CACHE || "";
+
+async function restoreCache() {
+  if ((!TOKEN && !LOCAL_CACHE) || process.env.KDP_PRERENDER_FULL === "1") return null;
+  try {
+    if (LOCAL_CACHE) {
+      if (!existsSync(LOCAL_CACHE)) return null;
+      pc.unpackTo(LOCAL_CACHE, cacheDir);
+      const m = JSON.parse(readFileSync(join(cacheDir, "__manifest.json"), "utf8"));
+      return m && typeof m === "object" && m.pages && m.fp ? m : null;
+    }
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}${r2Path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    mkdirSync(dirname(cacheFile), { recursive: true });
+    writeFileSync(cacheFile, Buffer.from(await res.arrayBuffer()));
+    pc.unpackTo(cacheFile, cacheDir);
+    rmSync(cacheFile, { force: true });
+    const m = JSON.parse(readFileSync(join(cacheDir, "__manifest.json"), "utf8"));
+    return m && typeof m === "object" && m.pages && m.fp ? m : null;
+  } catch (e) {
+    log(`cache not used (${e?.message || e})`);
+    rmSync(cacheDir, { recursive: true, force: true });
+    return null;
+  }
+}
+
+async function saveCache(manifest, relFiles) {
+  if (!TOKEN && !LOCAL_CACHE) return;
+  try {
+    writeFileSync(join(out, "__manifest.json"), JSON.stringify(manifest));
+    const sz = pc.packDir(out, [...relFiles, "__manifest.json"], cacheFile);
+    rmSync(join(out, "__manifest.json"), { force: true });
+    if (LOCAL_CACHE) {
+      cpSync(cacheFile, LOCAL_CACHE);
+      rmSync(cacheFile, { force: true });
+      log(`cache saved locally: ${relFiles.length} files, ${(sz.packed / 1e6).toFixed(1)} MB`);
+      return;
+    }
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}${r2Path}`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/octet-stream" },
+      body: readFileSync(cacheFile),
+    });
+    rmSync(cacheFile, { force: true });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+    log(`cache saved: ${relFiles.length} files, ${(sz.packed / 1e6).toFixed(1)} MB (raw ${(sz.raw / 1e6).toFixed(0)} MB)`);
+  } catch (e) {
+    rmSync(join(out, "__manifest.json"), { force: true });
+    log(`cache not saved (${e?.message || e}); next build renders everything`);
+  }
 }
 
 // ---------------------------------------------------------------- local workers
@@ -247,6 +308,16 @@ async function main() {
   const seedSql = SEED_SQL ? readFileSync(SEED_SQL, "utf8") : await d1SeedSql();
   log(`KV seed: ${kvRows.length} keys`);
 
+  const code = pc.codeKey(root);
+  const global = pc.globalKey(kvRows);
+  const fp = pc.loadFingerprints(root, kvRows);
+  const prev = await restoreCache();
+  const mode = pc.decideMode({ manifest: prev, code, global, now: Date.now(), force: process.env.KDP_PRERENDER_FULL === "1" });
+  const dirty = mode.incremental ? pc.dirtyIds(prev.fp, fp) : new Set();
+  log(`mode: ${mode.why}${mode.incremental ? ` (${dirty.size} changed videos, ${Object.keys(prev.pages).length} cached pages)` : ""}`);
+  const newPages = {};
+  let reused = 0;
+
   writeConfig();
   rmSync(out, { recursive: true, force: true });
   rmSync(persist, { recursive: true, force: true });
@@ -333,6 +404,13 @@ async function main() {
     }
     void p;
   }
+  // Local test hook: render only the first N seed pages.
+  const seedLimit = Number(process.env.KDP_PRERENDER_SEED_LIMIT) || 0;
+  if (seedLimit && queue.length > seedLimit) {
+    queue.length = seedLimit;
+    seen.clear();
+    for (const q of queue) seen.add(q);
+  }
   log(`sitemaps: ${sitemaps.length}, seed pages: ${queue.length}`);
 
   const watchIds = new Set();
@@ -342,6 +420,28 @@ async function main() {
   async function pageWorker() {
     while (qi < queue.length && seen.size <= MAX_PAGES) {
       const path = queue[qi++];
+      const wid = pc.watchIdOf(path);
+      if (mode.incremental && wid) {
+        const entry = prev.pages[path];
+        const file = filePathFor(path);
+        const cached = file && join(cacheDir, file.slice(out.length + 1));
+        if (file && pc.canReuse(entry, wid, dirty) && existsSync(cached)) {
+          mkdirSync(dirname(file), { recursive: true });
+          copyFileSync(cached, file);
+          newPages[path] = entry;
+          written.html++;
+          reused++;
+          watchIds.add(wid);
+          for (const q of entry.links || []) {
+            if (!seen.has(q) && seen.size < MAX_PAGES) {
+              seen.add(q);
+              queue.push(q);
+            }
+          }
+          if (written.html % 2000 === 0) log(`${written.html} pages (${queue.length - qi} queued, ${reused} reused)`);
+          continue;
+        }
+      }
       let r;
       try {
         r = await get(path);
@@ -361,18 +461,28 @@ async function main() {
       written.html++;
       const w = path.match(WATCH);
       if (w) watchIds.add(decodeURIComponent(w[1]));
+      const links = new Set();
       for (const m of r.body.matchAll(/href="([^"]+)"/g)) {
         const q = normPath(m[1].replace(/&amp;/g, "&"));
+        if (q) links.add(q);
         if (q && !seen.has(q) && seen.size < MAX_PAGES) {
           seen.add(q);
           queue.push(q);
         }
       }
+      if (wid) {
+        const refs = new Set();
+        for (const q of links) {
+          const id = pc.watchIdOf(q);
+          if (id && id !== wid) refs.add(id);
+        }
+        newPages[path] = { refs: [...refs], links: [...links] };
+      }
       if (written.html % 2000 === 0) log(`${written.html} pages (${queue.length - qi} queued)`);
     }
   }
   await Promise.all(Array.from({ length: conc }, pageWorker));
-  log(`pages done: ${written.html} written, ${written.skipped} skipped, ${written.failed} failed`);
+  log(`pages done: ${written.html} written (${reused} reused from cache), ${written.skipped} skipped, ${written.failed} failed`);
 
   // Catalog JSON the browser asks for (catalogPath in src/lib/catalog/client.ts).
   const jsonJobs = [["/api/data?type=categories&v=2", "categories.json"]];
@@ -384,9 +494,25 @@ async function main() {
   // Lists (latest, category pages) are server-rendered into the HTML above; /api/data only serves
   // search, detail, related and categories, so only those are prebuilt.
   let ji = 0;
+  let reusedJson = 0;
   async function jsonWorker() {
     while (ji < jsonJobs.length) {
       const [path, rel] = jsonJobs[ji++];
+      if (mode.incremental && (rel.startsWith("detail/") || rel.startsWith("related/"))) {
+        const id = rel.slice(rel.indexOf("/") + 1, -5);
+        const cached = join(cacheDir, "_s", rel);
+        if (!dirty.has(id) && existsSync(cached)) {
+          const body = readFileSync(cached, "utf8");
+          let ok = true;
+          for (const m of body.matchAll(/"id":"([^"]+)"/g)) if (dirty.has(m[1])) { ok = false; break; }
+          if (ok) {
+            save(join(out, "_s", rel), body);
+            written.json++;
+            reusedJson++;
+            continue;
+          }
+        }
+      }
       let r;
       try {
         r = await get(path);
@@ -405,7 +531,19 @@ async function main() {
   }
   await Promise.all(Array.from({ length: conc }, jsonWorker));
   for (const s of slots) killChild(s.child);
-  save(join(out, "_s", "build.json"), JSON.stringify({ at: new Date().toISOString(), ...written }));
+  log(`JSON: ${reusedJson} reused from cache`);
+  // Keep this build's watch pages + their JSON for the next build (skipped ones are simply not kept).
+  const keep = [];
+  for (const p of Object.keys(newPages)) {
+    const f = filePathFor(p);
+    if (f && existsSync(f)) keep.push(f.slice(out.length + 1));
+  }
+  for (const id of watchIds) for (const k of ["detail", "related"]) if (existsSync(join(out, "_s", k, `${id}.json`))) keep.push(`_s/${k}/${id}.json`);
+  // A broken run (nothing written, or many failures) must not replace a good cache: keep the old one.
+  if (!written.html || written.failed > Math.max(50, written.html * 0.02)) log(`cache not saved (html ${written.html}, failed ${written.failed}); the previous cache stays`);
+  else await saveCache({ v: pc.CACHE_VERSION, code, global, fullAt: mode.incremental ? prev.fullAt : Date.now(), fp, pages: newPages }, keep);
+  rmSync(cacheDir, { recursive: true, force: true });
+  save(join(out, "_s", "build.json"), JSON.stringify({ at: new Date().toISOString(), mode: mode.why, reused, reusedJson, ...written }));
   cpSync(out, pub, { recursive: true });
   rmSync(out, { recursive: true, force: true });
   log(`done: ${written.html} pages, ${written.json} JSON, ${written.skipped} skipped, ${written.failed} failed`);

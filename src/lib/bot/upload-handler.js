@@ -1,5 +1,5 @@
 import { enqueuePanelGroup } from "./videy-queue.js";
-import { parseMessage, detectCategory, cleanTitle, brandTitle, urlHash } from "@/lib/bot/parse.js";
+import { parseMessage, detectCategory, cleanTitle, brandTitle, urlHash, normalizeEpisodeWord } from "@/lib/bot/parse.js";
 import { coverageLines, reconcileLine } from "./upload-coverage.js";
 import { toRecord } from "@/lib/bot/store.js";
 import {
@@ -587,7 +587,7 @@ export async function processUploadBatch({ token, chatId, text, env, tgSend, tgS
     }
     // Judul dasar (branding situs lain + pinguin lama sudah dibuang) untuk kategori & filter minor;
     // yang disimpan/ditampilkan: judul dasar + tepat satu " - koleksidrpinguin.com" (keputusan pemilik).
-    const baseTitle = cleanTitle(meta.title || `Video ${video.id}`);
+    const baseTitle = normalizeEpisodeWord(cleanTitle(meta.title || `Video ${video.id}`));
     const title = brandTitle(baseTitle === "Video" ? `Video ${video.id}` : baseTitle);
     // A specific category from the message wins; a generic one ("amatir"/"umum"/"lainnya",
     // e.g. pasted from the source page) only applies when title detection finds nothing better.

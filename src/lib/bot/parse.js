@@ -77,6 +77,14 @@ export function brandTitle(raw = "") {
   return brandUploadTitle(raw);
 }
 
+/**
+ * One episode style for every upload (owner, Jan 2, 2027): "Episode 01", "episode 1", "EP 3", "Eps.02"
+ * all become "Episod 1" (Malay, like the titles), so a series reads and sorts the same everywhere.
+ */
+export function normalizeEpisodeWord(raw = "") {
+  return String(raw).replace(/\b(?:episode|episod|eps?)\.?\s*[-#:]?\s*0*(\d{1,4})\b/gi, (_m, n) => `Episod ${Number(n)}`);
+}
+
 export function extractUrls(text = "") {
   const found = String(text).match(/https?:\/\/[^\s<>"']+/gi) || [];
   return found.map((u) => u.replace(/[),.;]+$/g, ""));
