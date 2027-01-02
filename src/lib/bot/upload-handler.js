@@ -79,11 +79,20 @@ function hardOk(t) {
 }
 
 /** Raw catalog items (hidden ones included) to find held drafts on a resend; [] when unavailable. */
+/**
+ * The bundled catalog as a plain merged list (hidden items included), for dedupe and numbering.
+ * Jan 2, 2027: this used loadItemsRaw(), which on a cold isolate builds every catalog index
+ * (~3 s locally, far more on Workers). Since the static pages went live the Worker rarely has that
+ * cache warm, so /pemilik batches of 15 links hit the 15 s CPU limit (exceededResources, HTTP 503).
+ * assembleLocal() is only the merge of the bundled JSON (~0.1 s); upload only needs ids and titles.
+ */
+let liteCatalog = null;
 async function rawCatalogItems() {
+  if (liteCatalog) return liteCatalog;
   try {
-    const { loadItemsRaw } = await import("@/lib/catalog/local-cache");
-    const cache = await loadItemsRaw();
-    return cache.raw || cache.items || [];
+    const { assembleLocal } = await import("@/lib/catalog/local-cache");
+    liteCatalog = assembleLocal().items || [];
+    return liteCatalog;
   } catch {
     return [];
   }
@@ -152,10 +161,8 @@ function drpNumberedTitle(n) {
 /** Highest N already used by "Koleksi Dr. Pinguin Bokep N" titles in the (deployed) catalog. */
 async function drpTitleMax() {
   try {
-    const { loadItems } = await import("@/lib/catalog/local-cache");
-    const bag = await loadItems();
     let max = 0;
-    for (const it of bag.raw || bag.items || []) {
+    for (const it of await rawCatalogItems()) {
       const m = String(it?.title || "").match(DRP_NUMBERED_RE);
       if (m) max = Math.max(max, Number(m[1]) || 0);
     }
@@ -247,12 +254,8 @@ function videyAutoTitle(n) {
 /** Videy videos already in the catalog, for the next auto-title number. */
 async function videyCount() {
   try {
-    const [{ loadItems }, { isVidey }] = await Promise.all([
-      import("@/lib/catalog/local-cache"),
-      import("@/lib/catalog/local-shared"),
-    ]);
-    const bag = await loadItems();
-    const list = bag.raw || bag.items || [];
+    const { isVidey } = await import("@/lib/catalog/local-shared");
+    const list = await rawCatalogItems();
     let n = 0;
     for (const it of list) if (isVidey(it)) n++;
     return n;
@@ -285,9 +288,7 @@ async function reserveVideyNumbers(count) {
 /** Ids already in the (deployed) catalog, lowercased. */
 async function catalogIds() {
   try {
-    const { loadItems } = await import("@/lib/catalog/local-cache");
-    const bag = await loadItems();
-    return new Set((bag.raw || bag.items || []).map((it) => String(it?.id || "").toLowerCase()));
+    return new Set((await rawCatalogItems()).map((it) => String(it?.id || "").toLowerCase()));
   } catch {
     return new Set();
   }
