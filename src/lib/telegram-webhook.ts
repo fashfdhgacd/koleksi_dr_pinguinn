@@ -21,8 +21,6 @@ export const WEBHOOK_URL = `https://koleksidrpinguin.com${WEBHOOK_PATH}`;
 const OUR_HOSTS = new Set([
   "koleksidrpinguin.com",
   "www.koleksidrpinguin.com",
-  "koleksidrpinguin.site",
-  "www.koleksidrpinguin.site",
   "koleksi-dr-pinguinn.readmi559.workers.dev",
 ]);
 

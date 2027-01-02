@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const OUT = path.join(ROOT, "dist-dv");
-const SITE = (process.env.DV_SITE || "https://domesticvids.pages.dev").replace(/\/$/, "");
+const SITE = (process.env.DV_SITE || "https://koleksidrpinguin.site").replace(/\/$/, "");
 const SINCE = "2026-12-01";
 const SOURCES = new Set(["IndoAV", "Userbokep", "Vidara", "Byse"]);
 const HOST_RE = /indoav|userbokep|vidara|bysejikuar|byse/i;

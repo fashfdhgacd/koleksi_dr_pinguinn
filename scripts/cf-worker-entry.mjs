@@ -641,7 +641,7 @@ async function ownerDvStats(request, env) {
   const rows = (list, key) => (list || []).map((x) => ({ key: x.dimensions?.[key] ?? "", visits: x.sum?.visits || 0, views: x.count || 0 }));
   const data = {
     ok: true,
-    site: "https://domesticvids.pages.dev",
+    site: "https://koleksidrpinguin.site",
     at: new Date().toISOString(),
     days: rows(acc.days, "date"),
     refs: rows(acc.refs, "refererHost"),

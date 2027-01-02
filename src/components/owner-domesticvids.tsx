@@ -12,7 +12,7 @@ import { fmt } from "@/components/owner-dashboard-shared";
 type Row = { key: string; visits: number; views: number };
 type Data = { ok: boolean; site?: string; at?: string; days?: Row[]; refs?: Row[]; countries?: Row[]; pages?: Row[]; error?: string; hint?: string };
 
-const SITE = "https://domesticvids.pages.dev";
+const SITE = "https://koleksidrpinguin.site";
 
 function Box(props: { title: string; children: React.ReactNode }) {
   return (
@@ -72,7 +72,7 @@ export function OwnerDomesticVids(props: { secret: string }) {
       <Box title="Situs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <a href={SITE} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[#5eead4] underline-offset-2 hover:underline">
-            domesticvids.pages.dev ↗
+            koleksidrpinguin.site ↗
           </a>
           <button type="button" onClick={() => setNonce((n) => n + 1)} className="rounded-md border border-white/10 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/[0.04]">
             Muat ulang
