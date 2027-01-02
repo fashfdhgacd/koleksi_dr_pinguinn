@@ -280,6 +280,12 @@ export async function withVideyViews<T extends { id: string; creator?: string | 
   );
 }
 
+/** Exact all-time own pageviews of one video (watch page shows it live; static pages carry a rounded copy). */
+export async function siteViewCount(id: string): Promise<number> {
+  const views = await siteViews("all").catch(() => ({}) as LikeMap);
+  return Math.max(0, Number(views[id]) || 0);
+}
+
 type Ranked = { item: RawItem; score: number };
 const listMemo = new Map<string, { at: number; src: unknown; list: Ranked[] }>();
 

@@ -39,8 +39,11 @@ export function WatchStats({
   views,
   durationLabel,
   sourceLikes,
+  ownViews = false,
 }: {
   id: string;
+  /** Views are our own pageviews (not source folder stats): fetch the exact live number. */
+  ownViews?: boolean;
   views?: number | null;
   durationLabel?: string | null;
   sourceLikes?: number | null;
@@ -48,6 +51,7 @@ export function WatchStats({
   const localText = usePublicText();
   const base = typeof sourceLikes === "number" && sourceLikes > 0 ? sourceLikes : 0;
   const [ours, setOurs] = useState(0);
+  const [liveViews, setLiveViews] = useState<number | null>(null);
   const [liked, setLiked] = useState(false);
   const [pop, setPop] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,9 +61,11 @@ export function WatchStats({
     const local = readLocal(id);
     setLiked(Boolean(local?.liked));
     setOurs(local?.count ?? 0);
-    fetch(`/api/like?id=${encodeURIComponent(id)}`, { headers: { accept: "application/json" } })
+    setLiveViews(null);
+    fetch(`/api/like?id=${encodeURIComponent(id)}${ownViews ? "&own=1" : ""}`, { headers: { accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { count?: number } | null) => {
+      .then((d: { count?: number; views?: number } | null) => {
+        if (alive && d && typeof d.views === "number" && d.views >= 0) setLiveViews(d.views);
         if (!alive || !d || typeof d.count !== "number") return;
         // Edge GET may be ~15s stale right after our own POST; never show less than we know.
         const known = readLocal(id);
@@ -69,7 +75,7 @@ export function WatchStats({
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, ownViews]);
 
   async function toggle() {
     if (busy) return;
@@ -103,16 +109,19 @@ export function WatchStats({
     }
   }
 
-  const showViews = typeof views === "number" && views > 0;
+  // Static pages carry a rounded view count (so their HTML does not change on every view); the exact
+  // live number replaces it once /api/like answers.
+  const shownViews = liveViews !== null ? Math.max(liveViews, 0) : views;
+  const showViews = typeof shownViews === "number" && shownViews > 0;
   const showDuration = Boolean(durationLabel && durationLabel !== "\u2014");
   const total = base + ours;
 
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 normal-case tracking-normal tabular-nums">
       {showViews ? (
-        <span className="inline-flex items-center gap-1" aria-label={`${views} ${localText("kali ditonton")}`}>
+        <span className="inline-flex items-center gap-1" aria-label={`${shownViews} ${localText("kali ditonton")}`}>
           <Eye className="size-3.5" aria-hidden="true" />
-          {compactNumber(views as number)}
+          {compactNumber(shownViews as number)}
         </span>
       ) : null}
       {showDuration ? (

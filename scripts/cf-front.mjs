@@ -148,7 +148,7 @@ async function dispatchRebuild(env) {
 }
 
 /**
- * Visitor player beacons (POST /api/player-log, ~20 per 100 page views): the app checked that the video
+ * Visitor player beacons (POST /api/player-log) and the watch page like counter (GET /api/like): the app checked that the video
  * is public by building the whole catalog in each fresh isolate (~80 ms CPU per beacon). A video with a
  * prebuilt /_s/detail JSON that the owner has not hidden since the build is public, so the front says so
  * in x-kdp-public and the app skips that check. The header is always stripped from the visitor request
@@ -157,12 +157,26 @@ async function dispatchRebuild(env) {
  */
 const PUBLIC_HINT = "x-kdp-public";
 const BEACON_ID = /^[A-Za-z0-9_-]{4,64}$/;
+async function hintIfPublic(id, env, url, headers) {
+  if (!id || !BEACON_ID.test(id) || !env?.ASSETS?.fetch || (await isHiddenNow(id, env))) return;
+  try {
+    const res = await env.ASSETS.fetch(new Request(new URL(`/_s/detail/${id}.json`, url.origin).toString(), { method: "HEAD" }));
+    if (res.status === 200) headers.set(PUBLIC_HINT, "1");
+  } catch {
+    /* unknown: app checks */
+  }
+}
 async function withPublicHint(request, env, url) {
   const headers = new Headers(request.headers);
   headers.delete(PUBLIC_HINT);
-  if (request.method !== "POST" || url.pathname !== "/api/player-log" || request.headers.has("x-online-key")) {
-    return request.headers.has(PUBLIC_HINT) ? new Request(request, { headers }) : request;
+  const stripped = () => (request.headers.has(PUBLIC_HINT) ? new Request(request, { headers }) : request);
+  if (request.headers.has("x-online-key")) return stripped();
+  // Watch page like counter (GET /api/like?id=..., once per watch page view).
+  if (request.method === "GET" && url.pathname === "/api/like") {
+    await hintIfPublic(url.searchParams.get("id") || "", env, url, headers);
+    return new Request(request, { headers });
   }
+  if (request.method !== "POST" || url.pathname !== "/api/player-log") return stripped();
   const text = await request.text().catch(() => "");
   let id = "";
   try {
@@ -171,14 +185,7 @@ async function withPublicHint(request, env, url) {
   } catch {
     /* app answers 400 */
   }
-  if (id && BEACON_ID.test(id) && env?.ASSETS?.fetch && !(await isHiddenNow(id, env))) {
-    try {
-      const res = await env.ASSETS.fetch(new Request(new URL(`/_s/detail/${id}.json`, url.origin).toString(), { method: "HEAD" }));
-      if (res.status === 200) headers.set(PUBLIC_HINT, "1");
-    } catch {
-      /* unknown: app checks */
-    }
-  }
+  await hintIfPublic(id, env, url, headers);
   return new Request(request.url, { method: request.method, headers, body: text, redirect: request.redirect });
 }
 

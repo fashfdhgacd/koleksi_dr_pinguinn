@@ -180,9 +180,12 @@ export const Route = createFileRoute("/api/like")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const id = new URL(request.url).searchParams.get("id");
+        const qs = new URL(request.url).searchParams;
+        const id = qs.get("id");
         if (!validLikeId(id)) return Response.json({ ok: false, error: "bad id" }, { status: 400 });
-        if (!(await isLikeableId(id))) {
+        // x-kdp-public: set only by the front entry (scripts/cf-front.mjs) after finding the prebuilt page
+        // data and no owner hide; visitor copies are stripped there. Skips the catalog build per isolate.
+        if (request.headers.get("x-kdp-public") !== "1" && !(await isLikeableId(id))) {
           return Response.json(
             { ok: false, error: "not_found" },
             { status: 404, headers: { "cache-control": "public, max-age=300" } },
@@ -190,8 +193,15 @@ export const Route = createFileRoute("/api/like")({
         }
         const db = await likesDb().catch(() => null);
         const count = db ? await readCount(db, id).catch(() => 0) : 0;
+        // own=1: the page shows our own pageviews for this video; give the exact number (the static
+        // page carries a rounded copy so its HTML does not change on every view).
+        let views: number | undefined;
+        if (qs.get("own") === "1") {
+          const { siteViewCount } = await import("@/lib/catalog/ranking-list");
+          views = await siteViewCount(id).catch(() => undefined);
+        }
         return Response.json(
-          { ok: Boolean(db), id, count },
+          { ok: Boolean(db), id, count, ...(views !== undefined ? { views } : {}) },
           { headers: { "cache-control": "public, max-age=15, s-maxage=15" } },
         );
       },
