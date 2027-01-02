@@ -152,6 +152,7 @@ async function main() {
     if (!k) return true;
     const a = twins.get(k);
     if (!a) { twins.set(k, v); return true; }
+    (a.twinIds ||= []).push(v.id);
     if (a.embed !== v.embed && a.alts.length < 2) a.alts.push(v.embed);
     if (!a.dur && v.dur) a.dur = v.dur;
     return false;
@@ -255,7 +256,12 @@ ${upNext.map((x, k) => `<a class="un" href="/v/${x.slug}/"><span class="utw"><im
     body: `<div class="bh"><h1>Saved</h1><p class="sub">Saved on this device only. No account needed.</p></div><div id="saved" class="grid2"></div><div id="saved-empty" class="empty" hidden><span class="lm big"></span><p>Nothing saved yet.</p><p class="sub">Tap the bookmark, or double-tap a video, and it shows up here.</p><a class="cta" href="/">Back to feed</a></div><div class="pad"></div>${nav("Saved")}`,
   }));
 
-  write("404.html", page({ title: "Not found – DomesticVids", desc: "Page not found.", canonical: "/404", cls: "browsepage", head: '<meta name="robots" content="noindex">', body: `<div class="bh"><h1>Not found</h1><p class="sub">This video may have been removed.</p></div><a class="cta" href="/">Back to feed</a>${nav("")}` }));
+  // Old links to a merged twin (same video on another server) land on 404: send them to the kept page.
+  const moved = {};
+  for (const v of items) { moved[v.id.toLowerCase()] = v.slug; for (const t of v.twinIds || []) moved[t.toLowerCase()] = v.slug; }
+  write("moved.json", JSON.stringify(moved));
+  const movedJs = `<script>(function(){var m=location.pathname.match(/^\\/v\\/.*-([a-z0-9]+)\\/?$/i);if(!m)return;fetch("/moved.json").then(function(r){return r.json()}).then(function(j){var s=j[m[1].toLowerCase()];if(s)location.replace("/v/"+s+"/")}).catch(function(){})})()</script>`;
+  write("404.html", page({ title: "Not found – DomesticVids", desc: "Page not found.", canonical: "/404", cls: "browsepage", head: '<meta name="robots" content="noindex">' + movedJs, body: `<div class="bh"><h1>Not found</h1><p class="sub">This video may have been removed.</p></div><a class="cta" href="/">Back to feed</a>${nav("")}` }));
 
   const urls = ["/", "/browse/", ...catList.map(([c]) => `/c/${catSlug(c)}/`), ...items.map((v) => `/v/${v.slug}/`)];
   write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("")}</urlset>`);
