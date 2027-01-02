@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: scheduled-deploy
@@ -31,13 +32,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 30
       - name: Deploy kalau commit terakhir masih [skip ci]
         run: |
           set -euo pipefail
           if [ "${{ github.event.inputs.mode }}" = "rebuild" ]; then
             sleep 300
             git pull --rebase --quiet
+            # Jan 2, 2027: beberapa edit pemilik bisa memicu 2 run; run kedua menunggu run pertama
+            # selesai lalu ikut commit -> 2 build paralel (~30 menit masing-masing). Kalau sudah ada
+            # commit bangun ulang SETELAH run ini dipicu, edit ini sudah ikut; tidak perlu build lagi.
+            requested="$(curl -fsS -H "authorization: Bearer ${{ github.token }}" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              | python3 -c 'import sys,json;print(json.load(sys.stdin)["created_at"])' || true)"
+            last_rebuild="$(git log -1 --format=%cI --grep='^chore: deploy terjadwal' || true)"
+            if [ -n "$requested" ] && [ -n "$last_rebuild" ] && \
+               [ "$(date -d "$last_rebuild" +%s)" -ge "$(date -d "$requested" +%s)" ]; then
+              echo "Bangun ulang sudah jalan setelah permintaan ini ($last_rebuild); lewati."
+              exit 0
+            fi
           else
           msg="$(git log -1 --format=%B)"
           if ! grep -qiE '\[(skip ci|ci skip)\]' <<<"$msg"; then
