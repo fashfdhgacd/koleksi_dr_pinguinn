@@ -522,6 +522,7 @@ export function WatchPage() {
                   views={item.views}
                   durationLabel={item.durationLabel}
                   sourceLikes={item.likes}
+                  ownViews={item.creator !== "IndoAV" && item.creator !== "UserBokep"}
                 />
               </span>
             </p>
