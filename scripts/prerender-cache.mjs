@@ -54,7 +54,9 @@ export function codeKey(root) {
 }
 
 /** KV keys that affect every page (hero, satellites, allowed hosts). Per-video and counter keys are not global. */
-export const GLOBAL_KV = ["owner:hero:v1", "owner:satelit:v1", "embed:allowed-hosts:v1", "kiriman:videy:v1"];
+// Only keys that change public pages. kiriman:videy:v1 (visitor submissions, private until approved)
+// changed on every submission and forced a full render each build (Jan 2, 2027), so it is left out.
+export const GLOBAL_KV = ["owner:hero:v1", "owner:satelit:v1", "embed:allowed-hosts:v1"];
 export const PER_VIDEO_KV = /^owner:(?:hide|edit|catalog-block|unhide|review-state|flag-review):/;
 
 export function globalKey(kvRows) {
