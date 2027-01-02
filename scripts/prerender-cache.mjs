@@ -15,8 +15,9 @@
  * Anything unexpected (no cache, download error, bad manifest) means a full render, exactly as before.
  */
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, statSync, createReadStream, createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
 import zlib from "node:zlib";
 
@@ -182,28 +183,40 @@ export function canReuse(entry, id, dirty) {
 }
 
 // ---------------------------------------------------------------- pack / unpack
-export function packDir(dir, relFiles, outFile) {
+/**
+ * Streams tar -> brotli -> file. A full site is ~2.9 GB of raw HTML/JSON (Jan 2, 2027), over Node's
+ * 2 GiB single-buffer limit, so nothing here may read the whole archive into memory.
+ */
+export async function packDir(dir, relFiles, outFile) {
   const list = join(dir, "..", "prerender-cache.list");
   writeFileSync(list, relFiles.join("\n"));
-  const tarFile = outFile + ".tar";
-  const r = spawnSync("tar", ["-cf", tarFile, "-C", dir, "-T", list], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
-  rmSync(list, { force: true });
-  if (r.status !== 0) throw new Error(`tar create failed: ${(r.stderr || "").slice(-300)}`);
-  const raw = readFileSync(tarFile);
-  rmSync(tarFile, { force: true });
-  const br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } });
-  writeFileSync(outFile, br);
-  return { raw: raw.length, packed: br.length };
+  let raw = 0;
+  try {
+    const tar = spawn("tar", ["-cf", "-", "-C", dir, "-T", list], { stdio: ["ignore", "pipe", "pipe"] });
+    let err = "";
+    tar.stderr.on("data", (d) => (err = (err + d).slice(-300)));
+    const done = new Promise((res) => tar.on("close", res));
+    tar.stdout.on("data", (d) => (raw += d.length));
+    const br = zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_LGWIN]: 24 } });
+    await pipeline(tar.stdout, br, createWriteStream(outFile));
+    const code = await done;
+    if (code !== 0) throw new Error(`tar create failed: ${err}`);
+  } finally {
+    rmSync(list, { force: true });
+  }
+  return { raw, packed: statSync(outFile).size };
 }
 
-export function unpackTo(file, dir) {
+export async function unpackTo(file, dir) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const tarFile = file + ".tar";
-  writeFileSync(tarFile, zlib.brotliDecompressSync(readFileSync(file)));
-  const r = spawnSync("tar", ["-xf", tarFile, "-C", dir], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
-  rmSync(tarFile, { force: true });
-  if (r.status !== 0) throw new Error(`tar extract failed: ${(r.stderr || "").slice(-300)}`);
+  const tar = spawn("tar", ["-xf", "-", "-C", dir], { stdio: ["pipe", "ignore", "pipe"] });
+  let err = "";
+  tar.stderr.on("data", (d) => (err = (err + d).slice(-300)));
+  const done = new Promise((res) => tar.on("close", res));
+  await pipeline(createReadStream(file), zlib.createBrotliDecompress(), tar.stdin);
+  const code = await done;
+  if (code !== 0) throw new Error(`tar extract failed: ${err}`);
 }
 
 export function fileSize(p) {

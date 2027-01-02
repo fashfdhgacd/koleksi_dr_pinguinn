@@ -152,7 +152,7 @@ async function restoreCache() {
   try {
     if (LOCAL_CACHE) {
       if (!existsSync(LOCAL_CACHE)) return null;
-      pc.unpackTo(LOCAL_CACHE, cacheDir);
+      await pc.unpackTo(LOCAL_CACHE, cacheDir);
       const m = JSON.parse(readFileSync(join(cacheDir, "__manifest.json"), "utf8"));
       return m && typeof m === "object" && m.pages && m.fp ? m : null;
     }
@@ -161,7 +161,7 @@ async function restoreCache() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     mkdirSync(dirname(cacheFile), { recursive: true });
     writeFileSync(cacheFile, Buffer.from(await res.arrayBuffer()));
-    pc.unpackTo(cacheFile, cacheDir);
+    await pc.unpackTo(cacheFile, cacheDir);
     rmSync(cacheFile, { force: true });
     const m = JSON.parse(readFileSync(join(cacheDir, "__manifest.json"), "utf8"));
     return m && typeof m === "object" && m.pages && m.fp ? m : null;
@@ -176,7 +176,7 @@ async function saveCache(manifest, relFiles) {
   if (!TOKEN && !LOCAL_CACHE) return;
   try {
     writeFileSync(join(out, "__manifest.json"), JSON.stringify(manifest));
-    const sz = pc.packDir(out, [...relFiles, "__manifest.json"], cacheFile);
+    const sz = await pc.packDir(out, [...relFiles, "__manifest.json"], cacheFile);
     rmSync(join(out, "__manifest.json"), { force: true });
     if (LOCAL_CACHE) {
       cpSync(cacheFile, LOCAL_CACHE);
