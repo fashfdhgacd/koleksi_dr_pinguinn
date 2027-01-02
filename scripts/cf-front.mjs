@@ -16,10 +16,19 @@
  * GitHub for a rebuild (the existing scheduled-deploy.yml, mode rebuild) so lists drop the video within
  * minutes. GitHub keeps at most one waiting run, so a burst of owner edits becomes one build.
  */
+// A promise started in one request cannot settle inside another on Workers: if the visitor who
+// triggered the first load leaves early, later awaits throw. Drop the shared promise and start again.
 let appPromise = null;
-function app() {
-  appPromise ??= import("./index.mjs").then((m) => m.default);
-  return appPromise;
+async function app() {
+  for (let attempt = 0; ; attempt++) {
+    const p = (appPromise ??= import("./index.mjs").then((m) => m.default));
+    try {
+      return await p;
+    } catch (err) {
+      if (appPromise === p) appPromise = null;
+      if (attempt >= 1) throw err;
+    }
+  }
 }
 
 /** Query parameters that never change the rendered page (tracking, cache busters). */
@@ -64,9 +73,13 @@ async function isHiddenNow(id, env) {
         hidden = { at: 0, ids: hidden.ids, loading: null };
         throw new Error("kv");
       });
+    const p = hidden.loading;
     try {
-      await hidden.loading;
+      await p;
     } catch {
+      // KV failure, or the load belonged to a request that already ended (its promise can never
+      // settle here): forget it so the next visitor starts a fresh read instead of waiting forever.
+      if (hidden.loading === p) hidden.loading = null;
       return true;
     }
   }
