@@ -260,7 +260,7 @@ ${upNext.map((x, k) => `<a class="un" href="/v/${x.slug}/"><span class="utw"><im
   const moved = {};
   for (const v of items) { moved[v.id.toLowerCase()] = v.slug; for (const t of v.twinIds || []) moved[t.toLowerCase()] = v.slug; }
   write("moved.json", JSON.stringify(moved));
-  const movedJs = `<script>(function(){var m=location.pathname.match(/^\\/v\\/.*-([a-z0-9]+)\\/?$/i);if(!m)return;fetch("/moved.json").then(function(r){return r.json()}).then(function(j){var s=j[m[1].toLowerCase()];if(s)location.replace("/v/"+s+"/")}).catch(function(){})})()</script>`;
+  const movedJs = `<script>(function(){var p=location.pathname.toLowerCase().replace(/\\/+$/,"");if(p.indexOf("/v/")!==0)return;fetch("/moved.json").then(function(r){return r.json()}).then(function(j){for(var k in j){if(p.slice(-k.length-1)==="-"+k){location.replace("/v/"+j[k]+"/");return}}}).catch(function(){})})()</script>`;
   write("404.html", page({ title: "Not found – DomesticVids", desc: "Page not found.", canonical: "/404", cls: "browsepage", head: '<meta name="robots" content="noindex">' + movedJs, body: `<div class="bh"><h1>Not found</h1><p class="sub">This video may have been removed.</p></div><a class="cta" href="/">Back to feed</a>${nav("")}` }));
 
   const urls = ["/", "/browse/", ...catList.map(([c]) => `/c/${catSlug(c)}/`), ...items.map((v) => `/v/${v.slug}/`)];
