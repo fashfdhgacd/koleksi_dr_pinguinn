@@ -321,9 +321,14 @@ async function main() {
     const r = await get(path);
     for (const m of r.body.matchAll(/<loc>([^<]+)<\/loc>/g)) {
       const q = normPath(m[1].replace(/&amp;/g, "&"));
-      if (q && !seen.has(q)) {
-        seen.add(q);
-        queue.push(q);
+      // Sitemaps list only the /ms copy of a watch page (Jan 2, 2027); the / and /en copies are still
+      // served to visitors, so build them too (otherwise they fall back to the app and cost CPU).
+      const family = q && /^\/ms\/watch\//.test(q) ? [q, q.slice(3), `/en${q.slice(3)}`] : [q];
+      for (const f of family) {
+        if (f && !seen.has(f)) {
+          seen.add(f);
+          queue.push(f);
+        }
       }
     }
     void p;

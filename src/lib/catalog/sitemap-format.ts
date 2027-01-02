@@ -116,14 +116,6 @@ function localizedImageBlock(
   ].join("\n");
 }
 
-function hreflangLinks(urls: { ms: string; id: string; en: string }): string {
-  return [
-    `    <xhtml:link rel="alternate" hreflang="ms" href="${escapeXml(urls.ms)}" />`,
-    `    <xhtml:link rel="alternate" hreflang="id" href="${escapeXml(urls.id)}" />`,
-    `    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(urls.en)}" />`,
-    `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(urls.ms)}" />`,
-  ].join("\n");
-}
 
 /**
  * Format 3 localized <url> entries (/ms, /, /en) for one watch item:
@@ -143,7 +135,7 @@ export function formatWatchUrlEntries(
     en: `${origin}/en${basePath}`,
   };
   const catLabel = sitemapTitleCase(synopsisCategoryLabel(item.category));
-  const primary = primaryVideoLocale(item.category);
+  const primary = "ms" as const; // Jan 2, 2027: /ms is the only indexed watch copy
   const { contentLoc, playerLoc } = sitemapVideoLocs({ direct: item.direct, embed: item.embed });
   const desc =
     humanSynopsis(
@@ -156,9 +148,7 @@ export function formatWatchUrlEntries(
       },
       primary,
     ) ||
-    (primary === "en"
-      ? `Watch ${title} in the ${catLabel} section. Adult 18+ catalog.`
-      : `Tonton ${title} dalam kategori ${catLabel}. Katalog dewasa 18+.`);
+    `Tonton ${title} dalam kategori ${catLabel}. Katalog dewasa 18+.`;
 
   const videoXml = formatVideoSitemapXml({
     title,
@@ -172,25 +162,17 @@ export function formatWatchUrlEntries(
     tags: videoSitemapTags({ category: item.category, title }),
   });
 
-  const alternates = hreflangLinks(urls);
-  const locales: readonly SynopsisLanguage[] = ["ms", "id", "en"];
-
-  return locales.map((lang) => {
-    const parts = [
-      `  <url>`,
-      `    <loc>${escapeXml(urls[lang])}</loc>`,
-    ];
-    if (item.lastmod) parts.push(`    <lastmod>${escapeXml(item.lastmod)}</lastmod>`);
-    parts.push(`    <changefreq>weekly</changefreq>`);
-    parts.push(`    <priority>${lang === primary ? "0.7" : "0.6"}</priority>`);
-    parts.push(alternates);
-    parts.push(localizedImageBlock(thumbUrl, title, catLabel, lang, item.duration));
-    if (lang === primary && videoXml) {
-      parts.push(videoXml);
-    }
-    parts.push(`  </url>`);
-    return parts.join("\n");
-  });
+  // Jan 2, 2027 (pemilik): only the /ms copy of a watch page goes to search engines. The / and /en
+  // copies stay open to visitors (meta robots noindex,follow) so three near-identical pages per video
+  // no longer compete with each other. scripts/prerender.mjs still builds all three from this /ms URL.
+  const parts = [`  <url>`, `    <loc>${escapeXml(urls.ms)}</loc>`];
+  if (item.lastmod) parts.push(`    <lastmod>${escapeXml(item.lastmod)}</lastmod>`);
+  parts.push(`    <changefreq>weekly</changefreq>`);
+  parts.push(`    <priority>0.7</priority>`);
+  parts.push(localizedImageBlock(thumbUrl, title, catLabel, "ms", item.duration));
+  if (videoXml) parts.push(videoXml);
+  parts.push(`  </url>`);
+  return [parts.join("\n")];
 }
 
 /**
@@ -203,7 +185,7 @@ export function formatImageSitemapXml(
   resolveThumb: (item: SitemapWatchItem) => string,
 ): string {
   const rows = items.map((item) => {
-    const primary = primaryVideoLocale(item.category);
+    const primary = "ms" as const; // Jan 2, 2027: /ms is the only indexed watch copy
     const title = sitemapTitleCase(item.title || "");
     const basePath = watchPath(item.id, title);
     const loc = `${origin}/${primary}${basePath}`;

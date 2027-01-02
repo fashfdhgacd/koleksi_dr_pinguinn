@@ -60,7 +60,8 @@ describe("2 & 3. Deduplicated localized video sitemap + image sitemap", () => {
       views: 1200,
     };
     const entries = formatWatchUrlEntries(malayItem, ORIGIN, `${ORIGIN}/og/vid123.jpg`);
-    assert.equal(entries.length, 3);
+    // Jan 2, 2027: only the /ms copy is listed (the / and /en copies are noindex).
+    assert.equal(entries.length, 1);
     const xml = entries.join("\n");
     // Exactly ONE <video:video> block across the 3 localized URLs (cuts 3x duplication by 66%)!
     assert.equal((xml.match(/<video:video>/g) || []).length, 1);
@@ -70,18 +71,12 @@ describe("2 & 3. Deduplicated localized video sitemap + image sitemap", () => {
     // <video:video> is on /ms/watch/..., NOT on /watch/... or /en/watch/...
     assert.match(entries[0], /<loc>https:\/\/koleksidrpinguin\.com\/ms\/watch\/vid123/);
     assert.match(entries[0], /<video:video>/);
-    assert.doesNotMatch(entries[1], /<video:video>/);
-    assert.doesNotMatch(entries[2], /<video:video>/);
     // Clean Title Case, family_friendly=no, hreflang alternates, localized <image:image>
     assert.match(entries[0], /<video:title>Awek Melayu Tudung Santai di Rumah<\/video:title>/);
     assert.match(entries[0], /<video:family_friendly>no<\/video:family_friendly>/);
-    assert.match(entries[0], /hreflang="ms"/);
-    assert.match(entries[0], /hreflang="id"/);
-    assert.match(entries[0], /hreflang="en"/);
-    assert.match(entries[0], /hreflang="x-default"/);
-    assert.equal((xml.match(/<image:image>/g) || []).length, 3);
+    assert.doesNotMatch(xml, /hreflang=/);
+    assert.equal((xml.match(/<image:image>/g) || []).length, 1);
     assert.match(entries[0], /Gambar Video Malaysia/);
-    assert.match(entries[2], /Video Thumbnail/);
 
     // Poster parser still extracts the video cleanly from the deduplicated sitemap!
     const parsed = parseWatchSitemap(`<urlset>${xml}</urlset>`);
@@ -97,7 +92,7 @@ describe("2 & 3. Deduplicated localized video sitemap + image sitemap", () => {
       (it) => `${ORIGIN}/og/${it.id}.jpg`,
     );
     assert.match(imgXml, /xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1"/);
-    assert.match(imgXml, /<loc>https:\/\/koleksidrpinguin\.com\/en\/watch\/x1/);
+    assert.match(imgXml, /<loc>https:\/\/koleksidrpinguin\.com\/ms\/watch\/x1/);
     assert.match(imgXml, /<image:loc>https:\/\/koleksidrpinguin\.com\/og\/x1\.jpg<\/image:loc>/);
     assert.doesNotMatch(imgXml, /andini[\W_]*permata/i);
     assert.equal(sitemapTitleCase("SSIS-842 drama di malam"), "SSIS-842 Drama di Malam");

@@ -50,6 +50,7 @@ export function LocaleHead() {
   const copy = listed ?? pageCopy(path, language, String(original ?? ""), params.get("q"), typeof routeDescription === "string" ? routeDescription : null);
   const codes = { ms: "ms_MY", id: "id_ID", en: "en_US" };
   const alternates = hreflangAlternates(base.pathname + base.search);
+  const noindexCopy = language !== "ms" && /^\/(?:watch|v)\//.test(path);
   return <>
     {tags.map(t => {
       if (t.tag === "link" && (t.attrs?.rel === "canonical" || t.attrs?.hrefLang || t.attrs?.hreflang)) return null;
@@ -61,6 +62,9 @@ export function LocaleHead() {
         }
       }
       if (copy && t.tag === "title") return <title key="title">{copy.title}</title>;
+      // Jan 2, 2027 (pemilik): only /ms watch pages are offered to search engines; / and /en copies stay
+      // open for visitors but are noindex (same video, near-identical page x3).
+      if (noindexCopy && t.tag === "meta" && t.attrs?.name === "robots") return <meta key="robots" name="robots" content="noindex,follow" />;
       if (t.tag === "meta") {
         const field = t.attrs?.property || t.attrs?.name;
         const content = field === "og:url" ? url : field === "og:locale" ? codes[language]
