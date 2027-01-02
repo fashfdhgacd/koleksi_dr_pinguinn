@@ -6,7 +6,7 @@ import { PushButton } from "@/components/video/push-button";
 /**
  * Ajakan untuk pengunjung yang balik lagi (beranda + kategori), dirender di bawah pager supaya tidak
  * menggeser grid/iklan (CLS). Semua murni klien (sessionStorage/localStorage), tanpa tulis server.
- * - Banner "Simpan alamat ini" (sekali, bisa ditutup) + alamat cadangan koleksidrpinguin.site.
+ * - Banner "Simpan alamat ini" (sekali, bisa ditutup). Jan 2, 2027: koleksidrpinguin.site sekarang DomesticVids, bukan cadangan.
  * - Mulai pageview ke-2 di sesi ini: tombol notifikasi (PushButton, tetap patuh flag tutupnya sendiri)
  *   dan "Pasang aplikasi".
  */
@@ -55,11 +55,7 @@ export function ReturnVisitor() {
       {bookmark ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-teal-400/30 bg-teal-400/[0.06] p-3 text-sm text-zinc-200">
           <p>
-            <strong className="text-teal-300">{localText("Simpan alamat ini:")}</strong> {localText("koleksidrpinguin.com. Tekan ☆ / Ctrl+D atau menu browser → Bookmark. Kalau susah dibuka, pakai alamat cadangan")}{" "}
-            <a href="https://koleksidrpinguin.site" className="text-teal-300 underline underline-offset-2">
-              koleksidrpinguin.site
-            </a>
-            .
+            <strong className="text-teal-300">{localText("Simpan alamat ini:")}</strong> {localText("koleksidrpinguin.com. Tekan ☆ / Ctrl+D atau menu browser → Bookmark.")}
           </p>
           <button
             type="button"

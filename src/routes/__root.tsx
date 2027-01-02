@@ -17,9 +17,7 @@ const CANONICAL_HOST = "koleksidrpinguin.com";
 function shouldRedirectHost(host: string) {
   const h = host.split(":")[0].toLowerCase();
   return (
-    h === `www.${CANONICAL_HOST}` ||
-    h === "koleksidrpinguin.site" ||
-    h === "www.koleksidrpinguin.site"
+    h === `www.${CANONICAL_HOST}`
   );
 }
 

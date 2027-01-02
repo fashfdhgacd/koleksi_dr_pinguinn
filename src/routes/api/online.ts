@@ -89,7 +89,7 @@ function allowOrigin(request: Request): string {
   }
   try {
     const h = new URL(origin).hostname.toLowerCase();
-    if (h === "koleksidrpinguin.com" || h === "www.koleksidrpinguin.com" || h === "koleksidrpinguin.site") {
+    if (h === "koleksidrpinguin.com" || h === "www.koleksidrpinguin.com") {
       return origin;
     }
   } catch {
