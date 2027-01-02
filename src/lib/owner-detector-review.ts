@@ -16,6 +16,7 @@ import {
   isLockedMinor,
   isPublicHidden,
   loadItemsRaw,
+  assembleLocal,
 } from "@/lib/catalog/local-cache";
 import { healDecisions, recordDecision, reviewGroup, triggerText } from "@/lib/owner-decisions.js";
 import {
@@ -54,6 +55,15 @@ function hardOk(t: string): boolean {
  *  - a title that still fails the hold/hard checks stays held ("title_needs_rename");
  *  - otherwise owner-hide off + Unhide, same stores as /pemilik Edit + Tayangkan.
  */
+let bundled: Map<string, AnyItem> | null = null;
+function bundledById(): Map<string, AnyItem> {
+  if (!bundled) {
+    bundled = new Map();
+    for (const it of assembleLocal().items as unknown as AnyItem[]) if (it?.id && !bundled.has(String(it.id))) bundled.set(String(it.id), it);
+  }
+  return bundled;
+}
+
 export async function publishHeldDraft(
   id: string,
   title: string,
@@ -76,8 +86,10 @@ export async function publishHeldDraft(
       hide0 ? Object.keys(hide0.ids) : null,
       withSavedEdit(edits0.ids, id, saved),
     );
-    const cache = (await loadItemsRaw()) as unknown as { raw?: AnyItem[]; items: AnyItem[] };
-    const held = (cache.raw || cache.items).find((x) => x?.id === id);
+    // Bundled record only (Jan 2, 2027): loadItemsRaw() here rebuilt every catalog index after each
+    // applyUnhidden, once per re-sent held draft, so a /pemilik batch of held episodes ran past the
+    // Worker's 15 s CPU limit (HTTP 503). The hidden reason lives on the bundled record itself.
+    const held = bundledById().get(id);
     const still = held ? hiddenReasonRaw(held as never) : "";
     if (isReviewPendingReason(still))
       return { ok: false, saved: true, error: "review_pending_needs_proof", reason: still };
