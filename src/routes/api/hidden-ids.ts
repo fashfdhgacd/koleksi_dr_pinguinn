@@ -9,6 +9,7 @@ import blockFile from "@/lib/catalog/catalog-blocklist.json";
 import { normalizeBlockState } from "@/lib/catalog/catalog-block.js";
 import { readCatalogBlockState } from "@/lib/catalog/catalog-block-store";
 import { readFlagReviewState } from "@/lib/catalog/flag-review-store";
+import { siteViewMaps } from "@/lib/catalog/ranking-list";
 
 /**
  * Publik, hanya id (tanpa judul/alasan/data review):
@@ -24,7 +25,7 @@ import { readFlagReviewState } from "@/lib/catalog/flag-review-store";
 export const Route = createFileRoute("/api/hidden-ids")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const ids = [...(await unpublishedIds())];
         let unhidden: string[] = [];
         try {
@@ -71,8 +72,18 @@ export const Route = createFileRoute("/api/hidden-ids")({
         } catch {
           /* file list still applies */
         }
+        // ?views=1 (DomesticVids build only): add our own pageview maps, read from the existing cache.
+        let views: { all: Record<string, number>; week: Record<string, number> } | undefined;
+        if (new URL(request.url).searchParams.get("views") === "1") {
+          try {
+            views = await siteViewMaps();
+          } catch {
+            views = undefined;
+          }
+        }
         return Response.json(
           {
+            ...(views ? { views } : {}),
             ids,
             unhidden,
             blocked: [...blocked],

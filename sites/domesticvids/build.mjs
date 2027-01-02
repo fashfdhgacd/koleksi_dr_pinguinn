@@ -120,10 +120,12 @@ function page({ title, desc, canonical, body, head = "", cls = "", scripts = [] 
 <body class="${cls}">${body}${gate}<script src="/app.js?v=${CSS_V}" defer></script>${scripts.join("")}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"095274fdf632445dbe844dc02db26e3e"}'></script></body></html>`;
 }
 
+function fmtViews(n) { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, "") + "K" : String(n); }
+
 function write(rel, content) { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content); }
 
 async function main() {
-  const [hidden, prevTitles] = await Promise.all([getJson("https://koleksidrpinguin.com/api/hidden-ids"), getJson(`${SITE}/titles-en.json`)]);
+  const [hidden, prevTitles] = await Promise.all([getJson("https://koleksidrpinguin.com/api/hidden-ids?views=1"), getJson(`${SITE}/titles-en.json`)]);
   const hiddenIds = new Set(hidden?.ids || []);
   const block = new Set(Object.keys(readJson(path.join(ROOT, "src/lib/catalog/catalog-blocklist.json"), {}).ids || {}));
   const dead = new Set(Object.keys(readJson(path.join(ROOT, "src/lib/catalog/dead-sources.json"), {}).gone || {}));
@@ -158,6 +160,10 @@ async function main() {
     return false;
   });
 
+  // Views come from the main site (same video ids): own pageviews, twins added together.
+  const VA = hidden?.views?.all || {}, VW = hidden?.views?.week || {};
+  for (const v of items) { const ids = [v.id, ...(v.twinIds || [])]; v.views = ids.reduce((t, i) => t + (Number(VA[i]) || 0), 0); v.week = ids.reduce((t, i) => t + (Number(VW[i]) || 0), 0); }
+  console.log(`[dv] views from main site: ${items.filter((v) => v.views > 0).length} videos have views`);
   const n = await translate(items, cache);
   for (const v of items) { if (!v.en) v.en = v.src; v.en = keepNumber(v.src, v.en); v.slug = `${slugify(v.en)}-${v.id.toLowerCase()}`; }
   items.sort((a, b) => b.date.localeCompare(a.date) || a.en.localeCompare(b.en, "en", { numeric: true }));
@@ -172,14 +178,14 @@ async function main() {
   for (const [id, t] of Object.entries(cache)) if (!titles[id]) titles[id] = t; // keep for re-appearing items
   write("titles-en.json", JSON.stringify(titles));
   for (const v of items) v.tags = tagsFor(v);
-  const mini = items.map((v) => ({ i: v.id, t: v.en, p: v.poster, g: v.tags, n: v.date, cn: catName(v.cat), cs: catSlug(v.cat), d: fmtDate(v.date).replace(/, \d{4}$/, ""), u: `/v/${v.slug}/`, l: fmtDur(v.dur) }));
+  const mini = items.map((v) => ({ i: v.id, t: v.en, p: v.poster, g: v.tags, n: v.date, cn: catName(v.cat), cs: catSlug(v.cat), d: fmtDate(v.date).replace(/, \d{4}$/, ""), u: `/v/${v.slug}/`, l: fmtDur(v.dur), v: v.views || 0, w: v.week || 0 }));
   write("feed.json", JSON.stringify(mini));
 
   const cats = {};
   for (const v of items) for (const t of v.tags) (cats[t] ||= []).push(v);
   for (const v of items) v.tags = v.tags.filter((t, k) => k === 0 || cats[t].length >= 3);
   const catList = Object.entries(cats).filter(([c, l]) => l.length >= 3 || items.some((v) => catName(v.cat) === c)).sort((a, b) => b[1].length - a[1].length);
-  const tabs = ["For you", "Latest", ...catList.slice(0, 8).map(([c]) => c)];
+  const tabs = ["For you", "Trending", "Latest", ...catList.slice(0, 8).map(([c]) => c)];
 
   // Feed (home)
   const first = mini.slice(0, 3);
@@ -189,9 +195,9 @@ async function main() {
     canonical: "/", cls: "feedpage",
     head: first[0] ? `<link rel="preload" as="image" href="${esc(first[0].p)}">` : "",
     body: `<div class="apph"><header class="fh"><a href="/" class="wm"><span class="lm"></span>Domestic<i>Vids</i></a><a href="/browse/" class="ib" aria-label="Search">${ICON.search}</a></header>
-<div class="tabs" id="tabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 2 ? t : catList[k - 2][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</div></div>
+<div class="tabs" id="tabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 3 ? t : catList[k - 3][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</div></div>
 <aside class="side"><a href="/" class="wm"><span class="lm"></span>Domestic<i>Vids</i></a><span class="b18">18+</span>
-<nav class="sidetabs" id="sidetabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 2 ? t : catList[k - 2][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</nav>
+<nav class="sidetabs" id="sidetabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 3 ? t : catList[k - 3][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</nav>
 <div class="sidelinks"><a href="/browse/">${ICON.grid}Browse all</a><a href="/saved/">${ICON.save}Saved</a></div>
 <div class="ptags"><div class="plbl">Popular tags</div>${catList.slice(8, 20).map(([c]) => `<a href="/c/${catSlug(c)}/">${esc(c)}</a>`).join("")}</div>
 <p class="keys">↑ ↓ or J K to move · Enter to watch</p></aside>
@@ -222,7 +228,7 @@ ${nav("Home")}`,
 <a href="/" class="dback">${ICON.back}Back to feed</a>
 <div class="pl" id="player" data-embed="${esc(v.embed)}"><img class="plbg" src="${esc(v.poster)}" alt="" decoding="async"><img class="plfg" src="${esc(v.poster)}" alt="" decoding="async"><button class="pb" id="play" aria-label="Play video">${ICON.play}</button>${v.dur ? `<span class="srv">${fmtDur(v.dur)}</span>` : ""}</div>
 ${v.alts.length ? `<div class="servers" id="servers"><span>Server</span>${[v.embed, ...v.alts].map((e, k) => `<button data-embed="${esc(e)}"${k === 0 ? ' class="on"' : ""}>${k + 1}</button>`).join("")}</div>` : ""}
-<div class="wb"><h1 class="wt">${esc(v.en)}</h1><div class="wm2">${esc(catName(v.cat))}${v.dur ? ` · ${fmtDur(v.dur)}` : ""} · ${fmtDate(v.date)}</div>
+<div class="wb"><h1 class="wt">${esc(v.en)}</h1><div class="wm2">${v.views ? `${fmtViews(v.views)} views · ` : ""}${esc(catName(v.cat))}${v.dur ? ` · ${fmtDur(v.dur)}` : ""} · ${fmtDate(v.date)}</div>
 <div class="chips">${v.tags.slice(0, 5).map((t) => `<a class="chip" href="/c/${catSlug(t)}/">${esc(t)}</a>`).join("")}</div>
 ${epRow}<div class="acts" data-id="${esc(v.id)}" data-title="${esc(v.en)}" data-poster="${esc(v.poster)}" data-url="/v/${v.slug}/"><button class="ac js-save">${ICON.save}<span>Save</span></button><button class="ac js-share">${ICON.share}<span>Share</span></button><a class="ac" href="/c/${catSlug(v.cat)}/">${ICON.grid}<span>Similar</span></a></div></div>
 <div class="upn"><div class="sh"><b>Up next</b><a href="/">Back to feed</a></div>

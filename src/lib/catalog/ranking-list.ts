@@ -262,6 +262,15 @@ async function siteViews(period: "week" | "month" | "all"): Promise<LikeMap> {
   return p;
 }
 
+/** All-time and last-7-day own pageview maps (same cache as above); DomesticVids reads them once per build. */
+export async function siteViewMaps(): Promise<{ all: LikeMap; week: LikeMap }> {
+  const [all, week] = await Promise.all([
+    siteViews("all").catch(() => ({}) as LikeMap),
+    siteViews("week").catch(() => ({}) as LikeMap),
+  ]);
+  return { all, week };
+}
+
 /**
  * View counts on cards: IndoAV and UserBokep keep their source counts; every other source (Videy,
  * Puterin/Jav, Streamtape, FC2, ...) shows our own /watch/<id> pageviews (D1 keeps 90 days, so "all"

@@ -22,7 +22,8 @@
   const isNew = (x) => x.n && Date.now() - Date.parse(x.n + "T00:00:00+07:00") < 2 * 864e5;
   let feedData = null;
   const loadFeed = async () => feedData || (feedData = await (await fetch("/feed.json")).json());
-  const card = (x) => `<a class="gc" href="${x.u}"><span class="gt"><img src="${esc(x.p)}" alt="" loading="lazy" decoding="async">${x.l ? `<em>${esc(x.l)}</em>` : ""}</span><b>${esc(x.t)}</b><small>${esc(x.cn || "")}${x.d ? ` · ${esc(x.d)}` : ""}</small></a>`;
+  const fv = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, "") + "K" : String(n); };
+  const card = (x) => `<a class="gc" href="${x.u}"><span class="gt"><img src="${esc(x.p)}" alt="" loading="lazy" decoding="async">${x.l ? `<em>${esc(x.l)}</em>` : ""}</span><b>${esc(x.t)}</b><small>${x.v ? `${fv(x.v)} views · ` : ""}${esc(x.cn || "")}${x.d ? ` · ${esc(x.d)}` : ""}</small></a>`;
 
   // Feed
   const feed = $("#feed");
@@ -31,7 +32,7 @@
     const seedShuffle = (arr) => { const a = arr.slice(); let s = Math.floor(Date.now() / 864e5) + (ls.get("dv-seed", 0) || 0); const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const slide = (x, k) => { const sv = isSaved(x.i); return `<section class="sl" data-i="${esc(x.i)}"><img class="bgb" src="${esc(x.p)}" alt="" ${k > 1 ? 'loading="lazy"' : ""} decoding="async"><div class="hsp"></div>
 <a class="media" href="${x.u}" aria-label="${esc(x.t)}"><span class="card"><img class="fg" src="${esc(x.p)}" alt="${esc(x.t)}" ${k > 1 ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async"><span class="prog"><i></i><i></i><i></i></span>${isNew(x) ? '<b class="badge">NEW</b>' : ""}${x.l ? `<em class="dur">${esc(x.l)}</em>` : ""}</span></a>
-<div class="info">${k === 0 && !ls.get("dv-swiped", false) ? '<div class="hint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>Swipe up for more</div>' : ""}<div class="itop"><div><div class="meta"><span>${esc(x.cn)}</span>${x.l ? `<span>·</span><span class="num">${esc(x.l)}</span>` : ""}${x.d ? `<span>·</span><span>${esc(x.d)}</span>` : ""}</div><a class="tt" href="${x.u}">${esc(x.t)}</a></div>
+<div class="info">${k === 0 && !ls.get("dv-swiped", false) ? '<div class="hint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>Swipe up for more</div>' : ""}<div class="itop"><div><div class="meta">${x.v ? `<span class="num">${fv(x.v)} views</span><span>·</span>` : ""}<span>${esc(x.cn)}</span>${x.l ? `<span>·</span><span class="num">${esc(x.l)}</span>` : ""}${x.d ? `<span>·</span><span>${esc(x.d)}</span>` : ""}</div><a class="tt" href="${x.u}">${esc(x.t)}</a></div>
 <div class="rail"><button class="rb js-fsave${sv ? " saved" : ""}" aria-label="Save"><span>${sv ? I.saved : I.save}</span></button><button class="rb js-fshare" aria-label="Share"><span>${I.share}</span></button><a class="rb" href="/c/${esc(x.cs)}/" aria-label="Similar videos"><span>${I.grid}</span></a></div></div>
 ${list[k + 1] ? `<button class="peek js-next"><img src="${esc(list[k + 1].p)}" alt="" loading="lazy">Next: <span>${esc(list[k + 1].t)}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>` : ""}<a class="watch${k === 0 ? " pulse" : ""}" href="${x.u}">${I.play}Watch full video${x.l ? `<em>· ${esc(x.l)}</em>` : ""}</a></div></section>`; };
     const more = () => { const part = list.slice(shown, shown + 8); if (!part.length) return; feed.insertAdjacentHTML("beforeend", part.map((x, j) => slide(x, shown + j)).join("")); shown += part.length; if (shown >= list.length) feed.insertAdjacentHTML("beforeend", `<section class="sl end"><div><div class="wm"><span class="lm"></span>Domestic<i>Vids</i></div><p>You've seen everything in this list.</p><a class="cta" href="/browse/">Browse categories</a></div></section>`); observe(); };
@@ -69,6 +70,7 @@ ${list[k + 1] ? `<button class="peek js-next"><img src="${esc(list[k + 1].p)}" a
     const build = (data) => {
       if (tab === "For you") { const newest = data.slice(0, 6); list = [...newest, ...seedShuffle(data.slice(6))]; }
       else if (tab === "Latest") list = data.slice();
+      else if (tab === "Trending") list = data.slice().sort((a, b) => (b.w || 0) - (a.w || 0) || (b.v || 0) - (a.v || 0));
       else list = data.filter((x) => (x.g || [x.cn]).includes(tab));
       feed.innerHTML = ""; shown = 0; feed.scrollTop = 0; more();
     };
