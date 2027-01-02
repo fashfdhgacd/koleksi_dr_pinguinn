@@ -138,12 +138,15 @@ async function dispatchRebuild(env) {
   const now = Date.now();
   if (now - lastDispatch < 60_000) return;
   lastDispatch = now;
+  await dispatchDeploy(env, "rebuild");
+}
+async function dispatchDeploy(env, mode) {
   const token = String(env?.GITHUB_TOKEN || env?.GH_TOKEN || "").replace(/^GH_TOKEN\s*=\s*/i, "").trim();
   if (!token) return;
   await fetch("https://api.github.com/repos/fashfdhgacd/koleksi_dr_pinguinn/actions/workflows/scheduled-deploy.yml/dispatches", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "koleksi-front-worker", "content-type": "application/json" },
-    body: JSON.stringify({ ref: "main", inputs: { mode: "rebuild" } }),
+    body: JSON.stringify({ ref: "main", inputs: { mode } }),
   }).catch(() => undefined);
 }
 
@@ -214,6 +217,13 @@ export default {
     return response;
   },
   async scheduled(event, env, context) {
+    // Backup for the 6-hourly page rebuild (Jan 2, 2027): uploads now wait for it ([skip ci]), and GitHub
+    // sometimes drops scheduled runs. This hourly cron (:07) asks for the same "auto" run at 05/11/17/23
+    // UTC; if GitHub's own run already deployed, the workflow sees nothing pending and stops.
+    const at = new Date(event?.scheduledTime || Date.now());
+    if ([5, 11, 17, 23].includes(at.getUTCHours()) && context?.waitUntil) {
+      context.waitUntil(dispatchDeploy(env, "auto"));
+    }
     const handler = await app();
     if (typeof handler.scheduled === "function") return handler.scheduled(event, env, context);
   },

@@ -114,7 +114,7 @@ export function OwnerTools({ secret, part = "main" }: { secret: string; part?: "
     // membuat Worker kehabisan memori (503 -> "Koneksi bermasalah"). Judul tetap ikut link-nya.
     const chunks = splitUploadText(text, UPLOAD_CHUNK_LINKS);
     setUploadBusy(true);
-    setUploadNote(chunks.length > 1 ? `Memproses ${chunks.length} bagian…` : "Memproses. Satu batch = satu deploy.");
+    setUploadNote(chunks.length > 1 ? `Memproses ${chunks.length} bagian…` : "Memproses. Video tayang di jadwal berikutnya (12.05/18.05/00.05/06.05 WIB).");
     const notes: string[] = [];
     // Satu batch = satu deploy (Jan 1, 2027, hemat CPU): bagian selain yang terakhir di-commit dengan
     // [skip ci]; kalau bagian terakhir tidak membuat apa-apa atau batch berhenti di tengah, deploy sekali.

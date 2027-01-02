@@ -1454,13 +1454,9 @@ export const Route = createFileRoute("/api/owner-tools")({
         }
         if (body.action === "upload") return handleUpload(body);
         if (body.action === "upload-deploy") {
-          const { deployNow } = await import("@/lib/bot/github.js");
-          try {
-            await deployNow(process.env, "chore: deploy batch upload panel");
-            return json({ ok: true });
-          } catch (e) {
-            return json({ ok: false, error: e instanceof Error ? e.message.slice(0, 200) : "deploy gagal" }, 502);
-          }
+          // Jan 2, 2027 (pemilik): upload dikumpulkan dan tayang di bangun ulang terjadwal
+          // (12.05 / 18.05 / 00.05 / 06.05 WIB), tidak deploy sendiri.
+          return json({ ok: true, deferred: true });
         }
         if (body.action === "poster-fill") {
           try {

@@ -589,7 +589,7 @@ async function upsertVideosBatchOnce(t, e, n, opts) {
       t,
       head,
       staged,
-      `bot: upload ${U.length} video${U.length === 1 ? "" : "s"} to ${p}${R ? ` (rotate ${R})` : ""}${opts?.skipCi ? " [skip ci]" : ""}`,
+      `bot: upload ${U.length} video${U.length === 1 ? "" : "s"} to ${p}${R ? ` (rotate ${R})` : ""} [skip ci]`, // Jan 2, 2027: every upload waits for the 6-hourly page rebuild (scheduled-deploy.yml)
     );
   } catch (a) {
     if (isConflict(a)) throw a;
