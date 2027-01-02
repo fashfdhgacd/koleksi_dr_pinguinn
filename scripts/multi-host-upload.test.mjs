@@ -91,3 +91,13 @@ test("daily host check flags a catalog drop or a dead domain, not a quiet host",
   // A host with no recent uploads (Lulu here) is not an alert on its own.
   assert.deepEqual(hostAlerts(sum, { DoodStream: 30, Byse: 30, LuluStream: 30 }, []), []);
 });
+
+test("normalizeEpisodeWord: every episode style becomes 'Episod N'", async () => {
+  const { normalizeEpisodeWord: n } = await import("../src/lib/bot/parse.js");
+  assert.equal(n("Ibu Dan Anak Lelaki Berzina Episode 10"), "Ibu Dan Anak Lelaki Berzina Episod 10");
+  assert.equal(n("Sistem skor Episode 05"), "Sistem skor Episod 5");
+  assert.equal(n("x episod 01"), "x Episod 1");
+  assert.equal(n("Kakak EP3"), "Kakak Episod 3");
+  assert.equal(n("Stepmom epic 2"), "Stepmom epic 2");
+  assert.equal(n("Deep 5"), "Deep 5");
+});
