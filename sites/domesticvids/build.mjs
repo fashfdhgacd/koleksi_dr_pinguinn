@@ -22,6 +22,17 @@ const CATS = {
   colmek: "Solo", selebgram: "Influencer", sepong: "Oral", kosan: "Boarding House", ojol: "Driver", live: "Live Show", "open-bo": "Escort",
 };
 const catName = (c) => CATS[c] || String(c || "Indonesian").replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+// Extra categories read from the title (Indonesian source + English), so one video can sit in several.
+const TAGS = [
+  ["Hijab", /hijab|jilbab|tudung|syumil|kerudung/], ["Chinese-Indo", /chindo/], ["Malay", /\bmalay|\bmly\b|melayu|malaysia|\bawek/],
+  ["MILF", /\bmilf|\btante|\bmother|\bmom\b|\bibunya\b/], ["Wife", /isteri|\bistri|\bwife|\bwives|binor/], ["Girlfriend", /\bpacar|girlfriend|\blover\b|kekasih/],
+  ["Solo", /colmek|masturbat|\bsolo\b/], ["Busty", /tobrut|busty|\btits\b|\bboobs/], ["Oral", /sepong|nyepong|blowjob|\bhisap|\boral\b/],
+  ["Threesome", /threesome|gangbang|\b3some/], ["Live Show", /\blive\b|siaran|\bbigo\b/], ["Video Call", /jarak jauh|long distance|\bvcs\b|video call/],
+  ["Car", /\bcar\b|\bmobil\b|\bkereta\b|\btruck|\btrak\b/], ["Outdoor", /outdoor|gunung|mountain|hutan|kebun|pantai|beach/], ["Bathroom", /\bmandi|bathroom|shower/],
+  ["Viral", /viral|tiktok/], ["Dirty Talk", /percakapan|dirty talk/], ["Western", /blonde|brunette|redhead|\bbbc\b/], ["Series", /episod|\bpart\s?\d|\bdrama\b/],
+  ["Creampie", /\bcrot\b|creampie|\bmani\b/], ["BBW", /\bbbw\b|gemuk|montok|\bpulen\b/], ["Influencer", /selebgram|tiktokers|influencer|\btalent\b/], ["Asian", /myanmar|\basia\b|\bthai\b|vietnam/],
+];
+const tagsFor = (v) => { const h = `${v.src} ${v.en}`.toLowerCase(); const out = [catName(v.cat)]; for (const [n, re] of TAGS) if (re.test(h) && !out.includes(n)) out.push(n); return out; };
 const catSlug = (c) => catName(c).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 const readJson = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
@@ -88,7 +99,7 @@ async function translate(items, cache) {
 }
 
 const CSS_V = Date.now().toString(36);
-const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@800&display=swap" rel="stylesheet">`;
+const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">`;
 const ICON = {
   save: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
   share: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v12M7 8l5-5 5 5"/></svg>',
@@ -100,12 +111,12 @@ const ICON = {
   chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>',
 };
 const nav = (on) => `<nav class="nav">${[["/", "home", "Home"], ["/browse/", "grid", "Browse"], ["/saved/", "save", "Saved"]].map(([h, i, l]) => `<a href="${h}" class="nv${on === l ? " on" : ""}">${ICON[i]}<span>${l}</span></a>`).join("")}</nav>`;
-const gate = `<div id="gate" hidden><div class="gbox"><div class="wm">domestic<i>.</i></div><h2>Adults only</h2><p>This site contains sexually explicit videos. By entering you confirm you are 18 or older and that viewing adult content is legal where you live.</p><button id="gate-ok">I am 18 or older, enter</button><a href="https://www.google.com" class="gno">Leave</a></div></div>`;
+const gate = `<div id="gate" hidden><div class="gbox"><div class="wm"><span class="lm"></span>Domestic<i>Vids</i></div><h2>Adults only <span class="b18">18+</span></h2><p>This site contains sexually explicit videos. By entering you confirm you are 18 or older and that viewing adult content is legal where you live.</p><button id="gate-ok">I am 18 or older, enter</button><a href="https://www.google.com" class="gno">Leave</a></div></div>`;
 function page({ title, desc, canonical, body, head = "", cls = "", scripts = [] }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${SITE}${canonical}"><meta name="rating" content="adult"><meta name="rating" content="RTA-5042-1996-1400-1577-RTA">
 <meta name="theme-color" content="#000"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${canonical}"><meta property="og:site_name" content="DomesticVids">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">${FONTS}<link rel="stylesheet" href="/app.css?v=${CSS_V}">${head}</head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/favicon.svg">${FONTS}<link rel="stylesheet" href="/app.css?v=${CSS_V}">${head}</head>
 <body class="${cls}">${body}${gate}<script src="/app.js?v=${CSS_V}" defer></script>${scripts.join("")}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"095274fdf632445dbe844dc02db26e3e"}'></script></body></html>`;
 }
 
@@ -133,6 +144,19 @@ async function main() {
     return { id: v.id, src, en: generic ? `Indonesian Amateur Video ${num}`.trim() : "", poster: v.poster || v.thumbnail, embed: v.embed, source: v.source, cat: v.category || "bokep", date: String(v.date).slice(0, 10), dur: v.duration || 0, upd: v.updated_at || v.date };
   }).filter((v) => !MINOR_RE.test(v.src));
 
+  // Same video uploaded to two hosts (owner keeps backups): show it once, extra hosts become "Server 2/3".
+  const twins = new Map();
+  items = items.filter((v) => {
+    const k = v.src.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    v.alts = [];
+    if (!k) return true;
+    const a = twins.get(k);
+    if (!a) { twins.set(k, v); return true; }
+    if (a.embed !== v.embed && a.alts.length < 2) a.alts.push(v.embed);
+    if (!a.dur && v.dur) a.dur = v.dur;
+    return false;
+  });
+
   const n = await translate(items, cache);
   for (const v of items) { if (!v.en) v.en = v.src; v.en = keepNumber(v.src, v.en); v.slug = `${slugify(v.en)}-${v.id.toLowerCase()}`; }
   items.sort((a, b) => b.date.localeCompare(a.date) || a.en.localeCompare(b.en, "en", { numeric: true }));
@@ -140,19 +164,21 @@ async function main() {
 
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
-  for (const f of ["app.css", "app.js", "favicon.svg"]) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f));
+  for (const f of ["app.css", "app.js", "favicon.svg", "manifest.webmanifest"]) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f));
 
   const titles = {};
   for (const v of items) titles[v.id] = { src: v.src, en: v.en };
   for (const [id, t] of Object.entries(cache)) if (!titles[id]) titles[id] = t; // keep for re-appearing items
   write("titles-en.json", JSON.stringify(titles));
-  const mini = items.map((v) => ({ i: v.id, t: v.en, p: v.poster, s: v.source, c: v.cat, cn: catName(v.cat), cs: catSlug(v.cat), d: fmtDate(v.date).replace(/, \d{4}$/, ""), u: `/v/${v.slug}/`, l: fmtDur(v.dur) }));
+  for (const v of items) v.tags = tagsFor(v);
+  const mini = items.map((v) => ({ i: v.id, t: v.en, p: v.poster, g: v.tags, n: v.date, cn: catName(v.cat), cs: catSlug(v.cat), d: fmtDate(v.date).replace(/, \d{4}$/, ""), u: `/v/${v.slug}/`, l: fmtDur(v.dur) }));
   write("feed.json", JSON.stringify(mini));
 
   const cats = {};
-  for (const v of items) (cats[v.cat] ||= []).push(v);
-  const catList = Object.entries(cats).sort((a, b) => b[1].length - a[1].length);
-  const tabs = ["For you", "Latest", ...catList.slice(0, 5).map(([c]) => catName(c))];
+  for (const v of items) for (const t of v.tags) (cats[t] ||= []).push(v);
+  for (const v of items) v.tags = v.tags.filter((t, k) => k === 0 || cats[t].length >= 3);
+  const catList = Object.entries(cats).filter(([c, l]) => l.length >= 3 || items.some((v) => catName(v.cat) === c)).sort((a, b) => b[1].length - a[1].length);
+  const tabs = ["For you", "Latest", ...catList.slice(0, 8).map(([c]) => c)];
 
   // Feed (home)
   const first = mini.slice(0, 3);
@@ -161,30 +187,45 @@ async function main() {
     desc: `Swipe through ${items.length} Indonesian and Malaysian amateur videos. New videos every day.`,
     canonical: "/", cls: "feedpage",
     head: first[0] ? `<link rel="preload" as="image" href="${esc(first[0].p)}">` : "",
-    body: `<header class="fh"><a href="/" class="wm">domestic<i>.</i></a><a href="/browse/" class="ib" aria-label="Search">${ICON.search}</a></header>
-<div class="tabs" id="tabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 2 ? t : catList[k - 2][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</div>
+    body: `<div class="apph"><header class="fh"><a href="/" class="wm"><span class="lm"></span>Domestic<i>Vids</i></a><a href="/browse/" class="ib" aria-label="Search">${ICON.search}</a></header>
+<div class="tabs" id="tabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 2 ? t : catList[k - 2][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</div></div>
+<aside class="side"><a href="/" class="wm"><span class="lm"></span>Domestic<i>Vids</i></a><span class="b18">18+</span>
+<nav class="sidetabs" id="sidetabs">${tabs.map((t, k) => `<button data-tab="${esc(k < 2 ? t : catList[k - 2][0])}"${k === 0 ? ' class="on"' : ""}>${esc(t)}</button>`).join("")}</nav>
+<div class="sidelinks"><a href="/browse/">${ICON.grid}Browse all</a><a href="/saved/">${ICON.save}Saved</a></div>
+<div class="ptags"><div class="plbl">Popular tags</div>${catList.slice(8, 20).map(([c]) => `<a href="/c/${catSlug(c)}/">${esc(c)}</a>`).join("")}</div>
+<p class="keys">↑ ↓ or J K to move · Enter to watch</p></aside>
 <main id="feed" class="feed" data-total="${items.length}"></main>
+<aside class="trend"><b>Just added</b>${mini.slice(1, 9).map((x) => `<a class="un" href="${x.u}"><span class="utw"><img class="ut" src="${esc(x.p)}" alt="" loading="lazy" decoding="async">${x.l ? `<em>${esc(x.l)}</em>` : ""}</span><div><div class="x">${esc(x.t)}</div><div class="y">${esc(x.cn)}${x.d ? ` · ${esc(x.d)}` : ""}</div></div></a>`).join("")}</aside>
 <noscript><ul class="nolist">${mini.slice(0, 60).map((v) => `<li><a href="${v.u}">${esc(v.t)}</a></li>`).join("")}</ul></noscript>
 ${nav("Home")}`,
   }));
 
   // Watch pages
   for (const v of items) {
-    const same = cats[v.cat].filter((x) => x.id !== v.id);
+    const rank = (x) => x.tags.filter((t) => v.tags.includes(t)).length;
+    const same = items.filter((x) => x.id !== v.id && x.en !== v.en && rank(x) > 0).sort((a, b) => rank(b) - rank(a)).slice(0, 30);
     const idx = items.indexOf(v);
-    const next = items[idx + 1] || items[0];
-    const upNext = [next, ...same.filter((x) => x.id !== next.id).slice(0, 7)].filter(Boolean).slice(0, 8);
+    // Series: "... Episode 01" -> "... Episode 02" first; otherwise the next newer-listed video.
+    const em = v.en.match(/^(.*?)(\d+)\s*$/);
+    const epNext = em ? items.find((x) => x.id !== v.id && x.en.match(/^(.*?)(\d+)\s*$/)?.[1] === em[1] && Number(x.en.match(/(\d+)\s*$/)[1]) === Number(em[2]) + 1) : null;
+    const next = epNext || items.slice(idx + 1).find((x) => x.en !== v.en) || items.find((x) => x.id !== v.id && x.en !== v.en);
+    const series = em ? items.filter((x) => x.en.match(/^(.*?)(\d+)\s*$/)?.[1] === em[1]).sort((a, b) => Number(a.en.match(/(\d+)\s*$/)[1]) - Number(b.en.match(/(\d+)\s*$/)[1])) : [];
+    const epRow = series.length > 1 ? `<div class="eps"><div class="epl">${esc(em[1].trim())} · ${series.length} episodes</div><div class="epr">${series.map((x) => { const no = x.en.match(/(\d+)\s*$/)[1].padStart(2, "0"); return x.id === v.id ? `<span class="ep on">${no}</span>` : `<a class="ep" href="/v/${x.slug}/">${no}</a>`; }).join("")}</div></div>` : "";
+    const upNext = [next, ...same.filter((x) => x.id !== next?.id).slice(0, 7)].filter(Boolean).slice(0, 8);
     const desc = `${v.en} – ${catName(v.cat)} video on DomesticVids. Watch free, no sign-up.`;
     const ld = { "@context": "https://schema.org", "@type": "VideoObject", name: v.en, description: desc, thumbnailUrl: [v.poster], uploadDate: `${v.date}T00:00:00+07:00`, embedUrl: v.embed, isFamilyFriendly: false, ...(v.dur ? { duration: `PT${Math.round(v.dur)}S` } : {}) };
     write(`v/${v.slug}/index.html`, page({
       title: `${v.en} – DomesticVids`, desc, canonical: `/v/${v.slug}/`, cls: "watchpage",
       head: `<meta property="og:image" content="${esc(v.poster)}"><meta property="og:type" content="video.other"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`,
-      body: `<div class="pl" id="player" data-embed="${esc(v.embed)}"><img class="plbg" src="${esc(v.poster)}" alt="" decoding="async"><a href="/" class="back" aria-label="Back to feed">${ICON.back}</a><button class="pb" id="play" aria-label="Play video">${ICON.play}</button><span class="srv">Player · ${esc(v.source)}</span></div>
-<div class="wb"><h1 class="wt">${esc(v.en)}</h1><div class="wm2">${esc(v.source)}${v.dur ? ` · ${fmtDur(v.dur)}` : ""} · ${fmtDate(v.date)}</div>
-<div class="chips"><a class="chip" href="/c/${catSlug(v.cat)}/">${esc(catName(v.cat))}</a><a class="chip" href="/c/${catSlug(v.cat)}/">More ${esc(catName(v.cat))}</a></div>
-<div class="acts" data-id="${esc(v.id)}" data-title="${esc(v.en)}" data-poster="${esc(v.poster)}" data-url="/v/${v.slug}/"><button class="ac js-save">${ICON.save}<span>Save</span></button><button class="ac js-share">${ICON.share}<span>Share</span></button><a class="ac" href="/c/${catSlug(v.cat)}/">${ICON.grid}<span>Similar</span></a></div></div>
-<div class="sh"><b>Up next</b><a href="/">Back to feed</a></div>
-${upNext.map((x, k) => `<a class="un" href="/v/${x.slug}/"><img class="ut" src="${esc(x.poster)}" alt="" loading="lazy" decoding="async"><div>${k === 0 ? '<div class="nx">NEXT</div>' : ""}<div class="x">${esc(x.en)}</div><div class="y">${esc(x.source)}${x.dur ? ` · ${fmtDur(x.dur)}` : ""}</div></div></a>`).join("")}
+      body: `<header class="wh"><a href="/" class="ib" aria-label="Back to feed">${ICON.back}</a><a href="/" class="wm"><span class="lm"></span>Domestic<i>Vids</i></a><button class="ib js-share2" aria-label="Share">${ICON.share}</button></header>
+<a href="/" class="dback">${ICON.back}Back to feed</a>
+<div class="pl" id="player" data-embed="${esc(v.embed)}"><img class="plbg" src="${esc(v.poster)}" alt="" decoding="async"><img class="plfg" src="${esc(v.poster)}" alt="" decoding="async"><button class="pb" id="play" aria-label="Play video">${ICON.play}</button>${v.dur ? `<span class="srv">${fmtDur(v.dur)}</span>` : ""}</div>
+${v.alts.length ? `<div class="servers" id="servers"><span>Server</span>${[v.embed, ...v.alts].map((e, k) => `<button data-embed="${esc(e)}"${k === 0 ? ' class="on"' : ""}>${k + 1}</button>`).join("")}</div>` : ""}
+<div class="wb"><h1 class="wt">${esc(v.en)}</h1><div class="wm2">${esc(catName(v.cat))}${v.dur ? ` · ${fmtDur(v.dur)}` : ""} · ${fmtDate(v.date)}</div>
+<div class="chips">${v.tags.slice(0, 5).map((t) => `<a class="chip" href="/c/${catSlug(t)}/">${esc(t)}</a>`).join("")}</div>
+${epRow}<div class="acts" data-id="${esc(v.id)}" data-title="${esc(v.en)}" data-poster="${esc(v.poster)}" data-url="/v/${v.slug}/"><button class="ac js-save">${ICON.save}<span>Save</span></button><button class="ac js-share">${ICON.share}<span>Share</span></button><a class="ac" href="/c/${catSlug(v.cat)}/">${ICON.grid}<span>Similar</span></a></div></div>
+<div class="upn"><div class="sh"><b>Up next</b><a href="/">Back to feed</a></div>
+${upNext.map((x, k) => `<a class="un" href="/v/${x.slug}/"><span class="utw"><img class="ut" src="${esc(x.poster)}" alt="" loading="lazy" decoding="async">${x.dur ? `<em>${fmtDur(x.dur)}</em>` : ""}</span><div>${k === 0 ? '<div class="nx">NEXT</div>' : ""}<div class="x">${esc(x.en)}</div><div class="y">${esc(catName(x.cat))} · ${fmtDate(x.date).replace(/, \d{4}$/, "")}</div></div></a>`).join("")}</div>
 <div class="pad"></div>${nav("")}`,
     }));
   }
@@ -194,7 +235,7 @@ ${upNext.map((x, k) => `<a class="un" href="/v/${x.slug}/"><img class="ut" src="
     write(`c/${catSlug(c)}/index.html`, page({
       title: `${catName(c)} Videos – DomesticVids`, desc: `${list.length} ${catName(c)} videos from Indonesia and Malaysia. Updated daily.`, canonical: `/c/${catSlug(c)}/`, cls: "listpage",
       body: `<header class="lh"><a href="/browse/" class="ib" aria-label="Back">${ICON.back}</a><h1>${esc(catName(c))}</h1><span>${list.length} videos</span></header>
-<div class="grid2">${list.map((x) => `<a class="gc" href="/v/${x.slug}/"><span class="gt"><img src="${esc(x.poster)}" alt="" loading="lazy" decoding="async">${x.dur ? `<em>${fmtDur(x.dur)}</em>` : ""}</span><b>${esc(x.en)}</b><small>${esc(x.source)} · ${fmtDate(x.date)}</small></a>`).join("")}</div>
+<div class="grid2">${list.map((x) => `<a class="gc" href="/v/${x.slug}/"><span class="gt"><img src="${esc(x.poster)}" alt="" loading="lazy" decoding="async">${x.dur ? `<em>${fmtDur(x.dur)}</em>` : ""}</span><b>${esc(x.en)}</b><small>${fmtDate(x.date)}</small></a>`).join("")}</div>
 <div class="pad"></div>${nav("Browse")}`,
     }));
   }
@@ -211,7 +252,7 @@ ${upNext.map((x, k) => `<a class="un" href="/v/${x.slug}/"><img class="ut" src="
   write("saved/index.html", page({
     title: "Saved – DomesticVids", desc: "Your saved videos.", canonical: "/saved/", cls: "savedpage",
     head: '<meta name="robots" content="noindex">',
-    body: `<div class="bh"><h1>Saved</h1><p class="sub">Saved on this device only. No account needed.</p></div><div id="saved" class="grid2"></div><p id="saved-empty" class="empty" hidden>Tap Save on any video and it shows up here.</p><div class="pad"></div>${nav("Saved")}`,
+    body: `<div class="bh"><h1>Saved</h1><p class="sub">Saved on this device only. No account needed.</p></div><div id="saved" class="grid2"></div><div id="saved-empty" class="empty" hidden><span class="lm big"></span><p>Nothing saved yet.</p><p class="sub">Tap the bookmark, or double-tap a video, and it shows up here.</p><a class="cta" href="/">Back to feed</a></div><div class="pad"></div>${nav("Saved")}`,
   }));
 
   write("404.html", page({ title: "Not found – DomesticVids", desc: "Page not found.", canonical: "/404", cls: "browsepage", head: '<meta name="robots" content="noindex">', body: `<div class="bh"><h1>Not found</h1><p class="sub">This video may have been removed.</p></div><a class="cta" href="/">Back to feed</a>${nav("")}` }));
